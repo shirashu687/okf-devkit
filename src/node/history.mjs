@@ -6,11 +6,13 @@ import {
   matches,
   read,
   rel,
+  resolveCommit,
   slash,
   sourceGit,
   splitCodeGlob,
   write,
 } from "./core.mjs";
+import { compareSource } from "./source-sync.mjs";
 
 export const hasCommits = (root, run = git) =>
   run(root, "rev-parse", "--verify", "--quiet", "HEAD")[0] === 0;
@@ -21,17 +23,6 @@ export const requireGit = (root, run = git) => {
     throw new OkfError(
       "git リポジトリが見つかりません。リポジトリ内で実行してください。",
     );
-};
-export const resolveCommit = (root, ref, run = git) => {
-  const [rc, out] = run(
-    root,
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    "--end-of-options",
-    `${ref}^{commit}`,
-  );
-  return rc === 0 ? out.trim() : null;
 };
 export function layerOf(b, file) {
   for (const rule of b.cfg.layer_map || [])
@@ -131,23 +122,35 @@ export function changedPaths(root, base, { requireHistory = false } = {}) {
 }
 export function cmdAffected(b, args) {
   const source = args.source ?? null;
+  if (args.includeWorkingTree && (source === null || args.base !== undefined))
+    throw new OkfError("--include-working-tree は保存済み SHA を使う --source と併用してください");
   let changed;
   if (source !== null) {
-    if (!args.base || args.paths)
-      throw new OkfError("--source には --base を指定してください。--paths と併用できません");
-    try {
-      changed = changedPaths(b.codeSourceRoot(source), args.base, { requireHistory: true });
-    } catch (error) {
-      if (!(error instanceof OkfError)) throw error;
-      console.error(`[okf affected] 警告: ソース \`${source}\` の差分未確認。${error.message}`);
-      return 0;
+    if (args.paths) throw new OkfError("--source と --paths は併用できません");
+    if (args.base === undefined) {
+      try {
+        const { base, head, paths } = compareSource(b, source, args.includeWorkingTree);
+        console.log(`ソース \`${source}\`: ${base} -> ${head}`);
+        changed = paths;
+      } catch (error) {
+        throw new OkfError(`[okf affected] 差分未確認。${error.message}`);
+      }
+    } else {
+      if (!args.base) throw new OkfError("--base に比較対象を指定してください");
+      try {
+        changed = changedPaths(b.codeSourceRoot(source), args.base, { requireHistory: true });
+      } catch (error) {
+        if (!(error instanceof OkfError)) throw error;
+        console.error(`[okf affected] 警告: ソース \`${source}\` の差分未確認。${error.message}`);
+        return 0;
+      }
     }
   } else {
     changed = args.paths || changedPaths(b.repo, args.base || "main");
   }
-  const paths = changed
-    .map(slash)
-    .filter((p) => !p.endsWith("/") && (source !== null || layerOf(b, p) !== null));
+  const paths = source !== null && args.base === undefined
+    ? changed
+    : changed.map(slash).filter((p) => !p.endsWith("/") && (source !== null || layerOf(b, p) !== null));
   if (!paths.length) {
     console.log("変更パスがありません。");
     return 0;

@@ -35,27 +35,37 @@ class CommitTimesCache:
     mapping: dict[str, str] | None = None
 
 
-def git(root: Path, *args: str, cwd: Path | None = None, env: dict[str, str] | None = None) -> tuple[int, str]:
+def git(
+    root: Path, *args: str, cwd: Path | None = None,
+    env: dict[str, str] | None = None, preserve_newlines: bool = False,
+) -> tuple[int, str]:
     """git を実行して (returncode, stdout) を返す。失敗しても例外にしない。"""
+    text_options = {} if preserve_newlines else {"text": True, "encoding": "utf-8", "errors": "replace"}
     try:
         proc = subprocess.run(
             ["git", *args],
             cwd=str(cwd or root),
             env=env,
             capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+            **text_options,
         )
     except FileNotFoundError:
         return 127, ""
+    if preserve_newlines:
+        return proc.returncode, proc.stdout.decode("utf-8", errors="replace")
     return proc.returncode, proc.stdout or ""
 
 
-def source_git(root: Path, *args: str) -> tuple[int, str]:
+def source_git(root: Path, *args: str, snapshot: bool = False) -> tuple[int, str]:
     """Let Git discover the selected source without inheriting another repo's index or worktree."""
-    env = {key: value for key, value in os.environ.items() if key.upper() not in _LOCAL_GIT_ENV}
-    return git(root, *args, env=env)
+    excluded = _LOCAL_GIT_ENV | {"GIT_ALLOW_PROTOCOL", "GIT_NO_LAZY_FETCH"} if snapshot else _LOCAL_GIT_ENV
+    env = {key: value for key, value in os.environ.items() if key.upper() not in excluded}
+    if snapshot:
+        # Older Git versions can attempt a lazy fetch even with GIT_NO_LAZY_FETCH.
+        env["GIT_ALLOW_PROTOCOL"] = ""
+        env["GIT_NO_LAZY_FETCH"] = "1"
+        args = ("--no-replace-objects", *args)
+    return git(root, *args, env=env, preserve_newlines=snapshot)
 
 
 def git_available(root: Path, *, runner: GitRunner | None = None) -> bool:

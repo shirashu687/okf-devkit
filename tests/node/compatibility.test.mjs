@@ -81,6 +81,243 @@ test("affected only uses changes from the selected code source", (t) => {
   }
 });
 
+function sourceSyncProject(t, sources = ["app"]) {
+  const root = temp(t);
+  const app = temp(t);
+  init(root);
+  const declarations = sources.map((name) =>
+    `  - name: ${name}\n    path: missing-checkout\n    path_env: OKF_TEST_APP_REPO\n`,
+  );
+  fs.appendFileSync(path.join(root, "okf.yml"), `\ncode_sources:\n${declarations.join("")}`);
+  return { root, app, env: { OKF_TEST_APP_REPO: app } };
+}
+
+test("source sync records an exact checked commit and compares to the current HEAD", (t) => {
+  const { root, app, env } = sourceSyncProject(t);
+  put(root, "docs/api/app.md", document().replace("[src/**]", '["app:src/**"]'));
+  git(app, "init", "-q");
+  put(app, "src/login.ts", "reviewed login");
+  git(app, "add", ".");
+  git(app, "commit", "-qm", "reviewed version");
+  const base = git(app, "rev-parse", "HEAD");
+  put(app, "src/login.ts", "updated login");
+  put(app, "README.md", "uncovered update");
+  git(app, "add", ".");
+  git(app, "commit", "-qm", "new version");
+  const head = git(app, "rev-parse", "HEAD");
+  const affected = ["affected", "--source", "app"];
+  for (const runtime of ["python", "node"]) {
+    const missing = run(root, affected, { runtime, env });
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /未登録.*mark-synced.*--base/);
+  }
+  assert.match(ok(run(root, ["mark-synced", "app", base], { runtime: "python", env })), new RegExp(base));
+  const diff = ok(run(root, affected, { env }));
+  assert.match(diff, new RegExp(`${base}.*${head}`));
+  assert.match(diff, /docs\/api\/app\.md\s+<- src\/login\.ts/);
+  assert.match(diff, /未カバー:[\s\S]*README\.md/);
+  assert.equal(ok(run(root, affected, { runtime: "python", env })), diff);
+  const state = path.join(root, ".okf/source-sync.json");
+  const before = fs.readFileSync(state, "utf8");
+  assert.deepEqual(JSON.parse(before), { version: 1, sources: { app: base } });
+  git(root, "add", ".okf/source-sync.json");
+  assert.equal(git(root, "diff", "--cached", "--name-only"), ".okf/source-sync.json");
+  ok(run(root, ["mark-synced", "app", base], { env }));
+  assert.equal(fs.readFileSync(state, "utf8"), before);
+  ok(run(root, ["mark-synced", "app", head], { env }));
+  for (const runtime of ["python", "node"]) {
+    const output = ok(run(root, affected, { runtime, env }));
+    assert.match(output, new RegExp(`${head}.*${head}`));
+    assert.match(output, /変更パスがありません。/);
+  }
+});
+
+test("source sync compares diverged trees even when both tips are shallow", (t) => {
+  const { root, app, env } = sourceSyncProject(t);
+  const clone = temp(t);
+  put(root, "docs/api/app.md", document().replace("[src/**]", '["app:src/**"]'));
+  git(app, "init", "-qb", "main");
+  put(app, "src/reverted.ts", "original code");
+  git(app, "add", ".");
+  git(app, "commit", "-qm", "common ancestor");
+  git(app, "checkout", "-qb", "reviewed");
+  put(app, "src/reverted.ts", "code changed on the reviewed branch");
+  put(app, "src/deleted.ts", "code only on the reviewed branch");
+  git(app, "add", ".");
+  git(app, "commit", "-qm", "reviewed branch");
+  const reviewed = git(app, "rev-parse", "HEAD");
+  git(app, "checkout", "-q", "main");
+  put(app, "README.md", "uncovered change on main");
+  git(app, "add", ".");
+  git(app, "commit", "-qm", "main branch");
+  const head = git(app, "rev-parse", "HEAD");
+  git(clone, "clone", "-q", "--depth", "1", "--no-local", app, ".");
+  assert.equal(git(clone, "rev-parse", "--is-shallow-repository"), "true");
+
+  const cloneEnv = { OKF_TEST_APP_REPO: clone };
+  const affected = ["affected", "--source", "app"];
+  ok(run(root, ["mark-synced", "app", reviewed], { env }));
+  git(app, "replace", reviewed, head);
+  for (const runtime of ["node", "python"]) {
+    const diff = ok(run(root, affected, { runtime, env }));
+    assert.match(diff, new RegExp(`${reviewed}.*${head}`));
+    assert.match(diff, /docs\/api\/app\.md\s+<- src\/deleted\.ts, src\/reverted\.ts/);
+    assert.match(diff, /未カバー:[\s\S]*README\.md/);
+
+    const missing = run(root, affected, { runtime, env: cloneEnv });
+    assert.equal(missing.status, 1);
+    assert.equal(missing.stdout, "");
+    assert.match(missing.stderr, /差分未確認.*反映済み SHA.*解決できません/);
+    const unrelated = run(root, ["mark-synced", "app", head], { runtime, env });
+    assert.equal(unrelated.status, 1);
+    assert.match(unrelated.stderr, /子孫.*確認できません/);
+  }
+  git(clone, "fetch", "-q", "--depth", "1", "origin", "reviewed");
+  for (const runtime of ["node", "python"]) {
+    const diff = ok(run(root, affected, { runtime, env: cloneEnv }));
+    assert.match(diff, /docs\/api\/app\.md\s+<- src\/deleted\.ts, src\/reverted\.ts/);
+    assert.match(diff, /未カバー:[\s\S]*README\.md/);
+  }
+
+  const subtree = git(app, "rev-parse", "HEAD:src");
+  const looseObject = path.join(app, ".git", "objects", subtree.slice(0, 2), subtree.slice(2));
+  fs.unlinkSync(looseObject);
+  for (const runtime of ["node", "python"]) {
+    const failed = run(root, affected, { runtime, env });
+    assert.equal(failed.status, 1);
+    assert.equal(failed.stdout, "");
+    assert.match(failed.stderr, /差分未確認.*git diff に失敗/);
+  }
+});
+
+test("source sync adds staged, unstaged and untracked paths only when requested", (t) => {
+  const { root, app } = sourceSyncProject(t);
+  put(root, "docs/api/app.md", document().replace("[src/**]", '["app:src/**"]'));
+  git(app, "init", "-q");
+  put(app, "src/unstaged.ts", "checked content");
+  git(app, "add", ".");
+  git(app, "commit", "-qm", "checked code");
+  const head = git(app, "rev-parse", "HEAD");
+  put(app, "src/staged.ts", "staged addition");
+  git(app, "add", "src/staged.ts");
+  put(app, "src/unstaged.ts", "new working tree content");
+  put(app, "src/untracked.ts", "untracked addition");
+  const affected = ["affected", "--source", "app"];
+  const env = {
+    OKF_TEST_APP_REPO: app,
+    GIT_DIR: path.join(root, ".git"),
+    GIT_WORK_TREE: root,
+    GIT_INDEX_FILE: path.join(root, ".git/index"),
+  };
+  ok(run(root, ["mark-synced", "app", head], { env }));
+  for (const runtime of ["node", "python"]) {
+    const options = { runtime, env };
+    const committed = ok(run(root, affected, options));
+    assert.match(committed, /変更パスがありません。/);
+    assert.doesNotMatch(committed, /staged\.ts|untracked\.ts/);
+    const working = ok(run(root, [...affected, "--include-working-tree"], options));
+    assert.match(working, /docs\/api\/app\.md\s+<- src\/staged\.ts, src\/unstaged\.ts, src\/untracked\.ts/);
+  }
+});
+
+test("source sync preserves literal characters in Git tree paths", (t) => {
+  const { root, app, env } = sourceSyncProject(t);
+  git(app, "init", "-q");
+  put(app, "contents.txt", "reviewed code");
+  git(app, "add", "contents.txt");
+  git(app, "commit", "-qm", "reviewed code");
+  const base = git(app, "rev-parse", "HEAD");
+  const blob = git(app, "rev-parse", "HEAD:contents.txt");
+  const unusualPath = "code\rname.txt";
+  const literalBackslash = "src\\login.ts";
+  if (process.platform !== "win32") {
+    put(app, literalBackslash, "literal backslash");
+    git(app, "add", "--all");
+  }
+  git(app, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `100644,${blob},${unusualPath}`);
+  git(app, "commit", "-qm", "path with carriage return");
+  ok(run(root, ["mark-synced", "app", base], { env }));
+
+  const affected = ["affected", "--source", "app"];
+  const nodeOutput = ok(run(root, affected, { env }));
+  assert.ok(nodeOutput.includes(unusualPath));
+  if (process.platform !== "win32") assert.ok(nodeOutput.includes(literalBackslash));
+  assert.equal(ok(run(root, affected, { runtime: "python", env })), nodeOutput);
+});
+
+test("source sync preserves other entries and refuses invalid updates and competing writers", (t) => {
+  const { root, app, env } = sourceSyncProject(t, ["app", "constructor"]);
+  const empty = temp(t);
+  git(empty, "init", "-q");
+  git(app, "init", "-q");
+  git(app, "commit", "-q", "--allow-empty", "-m", "first");
+  const base = git(app, "rev-parse", "HEAD");
+  git(app, "commit", "-q", "--allow-empty", "-m", "second");
+  const head = git(app, "rev-parse", "HEAD");
+  git(app, "tag", "-a", "checked", "-m", "reviewed tag");
+  const tag = git(app, "rev-parse", "checked");
+  const tree = git(app, "rev-parse", "HEAD^{tree}");
+  const state = path.join(root, ".okf/source-sync.json");
+  const affected = ["affected", "--source", "app"];
+  const mark = ["mark-synced", "app"];
+  ok(run(root, ["mark-synced", "constructor", base.toUpperCase()], { env }));
+  ok(run(root, [...mark, head], { runtime: "python", env }));
+  const before = fs.readFileSync(state, "utf8");
+  assert.deepEqual(JSON.parse(before).sources, { app: head, constructor: base });
+
+  for (const runtime of ["node", "python"]) {
+    const options = { runtime, env };
+    for (const bad of ["HEAD", head.slice(0, 10), tag, tree, "0".repeat(head.length)]) {
+      const invalid = run(root, [...mark, bad], options);
+      assert.equal(invalid.status, 1);
+      assert.match(invalid.stderr, /完全な SHA/);
+    }
+    const backward = run(root, [...mark, base], options);
+    assert.equal(backward.status, 1);
+    assert.match(backward.stderr, /子孫.*確認できません/);
+    assert.equal(fs.readFileSync(state, "utf8"), before);
+
+    const lock = `${state}.lock`;
+    fs.mkdirSync(lock);
+    const competing = run(root, [...mark, head], options);
+    assert.equal(competing.status, 1);
+    assert.match(competing.stderr, /更新と競合/);
+    assert.ok(fs.statSync(lock).isDirectory());
+    assert.equal(fs.readFileSync(state, "utf8"), before);
+    fs.rmdirSync(lock);
+
+    for (const damaged of [
+      "{",
+      '{"version":2,"sources":{}}',
+      '{"version":1,"sources":{"app":"HEAD"}}',
+      `{"version":1,"sources":{"app":"${base}","app":"${head}"}}`,
+    ]) {
+      fs.writeFileSync(state, damaged);
+      const comparison = run(root, affected, options);
+      assert.equal(comparison.status, 1);
+      assert.match(comparison.stderr, /差分未確認.*source-sync\.json/);
+      const write = run(root, [...mark, head], options);
+      assert.equal(write.status, 1);
+      assert.match(write.stderr, /source-sync\.json/);
+      assert.equal(fs.readFileSync(state, "utf8"), damaged);
+      assert.equal(fs.existsSync(lock), false);
+    }
+    fs.writeFileSync(state, before);
+
+    for (const [checkout, reason] of [
+      [path.join(root, "missing-checkout"), /チェックアウトが見つかりません/],
+      [empty, /HEAD.*解決できません/],
+    ]) {
+      const unavailable = run(root, affected, { runtime, env: { OKF_TEST_APP_REPO: checkout } });
+      assert.equal(unavailable.status, 1);
+      assert.match(unavailable.stderr, reason);
+    }
+    assert.match(ok(run(root, ["affected", "--source", "constructor"], options)), new RegExp(base));
+    ok(run(root, ["sync"], options));
+    assert.equal(fs.readFileSync(state, "utf8"), before);
+  }
+});
+
 test("lint and stale distinguish unavailable code sources and unmatched patterns", (t) => {
   const root = temp(t);
   const app = path.join(root, "checkout");
@@ -221,11 +458,16 @@ test("sync locates unmatched local code globs in valid YAML mappings", async (t)
           + 'code_globs: true},\n "code_globs": [src/missing.ts]}\n---\n\n# Example\n\nBody.\n');
 
         const options = { runtime };
+        if (version === "0.2") {
+          put(root, "docs/api/merged.md", document().replace("code_globs: [src/**]",
+            "defaults: &defaults {code_globs: [src/missing.ts]}\n<<: *defaults"));
+        }
         const sync = ok(run(root, ["sync"], options));
         const warnings = /^(docs\/api\/[^ ]+) warn L10 `code_globs: src\/missing\.ts`.*$/gm;
         const locations = (output) => [...output.matchAll(warnings)].map(([, location]) => location);
         assert.deepEqual(locations(sync), [
           "docs/api/double.md:10", "docs/api/flow.md:4", "docs/api/indented.md:10",
+          ...(version === "0.2" ? ["docs/api/merged.md:11"] : []),
           "docs/api/nested.md:4", "docs/api/single.md:10",
         ]);
         assert.doesNotMatch(sync, / warn orphan /);
@@ -235,6 +477,7 @@ test("sync locates unmatched local code globs in valid YAML mappings", async (t)
         assert.equal(lint.status, 1, lint.stderr);
         assert.deepEqual(locations(lint.stdout), [
           "docs/api/double.md", "docs/api/flow.md", "docs/api/indented.md",
+          ...(version === "0.2" ? ["docs/api/merged.md"] : []),
           "docs/api/nested.md:3", "docs/api/single.md",
         ]);
       });
@@ -684,7 +927,7 @@ test("command help has Python/Node option and purpose parity without writes", (t
   };
   const before = capture();
   const commands = [[], ["init"], ["index"], ["log"], ["lint"], ["stale"],
-    ["affected"], ["new"], ["new", "doc"], ["new", "backlog"], ["status"], ["render"], ["sync"]];
+    ["affected"], ["mark-synced"], ["new"], ["new", "doc"], ["new", "backlog"], ["status"], ["render"], ["sync"]];
   const flags = text => [...new Set(text.match(/--[a-z][a-z-]*/g))].sort();
   for (const command of commands) {
     const args = ["--config", path.join(root, "does-not-exist.yml"), ...command, "--help"];

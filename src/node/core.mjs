@@ -274,18 +274,33 @@ const localGitEnv = new Set([
   "GIT_SHALLOW_FILE", "GIT_WORK_TREE",
 ]);
 
-export function sourceGit(root, ...args) {
+function runSourceGit(root, args, snapshot = false) {
+  const excluded = snapshot ? new Set([...localGitEnv, "GIT_ALLOW_PROTOCOL", "GIT_NO_LAZY_FETCH"]) : localGitEnv;
   const env = Object.fromEntries(Object.entries(process.env)
-    .filter(([key]) => !localGitEnv.has(key.toUpperCase())));
+    .filter(([key]) => !excluded.has(key.toUpperCase())));
+  if (snapshot) {
+    // Older Git versions can attempt a lazy fetch even with GIT_NO_LAZY_FETCH.
+    env.GIT_ALLOW_PROTOCOL = "";
+    env.GIT_NO_LAZY_FETCH = "1";
+    args = ["--no-replace-objects", ...args];
+  }
   return runGit(root, args, env);
 }
 
-const codeSourceName = /^[A-Za-z][A-Za-z0-9_-]*$/;
+export const sourceGit = (root, ...args) => runSourceGit(root, args);
+export const sourceSnapshotGit = (root, ...args) => runSourceGit(root, args, true);
+
+export function resolveCommit(root, ref, run = git) {
+  const [rc, out] = run(root, "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`);
+  return rc === 0 ? out.trim() : null;
+}
+
+export const isCodeSourceName = (name) => /^[A-Za-z][A-Za-z0-9_-]*(?![\s\S])/.test(name);
 
 export function splitCodeGlob(reference) {
   const separator = reference.indexOf(":");
   const name = reference.slice(0, separator);
-  if (separator < 0 || !codeSourceName.test(name) || /^[A-Za-z]:[/\\]/.test(reference))
+  if (separator < 0 || !isCodeSourceName(name) || /^[A-Za-z]:[/\\]/.test(reference))
     return [null, reference];
   const pattern = slash(reference.slice(separator + 1)).replace(/^(?:\.\/)+/, "");
   if (!pattern.trim() || pattern.includes("\0") || pattern.startsWith("/") || /^[A-Za-z]:/.test(pattern) || pattern.split("/").includes(".."))
@@ -370,9 +385,13 @@ export class Doc {
   codeGlobsLine() {
     if (this.#codeGlobsLine !== undefined) return this.#codeGlobsLine;
     const lineCounter = new YAML.LineCounter();
-    const { contents } = parseYamlDocument(this.fmLines.join("\n"), this.okf03, lineCounter);
+    const document = parseYamlDocument(this.fmLines.join("\n"), this.okf03, lineCounter);
+    const { contents } = document;
     if (YAML.isMap(contents)) {
-      const pair = contents.items.find(({ key }) => YAML.isScalar(key) && key.value === "code_globs");
+      const pair = contents.items.find(({ key }) => {
+        const resolved = YAML.isAlias(key) ? key.resolve(document) : key;
+        return YAML.isScalar(resolved) && resolved.value === "code_globs";
+      }) ?? contents.items.find(({ key }) => YAML.isScalar(key) && typeof key.value === "symbol" && key.source === "<<");
       const offset = pair?.key.range?.[0];
       if (offset !== undefined) {
         this.#codeGlobsLine = lineCounter.linePos(offset).line + 1;
@@ -569,7 +588,7 @@ export class Bundle {
 
   codeSourceRoot(name) {
     if (this.codeSourceRoots.has(name)) return this.codeSourceRoots.get(name);
-    if (!codeSourceName.test(name)) throw new OkfError(`ソース名 \`${name}\` が不正です`);
+    if (!isCodeSourceName(name)) throw new OkfError(`ソース名 \`${name}\` が不正です`);
     const declarations = Object.hasOwn(this.cfg, "code_sources") ? this.cfg.code_sources : [];
     if (!Array.isArray(declarations)) throw new OkfError("`code_sources` はリストで指定してください");
     const entries = declarations.filter((entry) => isMap(entry) && entry.name === name);

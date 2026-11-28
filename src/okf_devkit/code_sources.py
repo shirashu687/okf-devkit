@@ -13,10 +13,14 @@ _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 _DRIVE = re.compile(r"[A-Za-z]:")
 
 
+def is_code_source_name(name: str) -> bool:
+    return _NAME.fullmatch(name) is not None
+
+
 def split_code_glob(reference: str) -> tuple[str | None, str | None]:
     """Return the source and pattern. A missing named pattern is invalid."""
     name, separator, pattern = reference.partition(":")
-    if not separator or not _NAME.fullmatch(name) or re.match(r"[A-Za-z]:[/\\]", reference):
+    if not separator or not is_code_source_name(name) or re.match(r"[A-Za-z]:[/\\]", reference):
         return None, reference
     pattern = pattern.replace("\\", "/")
     while pattern.startswith("./"):
@@ -39,7 +43,7 @@ class CodeSources:
     def root(self, name: str) -> Path:
         if name in self._roots:
             return self._roots[name]
-        if not _NAME.fullmatch(name):
+        if not is_code_source_name(name):
             raise OkfError(f"ソース名 `{name}` が不正です")
         if not isinstance(self.declarations, list):
             raise OkfError("`code_sources` はリストで指定してください")

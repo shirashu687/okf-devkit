@@ -6,6 +6,7 @@ from ..config import Bundle
 from .. import gitutil
 from ..errors import OkfError
 from ..fsutil import path_matches
+from ..source_sync import compare_source
 from .log import layer_of
 
 
@@ -33,16 +34,28 @@ def compute_affected(bundle: Bundle, paths: list[str], *, source: str | None = N
 
 def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None) -> int:
     source = getattr(args, "source", None)
+    include_working_tree = getattr(args, "include_working_tree", False)
+    if include_working_tree and (source is None or args.base is not None):
+        raise OkfError("--include-working-tree は保存済み SHA を使う --source と併用してください")
     if source is not None:
-        if not args.base or args.paths:
-            raise OkfError("--source には --base を指定してください。--paths と併用できません")
-        try:
-            root = bundle.code_sources.root(source)
-            paths = gitutil.changed_paths(root, args.base, require_history=True)
-        except (OkfError, OSError) as exc:
-            reason = str(exc) if isinstance(exc, OkfError) else "外部 Git を実行できませんでした"
-            print(f"[okf affected] 警告: ソース `{source}` の差分未確認。{reason}", file=sys.stderr)
-            return 0
+        if args.paths:
+            raise OkfError("--source と --paths は併用できません")
+        if args.base is None:
+            try:
+                base_sha, head_sha, paths = compare_source(bundle, source, include_working_tree=include_working_tree)
+            except OkfError as exc:
+                raise OkfError(f"[okf affected] 差分未確認。{exc}") from exc
+            print(f"ソース `{source}`: {base_sha} -> {head_sha}")
+        else:
+            if not args.base:
+                raise OkfError("--base に比較対象を指定してください")
+            try:
+                root = bundle.code_sources.root(source)
+                paths = gitutil.changed_paths(root, args.base, require_history=True)
+            except (OkfError, OSError) as exc:
+                reason = str(exc) if isinstance(exc, OkfError) else "外部 Git を実行できませんでした"
+                print(f"[okf affected] 警告: ソース `{source}` の差分未確認。{reason}", file=sys.stderr)
+                return 0
     else:
         base = "main" if args.base is None else args.base
         if args.paths:
@@ -51,7 +64,8 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None) -> in
             paths = gitutil.changed_paths(bundle.repo_root, base, runner=runner)
         else:
             paths = path_provider(base)
-    paths = [p.replace("\\", "/") for p in paths if not p.endswith("/")]
+    if source is None or args.base is not None:
+        paths = [p.replace("\\", "/") for p in paths if not p.endswith("/")]
     if source is None:
         paths = [p for p in paths if layer_of(bundle, p) is not None]
     if not paths:

@@ -87,8 +87,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_affected = sub.add_parser("affected", help="更新すべきドキュメントを列挙する")
     p_affected.add_argument("--base", help="比較対象のコミット SHA またはブランチ（ローカルの既定: main）")
-    p_affected.add_argument("--source", help="比較する外部ソース名（--base が必要）")
+    p_affected.add_argument("--source", help="比較する外部ソース名（--base 省略時は保存済み SHA を使う）")
     p_affected.add_argument("--paths", nargs="+", help="変更パスを直接指定する")
+    p_affected.add_argument("--include-working-tree", action="store_true", help="保存済み SHA との比較に未コミット変更を含める")
+
+    p_mark_synced = sub.add_parser("mark-synced", help="外部ソースの反映済み SHA を記録する")
+    p_mark_synced.add_argument("source", metavar="SOURCE", help="外部ソース名")
+    p_mark_synced.add_argument("sha", metavar="SHA", help="確認したコミットの完全な SHA")
 
     p_new = sub.add_parser("new", help="雛形を生成する")
     new_sub = p_new.add_subparsers(dest="kind", required=True)
@@ -136,7 +141,8 @@ def build_parser() -> argparse.ArgumentParser:
         "log": "okf log --dry-run",
         "lint": "okf lint --strict",
         "stale": "okf stale --format json",
-        "affected": "okf affected --base <比較元のコミットSHA> / okf affected --paths src/main.js",
+        "affected": "okf affected --source app / okf affected --base <比較元のコミットSHA> / okf affected --paths src/main.js",
+        "mark-synced": "okf mark-synced app <確認したコミットSHA>",
         "new": "okf new doc --help / okf new backlog --help",
         "new doc": 'okf new doc --layer shared --type "Reference" --title "Guide" --code-globs "src/**"',
         "new backlog": 'okf new backlog --title "Follow-up"',
@@ -150,7 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
               "  --root DIR     プロジェクトルート\n"
               "  --config FILE  設定ファイルのパス")
     notes = {
-        "affected": "初回コミット前は作業ツリーだけを調べます。main がなければ実在する基準または変更パスを指定します。",
+        "affected": "ローカルの初回コミット前は作業ツリーだけを調べます。main がなければ実在する基準または変更パスを指定します。",
         "log": "初回コミット前は履歴の追記をスキップします。",
     }
 

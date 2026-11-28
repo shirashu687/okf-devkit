@@ -98,6 +98,9 @@ def _mapping_key_line(text: str, key: str, *, core: bool) -> int | None:
         for node, _ in reversed(mapping.value):
             if isinstance(node, _pyyaml.ScalarNode) and node.value == key:
                 return node.start_mark.line + 1
+        for node, _ in mapping.value:
+            if node.tag == "tag:yaml.org,2002:merge":
+                return node.start_mark.line + 1
     return None
 
 
