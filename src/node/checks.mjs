@@ -153,7 +153,7 @@ export function runLint(b, { project = false } = {}) {
       rule,
       message,
       [missingLocalGlob]: pattern,
-      [syncFindingLine]: pattern !== undefined && line === null ? () => doc.codeGlobsLine() : undefined,
+      [syncFindingLine]: pattern !== undefined && line === null ? doc.codeGlobsLine() : undefined,
     });
   };
   const documents = b.okf03 ? b.files().map((file) => new Doc(file, b)) : b.docs();

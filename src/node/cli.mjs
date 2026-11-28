@@ -409,7 +409,7 @@ async function cmdSync(b, args) {
     return true;
   });
   const errors = findings.filter((f) => f.level === "error");
-  findings.forEach((f) => console.log(findingText({ ...f, line: f[syncFindingLine]?.() ?? f.line })));
+  findings.forEach((f) => console.log(findingText({ ...f, line: f[syncFindingLine] ?? f.line })));
   console.log(
     `lint: error ${errors.length} 件 / warn ${findings.length - errors.length} 件`,
   );

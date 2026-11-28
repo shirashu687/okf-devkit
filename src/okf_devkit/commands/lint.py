@@ -1,7 +1,6 @@
 """Document convention findings with bundle-owned resource and index paths."""
 from __future__ import annotations
 import re
-from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from .. import gitutil, yamlio
@@ -94,7 +93,7 @@ def _remaining_placeholders(doc: Doc):
 
 class Finding:
     def __init__(self, path: str, line: int | None, level: str, rule: str, message: str, *,
-                 missing_local_glob: str | None = None, sync_line: Callable[[], int] | None = None):
+                 missing_local_glob: str | None = None, sync_line: int | None = None):
         self.path = path
         self.line = line
         self.level = level
@@ -254,11 +253,10 @@ def run_lint(bundle: Bundle, *, repo_root: Path | None = None, resource_resolver
                     continue
             if not matched:
                 line = doc.key_line("code_globs")
-                sync_line = (lambda doc=doc: doc._code_globs_line) if source is None and line is None else None
                 add(Finding(path, line, "warn", "L10",
                             f"`code_globs: {pattern}` {gitutil.code_glob_no_match(pattern, bundle.code_glob_exclude)}",
                             missing_local_glob=pattern if source is None else None,
-                            sync_line=sync_line))
+                            sync_line=doc._code_globs_line if source is None and line is None else None))
 
         for problem in () if bundle.okf03 else doc.source_problems():
             add(Finding(path, doc.key_line("sources"), "warn", "L14", problem))
