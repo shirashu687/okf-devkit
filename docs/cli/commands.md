@@ -75,6 +75,7 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 `sync` のlogはGitのコミット済み履歴だけを扱う。未コミット変更はlogに記録せず、logの警告・スキップを確認する。index更新や最終exit0からlog追記成功を推定しない。
 
 `sync` で、同じ文書の接頭辞なし `code_globs` に一致するファイルがなく、`lint` の L10 と `stale` の orphan が重なる場合は、行番号付きの L10 を lint 欄に1件表示する。単独の `lint` と `stale` では、それぞれの診断を確認できる。名前付き外部コードソースの更新時刻が未検証の場合は stale 欄に表示する。
+エイリアスやマージ経由で `code_globs` キーを指定した文書では、診断の行番号が定義元や frontmatter の先頭を指すことがある。
 
 `stale` の指摘と `sync --gate` の同じlint error再検出はexit0になり得る。gateは初回errorでexit2、同一error集合の再検出ではexit0としてループを抑える。指摘が解消したことやCI成功を意味しない。
 `render --hook` はHTMLを書き込み、成功時 `{}` / exit0、失敗時exit1。モデル継続のblock判定は返さない。終了イベント用advisory adapterは失敗をstderrへ出してexit0にするため、そのexit0を生成成功の証拠にしない。

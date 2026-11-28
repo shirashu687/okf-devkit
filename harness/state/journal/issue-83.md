@@ -2,10 +2,10 @@
 
 | 項目 | 値 |
 | --- | --- |
-| 状態 | 進行中（仕様投稿・実装） |
+| 状態 | 完了（仕様・実装・ローカル検証） |
 | 作業場所 | `C:/@git_repogitories/a314/okf-devkit` |
 | ブランチ | `codex/issue-83-sync-diagnostics` |
-| 開始日時 / 最終更新日時 | 2026-11-28 13:24 / 17:29 JST |
+| 開始日時 / 最終更新日時 | 2026-11-28 13:24 / 23:20 JST |
 | 設計開始SHA / 実装開始SHA | `21829cc40e7ed3300ed9ca282b391125424a49bf` / `303f94ad2840f93c39787777823fea4fbfade0dd` |
 | 作業者 | Codex |
 | 参照 | [Issue #83](https://github.com/shirashu687/okf-devkit/issues/83)、[Issue #61](https://github.com/shirashu687/okf-devkit/issues/61)、[PR #99](https://github.com/shirashu687/okf-devkit/pull/99)、[Issue #79](https://github.com/shirashu687/okf-devkit/issues/79) |
@@ -116,4 +116,47 @@ Python と Node.js の既存 CLI 互換テストから集約、診断の保持�
 | 既存 Python gate | 成功 | `test_gate` 15件、終了コード0 |
 | Node.js 依存の準備 | 成功 | `npm ci`、終了コード0 |
 
-既存の統合テスト、文書検査、二軸 review の最終結果は確認中。
+### 初回 PR と再試行
+
+[ドラフト PR #100](https://github.com/shirashu687/okf-devkit/pull/100) を作成した。初回の PR head は `057d9e5e79498bb1256a6440dbd60e752a312665`。
+
+| 検証 | 結果 | 証拠 |
+| --- | --- | --- |
+| ローカルの指定 Python | 実行不能 | 初回はこの作業ツリーに `.venv/Scripts/python.exe` がなかった |
+| Python 全体の初回 | 成功 | 同じプロジェクトの主作業ツリーの仮想環境で `tests/run_all.py`。273件、失敗・エラー0、スキップ4 |
+| Node.js 全体の初回 | 成功 | `npm test` が終了0で互換テストへ進んだ |
+| CLI 互換の全体の初回 | 失敗 | 主作業ツリーの仮想環境に現在の `mdit-py-plugins` がなく、OKF 0.3 のレンダリングで `ModuleNotFoundError` |
+| 仮想環境作成と対象の再試行 | 成功 | この作業ツリーの `.venv` に `pip install -e .` で依存を導入。失敗した OKF 0.3 の CLI/HTML 互換テスト1件が成功 |
+| 変更宣言・OKF 文書の初回 | 成功 | task と pull-request の宣言検査、`affected`、索引生成、lint、索引確認が終了0。lint のエラー・警告0 |
+| GitHub Actions の初回 | 成功 | [PR #100 の CI](https://github.com/shirashu687/okf-devkit/actions/runs/46126165646)、初回 head |
+
+二軸 review は別エージェントで実施した。仕様軸では、有効な YAML でも `"code_globs"` のような引用符付きキーで行番号が得られない点を検出した。標準軸でも、コマンド仕様の行番号の記述と実動作の差を確認した。Python・Node.js と OKF 0.2・0.3 の全4構成で再現した一つの事象として扱う。ほかに対応が必要な指摘はなし。初回のエージェント起動は利用枠で中断したが、再開後に両軸の結果を取得した。
+
+retro では、通常の引用符なしキーで行番号が取れたため、別表記での保証を回帰フィクスチャに入れていなかった可能性を記録した。分類は coding standards / review、影響は一致ゼロを修正する行の特定に限られるため重要度は低。既存の文書と実動作の不一致 [IMP-0009](../../ledger.md#imp-0009) に独立した事象1件として反映する。確認方法は引用符付きキーの集約後の行番号を両 CLI で検査すること。恒久ルールや試行の採用判断はない。
+
+引用符付きキーへの初回修正 `aac985b` の再レビューでは、トップレベルがインデントされた文書と、複数行のフローマップでキーの行が得られないことを4構成で確認した。同じ指摘の取り残しとして扱い、台帳の回数には加算しない。パーサー対応 `3d772615e5755567ecccb6b67a7b86f209f47480` で両ランタイムから YAML のキー位置を取得できるようにした。単独 `lint` の出力形式を維持し、Python の Finding の pickle 往復も確認した。
+
+追加の確認で、フローマップに同じ名前の入れ子のキーがあると、既存の行検索がトップレベルのキーより先に一致することが分かった。`dfced29c75c656e38d822db51d473fafa6bb354a` では集約対象の L10 にパーサーが返す行番号を使い、両 CLI の4構成で入れ子の行ではなくトップレベルの行を表示することを確認した。エイリアスやマージを使う場合の位置は定義元や frontmatter の先頭になり得るため、コマンド仕様に記載した。
+
+| 途中の検証 | 結果 | 証拠 |
+| --- | --- | --- |
+| `3d77261` Node.js と CLI 互換 | 成功 | `npm ci`、`npm test` 32件と `npm run test:compat` 34件、終了コード0 |
+| `3d77261` Python 全体 | 失敗 | 273件中1件。並行していた `npm ci` により既存の Python テスト内で Node の `yaml` が解決できなかった。次の全件テストは依存の準備完了後に実行する |
+| `dfced29` CLI 回帰 | 成功 | 行番号と単独コマンドの保持を検査する2種類のテストを両ランタイムと両 OKF 版の4構成で実行。テストランナーの親項目を含め10件、終了コード0 |
+
+### 最終検証
+
+対象はコードの固定版 `dfced29c75c656e38d822db51d473fafa6bb354a` と、コマンド仕様・台帳・本記録の作業ツリー差分。Python 3.14 はこの作業ツリーの `.venv`、Node.js は 24.21。依存を固定した後に全件を再実行した。
+
+| 検証 | 結果 | 証拠 |
+| --- | --- | --- |
+| Python 全体 | 成功 | `.venv/Scripts/python.exe tests/run_all.py`。273件、失敗・エラー0、スキップ4、終了コード0 |
+| Node.js 全体 | 成功 | `npm test`。32件、失敗0、終了コード0 |
+| CLI 互換の全体 | 成功 | `npm run test:compat`。34件、失敗0、終了コード0 |
+| 影響文書 | 成功 | `affected --base 303f94a` が終了0。コマンド仕様を更新。共通 glob から該当した配布・旧履歴・HTML・scaffold の記述と、harness の未カバーを確認した |
+| OKF 検査 | 成功 | `index --write`、`lint`、`index --check` が終了0。索引変更なし、lint はエラー・警告0 |
+| 変更宣言と差分 | 成功 | `task` と `pull-request` の変更検査が終了0、唯一の保護対象は追加した CLI 回帰を含む互換テストファイル。 `git diff --check` が終了0 |
+
+再レビューの仕様軸は、トップレベルを指す L10、集約、単独の表示・JSON・終了値を独立に全4構成で再実行し、指摘解消。標準軸は CLI とコマンド仕様、既存 API、保護対象の宣言を照合し、対応が必要な指摘なし。エイリアスやマージで指定した場合の取得位置はコマンド仕様に記載した。
+
+最終変更を同じ [PR #100](https://github.com/shirashu687/okf-devkit/pull/100) へ反映する。最終 push 後の GitHub Actions は PR のチェック欄を参照する。
