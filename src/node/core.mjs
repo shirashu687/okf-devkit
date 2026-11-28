@@ -361,6 +361,13 @@ export class Doc {
     const i = this.fmLines.findIndex((l) => l.startsWith(`${key}:`));
     return i < 0 ? null : i + 2;
   }
+  codeGlobsLine() {
+    const i = this.fmLines.findIndex((line) => /^(?:code_globs|'code_globs'|"code_globs")\s*:/.test(line));
+    if (i >= 0) return i + 2;
+    // Use the first YAML content line for other forms, such as flow mappings.
+    const start = this.fmLines.findIndex((line) => line.trim() && !line.trimStart().startsWith("#"));
+    return start < 0 ? 2 : start + 2;
+  }
   get h1() {
     return this.body.match(/^#\s+(.+?)\s*$/m)?.[1] ?? null;
   }

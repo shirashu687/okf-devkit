@@ -93,16 +93,20 @@ def _remaining_placeholders(doc: Doc):
 
 class Finding:
     def __init__(self, path: str, line: int | None, level: str, rule: str, message: str, *,
-                 missing_local_glob: str | None = None):
+                 missing_local_glob: str | None = None, sync_line: int | None = None):
         self.path = path
         self.line = line
         self.level = level
         self.rule = rule
         self.message = message
         self.missing_local_glob = missing_local_glob
+        self._sync_line = sync_line
 
     def __str__(self) -> str:
-        loc = f"{self.path}:{self.line}" if self.line else self.path
+        return self._format(self.line)
+
+    def _format(self, line: int | None) -> str:
+        loc = f"{self.path}:{line}" if line else self.path
         return f"{loc} {self.level} {self.rule} {self.message}"
 
 
@@ -248,9 +252,11 @@ def run_lint(bundle: Bundle, *, repo_root: Path | None = None, resource_resolver
                                 f"`code_globs: {pattern}` の外部コードを照合できませんでした"))
                     continue
             if not matched:
-                add(Finding(path, doc.key_line("code_globs"), "warn", "L10",
+                line = doc.key_line("code_globs")
+                add(Finding(path, line, "warn", "L10",
                             f"`code_globs: {pattern}` {gitutil.code_glob_no_match(pattern, bundle.code_glob_exclude)}",
-                            missing_local_glob=pattern if source is None else None))
+                            missing_local_glob=pattern if source is None else None,
+                            sync_line=doc._code_globs_line() if source is None and line is None else None))
 
         for problem in () if bundle.okf03 else doc.source_problems():
             add(Finding(path, doc.key_line("sources"), "warn", "L14", problem))

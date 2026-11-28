@@ -82,6 +82,14 @@ class Doc:
                 return idx + 2  # `---` の分
         return None
 
+    def _code_globs_line(self) -> int:
+        for no, line in enumerate(self._fm_lines, 2):
+            if re.match(r"^(?:'code_globs'|\"code_globs\")\s*:", line):
+                return no
+        # Use the first YAML content line for other forms, such as flow mappings.
+        return next((no for no, line in enumerate(self._fm_lines, 2)
+                     if line.strip() and not line.lstrip().startswith("#")), 2)
+
     @property
     def h1(self) -> str | None:
         for line in self.body.split("\n"):

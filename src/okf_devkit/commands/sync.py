@@ -180,7 +180,8 @@ def cmd_sync(bundle: Bundle, args, *, runner=None, indexer=None, logger=None, li
             if key in missing_globs_reported:
                 continue
             missing_globs_reported.add(key)
-        print(finding)
+        sync_line = getattr(finding, "_sync_line", None)
+        print(finding if sync_line is None else finding._format(sync_line))
         if finding.level == "error":
             errors.append(finding)
         elif finding.level == "warn":

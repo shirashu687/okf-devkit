@@ -199,6 +199,37 @@ test("sync reports a missing local code glob once and standalone checks keep the
   }
 });
 
+test("sync locates unmatched local code globs in quoted keys and flow mappings", async (t) => {
+  for (const runtime of ["node", "python"]) {
+    for (const version of ["0.2", "0.3"]) {
+      await t.test(`${runtime} OKF ${version}`, (t) => {
+        const root = temp(t);
+        git(root, "init", "-q");
+        put(root, "okf.yml", `bundle_root: docs\nlayers: [api]\nindex:\n  okf_version: "${version}"\n`);
+        for (const [name, key] of [["double", '"code_globs"'], ["single", "'code_globs'"]]) {
+          put(root, `docs/api/${name}.md`, document()
+            .replace("code_globs: [src/**]", `${key}: [src/missing.ts]`));
+        }
+        put(root, "docs/api/flow.md", "---\n# Frontmatter\n"
+          + "{type: Reference, title: Example, description: One sentence., layer: api, code_globs: [src/missing.ts]}\n"
+          + "---\n\n# Example\n\nBody.\n");
+
+        const options = { runtime };
+        const sync = ok(run(root, ["sync"], options));
+        const warnings = /^(docs\/api\/[^ ]+) warn L10 `code_globs: src\/missing\.ts`.*$/gm;
+        const locations = (output) => [...output.matchAll(warnings)].map(([, location]) => location);
+        assert.deepEqual(locations(sync), ["docs/api/double.md:10", "docs/api/flow.md:3", "docs/api/single.md:10"]);
+        assert.doesNotMatch(sync, / warn orphan /);
+
+        const lintArgs = version === "0.3" ? ["lint", "--project", "--strict"] : ["lint", "--strict"];
+        const lint = run(root, lintArgs, options);
+        assert.equal(lint.status, 1, lint.stderr);
+        assert.deepEqual(locations(lint.stdout), ["docs/api/double.md", "docs/api/flow.md", "docs/api/single.md"]);
+      });
+    }
+  }
+});
+
 test("existing Python install wins over a development checkout without npm dependencies", (t) => {
   const root = temp(t);
   init(root, "python");
