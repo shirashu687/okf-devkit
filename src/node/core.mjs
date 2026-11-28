@@ -75,12 +75,16 @@ function* usageWindowProblems(value, key, label) {
   }
 }
 
+function parseYamlDocument(text, core, lineCounter) {
+  // YAML 1.1 matches PyYAML's booleans, dates and numeric scalars.
+  return YAML.parseDocument(text, core
+    ? { version: "1.2", schema: "core", uniqueKeys: true, lineCounter }
+    : { version: "1.1", uniqueKeys: true, lineCounter });
+}
+
 export function parseYaml(text, source = "<yaml>", core = false) {
   try {
-    // YAML 1.1 matches PyYAML's booleans, dates and numeric scalars.
-    const doc = YAML.parseDocument(text, core
-      ? { version: "1.2", schema: "core", uniqueKeys: true }
-      : { version: "1.1", uniqueKeys: true });
+    const doc = parseYamlDocument(text, core);
     if (core && doc.warnings.length) throw doc.warnings[0];
     if (doc.errors.length) throw doc.errors[0];
     YAML.visit(doc, {
@@ -318,6 +322,8 @@ export function merge(base, override) {
   return result;
 }
 export class Doc {
+  #codeGlobsLine;
+
   constructor(file, bundle, okf03 = bundle.okf03) {
     this.okf03 = okf03;
     this.path = file;
@@ -362,11 +368,21 @@ export class Doc {
     return i < 0 ? null : i + 2;
   }
   codeGlobsLine() {
-    const i = this.fmLines.findIndex((line) => /^(?:code_globs|'code_globs'|"code_globs")\s*:/.test(line));
-    if (i >= 0) return i + 2;
-    // Use the first YAML content line for other forms, such as flow mappings.
+    if (this.#codeGlobsLine !== undefined) return this.#codeGlobsLine;
+    const lineCounter = new YAML.LineCounter();
+    const { contents } = parseYamlDocument(this.fmLines.join("\n"), this.okf03, lineCounter);
+    if (YAML.isMap(contents)) {
+      const pair = contents.items.find(({ key }) => YAML.isScalar(key) && key.value === "code_globs");
+      const offset = pair?.key.range?.[0];
+      if (offset !== undefined) {
+        this.#codeGlobsLine = lineCounter.linePos(offset).line + 1;
+        return this.#codeGlobsLine;
+      }
+    }
+    // An inherited key has no direct location in the top-level mapping.
     const start = this.fmLines.findIndex((line) => line.trim() && !line.trimStart().startsWith("#"));
-    return start < 0 ? 2 : start + 2;
+    this.#codeGlobsLine = start < 0 ? 2 : start + 2;
+    return this.#codeGlobsLine;
   }
   get h1() {
     return this.body.match(/^#\s+(.+?)\s*$/m)?.[1] ?? null;

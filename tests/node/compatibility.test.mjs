@@ -199,7 +199,7 @@ test("sync reports a missing local code glob once and standalone checks keep the
   }
 });
 
-test("sync locates unmatched local code globs in quoted keys and flow mappings", async (t) => {
+test("sync locates unmatched local code globs in valid YAML mappings", async (t) => {
   for (const runtime of ["node", "python"]) {
     for (const version of ["0.2", "0.3"]) {
       await t.test(`${runtime} OKF ${version}`, (t) => {
@@ -211,20 +211,27 @@ test("sync locates unmatched local code globs in quoted keys and flow mappings",
             .replace("code_globs: [src/**]", `${key}: [src/missing.ts]`));
         }
         put(root, "docs/api/flow.md", "---\n# Frontmatter\n"
-          + "{type: Reference, title: Example, description: One sentence., layer: api, code_globs: [src/missing.ts]}\n"
-          + "---\n\n# Example\n\nBody.\n");
+          + "{type: Reference, title: Example, description: One sentence., layer: api,\n"
+          + " code_globs: [src/missing.ts]}\n---\n\n# Example\n\nBody.\n");
+        const [header, body] = document().split("\n---");
+        const indented = header.replaceAll("\n", "\n  ").replace("[src/**]", "[src/missing.ts]");
+        put(root, "docs/api/indented.md", `${indented}\n---${body}`);
 
         const options = { runtime };
         const sync = ok(run(root, ["sync"], options));
         const warnings = /^(docs\/api\/[^ ]+) warn L10 `code_globs: src\/missing\.ts`.*$/gm;
         const locations = (output) => [...output.matchAll(warnings)].map(([, location]) => location);
-        assert.deepEqual(locations(sync), ["docs/api/double.md:10", "docs/api/flow.md:3", "docs/api/single.md:10"]);
+        assert.deepEqual(locations(sync), [
+          "docs/api/double.md:10", "docs/api/flow.md:4", "docs/api/indented.md:10", "docs/api/single.md:10",
+        ]);
         assert.doesNotMatch(sync, / warn orphan /);
 
         const lintArgs = version === "0.3" ? ["lint", "--project", "--strict"] : ["lint", "--strict"];
         const lint = run(root, lintArgs, options);
         assert.equal(lint.status, 1, lint.stderr);
-        assert.deepEqual(locations(lint.stdout), ["docs/api/double.md", "docs/api/flow.md", "docs/api/single.md"]);
+        assert.deepEqual(locations(lint.stdout), [
+          "docs/api/double.md", "docs/api/flow.md", "docs/api/indented.md", "docs/api/single.md",
+        ]);
       });
     }
   }
