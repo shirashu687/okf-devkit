@@ -229,12 +229,12 @@ test("source sync preserves literal characters in Git tree paths", (t) => {
   const base = git(app, "rev-parse", "HEAD");
   const blob = git(app, "rev-parse", "HEAD:contents.txt");
   const unusualPath = "code\rname.txt";
-  git(app, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `100644,${blob},${unusualPath}`);
   const literalBackslash = "src\\login.ts";
   if (process.platform !== "win32") {
     put(app, literalBackslash, "literal backslash");
     git(app, "add", "--all");
   }
+  git(app, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `100644,${blob},${unusualPath}`);
   git(app, "commit", "-qm", "path with carriage return");
   ok(run(root, ["mark-synced", "app", base], { env }));
 
