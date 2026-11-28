@@ -271,10 +271,12 @@ const localGitEnv = new Set([
 ]);
 
 function runSourceGit(root, args, snapshot = false) {
-  const excluded = snapshot ? new Set([...localGitEnv, "GIT_NO_LAZY_FETCH"]) : localGitEnv;
+  const excluded = snapshot ? new Set([...localGitEnv, "GIT_ALLOW_PROTOCOL", "GIT_NO_LAZY_FETCH"]) : localGitEnv;
   const env = Object.fromEntries(Object.entries(process.env)
     .filter(([key]) => !excluded.has(key.toUpperCase())));
   if (snapshot) {
+    // Older Git versions can attempt a lazy fetch even with GIT_NO_LAZY_FETCH.
+    env.GIT_ALLOW_PROTOCOL = "";
     env.GIT_NO_LAZY_FETCH = "1";
     args = ["--no-replace-objects", ...args];
   }

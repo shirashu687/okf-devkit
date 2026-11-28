@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "303f94ad2840f93c39787777823fea4fbfade0dd",
+  "worklog": "harness/state/journal/issue-62.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "実際の Git リポジトリを使い、反映済み SHA の保存と差分調査で Python 版と Node.js 版が同じ結果を返すことを確認する。"
+    }
+  ]
+}

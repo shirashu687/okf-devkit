@@ -77,6 +77,8 @@ okf lint
 2. コードを変更したら `okf affected --base <変更前のコミットSHA>` で影響を確認します。未カバーのパスや `code_globs` のない文書も確認し、必要な本文を更新します。
 3. `okf sync` で目次と設定済みの層の履歴を更新し、lint と stale の診断を確認します。無引数の `init` では履歴の自動追記は設定されません。未コミットの変更は履歴に記録されないため、log のスキップや警告も確認してください。
 
+外部コードの反映を確認したら、`okf mark-synced <ソース名> <確認したSHA>` で基準を記録します。次回は `okf affected --source <ソース名>` で、記録した基準からの変更を調べられます。 [外部コードソースの利用方法](docs/cli/commands.md#反映済み-sha-から調べる)
+
 読み取りだけの点検には `okf lint`、`okf index --check`、`okf stale`、`okf render --check` を使います。OKF 0.3 のバンドルでプロジェクト固有の規約も検査するには `okf lint --project` を使います。[日常操作ガイド](docs/agents/operate-okf.md) · [コマンド仕様](docs/cli/commands.md)
 
 ## エージェントと設定

@@ -13,6 +13,7 @@ code_globs:
   - src/okf_devkit/compat.py
   - src/okf_devkit/parser.py
   - src/okf_devkit/code_sources.py
+  - src/okf_devkit/source_sync.py
   - tests/test_cli_facade.py
   - src/okf_devkit/commands/stale.py
   - src/okf_devkit/commands/affected.py
@@ -43,6 +44,7 @@ related:
   - /scaffold/reference.md
   - /agents/operate-okf.md
   - /project/decisions/0003-external-code-sources.md
+  - /project/decisions/0004-source-sync-baseline.md
 ---
 
 # コマンド仕様
@@ -61,7 +63,8 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 | log | Git のコミットを層別履歴へ変換 | `--write`。`--range` / `--layer` で範囲を限定 |
 | lint | OKF の書式を検査。0.3 でプロジェクト固有の規約も検査する場合は `--project` を指定 | なし。エラーで終了コード 1。`--strict` は警告も対象 |
 | stale | 期日・コード更新・検証状態のレポート | なし。指摘があっても exit 0 |
-| affected | `--base` との差分または `--paths` を文書へ逆引き。外部リポジトリは `--source <name> --base <ref>` を使う | なし。対応文書と未カバーのパスを表示 |
+| affected | `--base` との差分または `--paths` を文書へ逆引き。外部リポジトリは `--source <name>` で反映済み SHA を使い、`--base <ref>` で比較対象を明示できる | なし。対応文書と未カバーのパスを表示 |
+| mark-synced | `mark-synced <source> <SHA>` で文書への反映を確認した外部コミットを指定 | 文書プロジェクトの `.okf/source-sync.json` に記録 |
 | new doc | layer/type/title とテンプレートから文書を作る。`--code-globs` は複数指定可 | 新規 Markdown。`--index` を指定した場合は索引も更新 |
 | new backlog | タイトルと優先度等から backlog 文書を作る | 新規 Markdown。`--index` を指定した場合は索引も更新 |
 | status | backlog の state を集計 | なし。text/json 出力 |
@@ -96,9 +99,24 @@ code_sources:
 okf affected --source app --base main
 ```
 
-指定ソースで `main` と現在の HEAD が分かれた地点からの変更と、作業ツリーの未コミット変更を集める。ソース名が一致する `code_globs` から対応文書を探し、未カバーのパスも表示する。文書側の `layer_map` はローカル変更の調査に適用する。外部ソースの変更を調べる際は `--base` を指定する。配置先、比較対象、共通の起点を確認できない場合は「差分未確認」を警告し、終了コード `0` を返す。
+`--base` を明示すると、指定ソースで `main` と現在の HEAD が分かれた地点からの変更と、作業ツリーの未コミット変更を集める。配置先、比較対象、共通の起点を確認できない場合は「差分未確認」を警告し、終了コード `0` を返す。外部ソースの調査ではソース名が一致する `code_globs` から対応文書を探し、未カバーのパスも表示する。文書側の `layer_map` はローカル変更の調査に適用する。
 
 `stale` は外部コードの更新時刻を未検証と表示する。文書の期限やローカルコードの更新時刻は従来どおり判定する。`log` の対象は文書プロジェクトの Git 履歴。
+
+### 反映済み SHA から調べる
+
+最初に、文書が反映済みのコミットの完全な SHA を `okf mark-synced app <SHA>` で登録する。既知の基準がある場合はその値を使う。既知の基準がない場合は、文書と照合した外部コードの版を最初の基準にする。
+
+```powershell
+okf affected --source app
+okf affected --source app --include-working-tree
+```
+
+`--base` を省略すると、反映済み SHA とコマンド開始時に固定した外部 HEAD の SHA を直接比較し、両方の SHA を表示する。必要な Git オブジェクトが手元にあれば、履歴が分岐している場合や浅いクローンでも比較できる。`--include-working-tree` はこのモードにステージ済み・未ステージ・未追跡の変更を加える。変更がゼロ件なら終了コード `0`。反映済み SHA が未登録である場合や、外部 Git の配置・比較に必要なオブジェクトを確認できない場合は、理由を表示して非ゼロで終了する。`--base <ref>` で比較対象を明示する調査も利用できる。
+
+対象までの変更について必要な文書更新と更新不要の判断が済んだら、表示された対象 SHA を `okf mark-synced app <SHA>` に渡す。通常の更新は現在の反映済み SHA と同じコミットか、その子孫へ進める。履歴の書き換えなどで別系統の版を新たな基準とする場合は、文書を再照合して `.okf/source-sync.json` の該当ソースの変更を Git 上でレビューする。状態ファイルは文書と同じリポジトリにコミットする。`sync` は反映済み SHA を更新しない。
+
+更新の競合が出たら、先に実行している更新の終了を待って再試行する。強制終了のあとにロックが残った場合は、更新中のプロセスがないことを確かめてから、空の `.okf/source-sync.json.lock` ディレクトリを取り除く。
 
 ## OKF のバンドル仕様を選ぶ
 

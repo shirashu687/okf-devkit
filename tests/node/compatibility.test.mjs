@@ -220,6 +220,25 @@ test("source sync adds staged, unstaged and untracked paths only when requested"
   }
 });
 
+test("source sync preserves carriage returns in Git tree paths", (t) => {
+  const { root, app, env } = sourceSyncProject(t);
+  git(app, "init", "-q");
+  put(app, "contents.txt", "reviewed code");
+  git(app, "add", "contents.txt");
+  git(app, "commit", "-qm", "reviewed code");
+  const base = git(app, "rev-parse", "HEAD");
+  const blob = git(app, "rev-parse", "HEAD:contents.txt");
+  const unusualPath = "code\rname.txt";
+  git(app, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `100644,${blob},${unusualPath}`);
+  git(app, "commit", "-qm", "path with carriage return");
+  ok(run(root, ["mark-synced", "app", base], { env }));
+
+  const affected = ["affected", "--source", "app"];
+  const nodeOutput = ok(run(root, affected, { env }));
+  assert.ok(nodeOutput.includes(unusualPath));
+  assert.equal(ok(run(root, affected, { runtime: "python", env })), nodeOutput);
+});
+
 test("source sync preserves other entries and refuses invalid updates and competing writers", (t) => {
   const { root, app, env } = sourceSyncProject(t, ["app", "constructor"]);
   const empty = temp(t);
@@ -261,7 +280,12 @@ test("source sync preserves other entries and refuses invalid updates and compet
     assert.equal(fs.readFileSync(state, "utf8"), before);
     fs.rmdirSync(lock);
 
-    for (const damaged of ["{", '{"version":2,"sources":{}}', '{"version":1,"sources":{"app":"HEAD"}}']) {
+    for (const damaged of [
+      "{",
+      '{"version":2,"sources":{}}',
+      '{"version":1,"sources":{"app":"HEAD"}}',
+      `{"version":1,"sources":{"app":"${base}","app":"${head}"}}`,
+    ]) {
       fs.writeFileSync(state, damaged);
       const comparison = run(root, affected, options);
       assert.equal(comparison.status, 1);

@@ -29,9 +29,18 @@ def _state_file(root: Path) -> Path:
     return file
 
 
+def _unique_json_object(entries: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in entries:
+        if key in result:
+            raise OkfError(f"{_STATE_PATH} に重複するキーがあります")
+        result[key] = value
+    return result
+
+
 def _read_state(file: Path) -> dict[str, str]:
     try:
-        state = json.loads(file.read_text(encoding="utf-8"))
+        state = json.loads(file.read_text(encoding="utf-8"), object_pairs_hook=_unique_json_object)
     except FileNotFoundError:
         return {}
     except (OSError, ValueError, RecursionError) as exc:

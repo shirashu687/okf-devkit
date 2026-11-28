@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import YAML from "yaml";
 import { OkfError, inside, isCodeSourceName, isMap, resolveCommit, sourceSnapshotGit, write } from "./core.mjs";
 
 const statePath = ".okf/source-sync.json";
@@ -17,9 +18,14 @@ function readState(file) {
   let state;
   try {
     const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-    state = JSON.parse(utf8.decode(fs.readFileSync(file)));
+    const json = utf8.decode(fs.readFileSync(file));
+    state = JSON.parse(json);
+    // JSON.parse accepts repeated keys. Check the parsed document for ambiguity before using the state.
+    if (YAML.parseDocument(json, { schema: "json" }).errors.some((error) => error.code === "DUPLICATE_KEY"))
+      throw new OkfError(`${statePath} に重複するキーがあります`);
   } catch (error) {
     if (error.code === "ENOENT") return new Map();
+    if (error instanceof OkfError) throw error;
     throw new OkfError(`${statePath} を読み取れません。状態ファイルを確認してください`);
   }
   if (!isMap(state) || Object.keys(state).length !== 2 || state.version !== 1 || !isMap(state.sources))
