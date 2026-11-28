@@ -82,6 +82,28 @@ def parse_yaml(text: str, source: str = "<yaml>", *, backend=_DEFAULT_BACKEND, c
     return _normalize(_MiniYaml(text, source).parse())
 
 
+def _mapping_key_line(text: str, key: str, *, core: bool) -> int | None:
+    """Locate a direct mapping key in an already validated YAML document."""
+    if _pyyaml is None:
+        lines = _MiniYaml(text).lines
+        for indent, content, no in lines:
+            if indent == lines[0][0] and (match := _MiniYaml.KEY_RE.match(content)):
+                if key == (match[1] or match[2] or (match[3] or "").strip()):
+                    return no
+        return None
+
+    loader = _CoreLoader if core else _pyyaml.SafeLoader
+    mapping = _pyyaml.compose(text, Loader=loader)
+    if isinstance(mapping, _pyyaml.MappingNode):
+        for node, _ in reversed(mapping.value):
+            if isinstance(node, _pyyaml.ScalarNode) and node.value == key:
+                return node.start_mark.line + 1
+        for node, _ in mapping.value:
+            if node.tag == "tag:yaml.org,2002:merge":
+                return node.start_mark.line + 1
+    return None
+
+
 # --- 内蔵の簡易 YAML パーサ ------------------------------------------------
 #
 # 対応範囲: スカラー / 文字列リスト / ネストしたマップ / マップのリスト /

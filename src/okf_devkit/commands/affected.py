@@ -64,7 +64,8 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None) -> in
             paths = gitutil.changed_paths(bundle.repo_root, base, runner=runner)
         else:
             paths = path_provider(base)
-    paths = [p.replace("\\", "/") for p in paths if not p.endswith("/")]
+    if source is None or args.base is not None:
+        paths = [p.replace("\\", "/") for p in paths if not p.endswith("/")]
     if source is None:
         paths = [p for p in paths if layer_of(bundle, p) is not None]
     if not paths:

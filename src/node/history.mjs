@@ -148,9 +148,9 @@ export function cmdAffected(b, args) {
   } else {
     changed = args.paths || changedPaths(b.repo, args.base || "main");
   }
-  const paths = changed
-    .map(slash)
-    .filter((p) => !p.endsWith("/") && (source !== null || layerOf(b, p) !== null));
+  const paths = source !== null && args.base === undefined
+    ? changed
+    : changed.map(slash).filter((p) => !p.endsWith("/") && (source !== null || layerOf(b, p) !== null));
   if (!paths.length) {
     console.log("変更パスがありません。");
     return 0;

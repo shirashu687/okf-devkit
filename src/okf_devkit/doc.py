@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+from functools import cached_property
 from pathlib import Path
 from .errors import OkfError
 from .fsutil import okf_instant, read_text, rel_posix
@@ -81,6 +82,15 @@ class Doc:
             if re.match(rf"^{re.escape(key)}\s*:", line):
                 return idx + 2  # `---` の分
         return None
+
+    @cached_property
+    def _code_globs_line(self) -> int:
+        line = _yamlio._mapping_key_line("\n".join(self._fm_lines), "code_globs", core=self.okf03)
+        if line is not None:
+            return line + 1  # `---` の分
+        # An inherited key has no direct location in the top-level mapping.
+        return next((no for no, line in enumerate(self._fm_lines, 2)
+                     if line.strip() and not line.lstrip().startswith("#")), 2)
 
     @property
     def h1(self) -> str | None:
