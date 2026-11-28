@@ -216,13 +216,17 @@ test("sync locates unmatched local code globs in valid YAML mappings", async (t)
         const [header, body] = document().split("\n---");
         const indented = header.replaceAll("\n", "\n  ").replace("[src/**]", "[src/missing.ts]");
         put(root, "docs/api/indented.md", `${indented}\n---${body}`);
+        put(root, "docs/api/nested.md", "---\n"
+          + "{type: Reference, title: Example, description: One sentence., layer: api, x: {\n"
+          + 'code_globs: true},\n "code_globs": [src/missing.ts]}\n---\n\n# Example\n\nBody.\n');
 
         const options = { runtime };
         const sync = ok(run(root, ["sync"], options));
         const warnings = /^(docs\/api\/[^ ]+) warn L10 `code_globs: src\/missing\.ts`.*$/gm;
         const locations = (output) => [...output.matchAll(warnings)].map(([, location]) => location);
         assert.deepEqual(locations(sync), [
-          "docs/api/double.md:10", "docs/api/flow.md:4", "docs/api/indented.md:10", "docs/api/single.md:10",
+          "docs/api/double.md:10", "docs/api/flow.md:4", "docs/api/indented.md:10",
+          "docs/api/nested.md:4", "docs/api/single.md:10",
         ]);
         assert.doesNotMatch(sync, / warn orphan /);
 
@@ -230,7 +234,8 @@ test("sync locates unmatched local code globs in valid YAML mappings", async (t)
         const lint = run(root, lintArgs, options);
         assert.equal(lint.status, 1, lint.stderr);
         assert.deepEqual(locations(lint.stdout), [
-          "docs/api/double.md", "docs/api/flow.md", "docs/api/indented.md", "docs/api/single.md",
+          "docs/api/double.md", "docs/api/flow.md", "docs/api/indented.md",
+          "docs/api/nested.md:3", "docs/api/single.md",
         ]);
       });
     }

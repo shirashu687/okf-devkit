@@ -256,7 +256,7 @@ def run_lint(bundle: Bundle, *, repo_root: Path | None = None, resource_resolver
                 add(Finding(path, line, "warn", "L10",
                             f"`code_globs: {pattern}` {gitutil.code_glob_no_match(pattern, bundle.code_glob_exclude)}",
                             missing_local_glob=pattern if source is None else None,
-                            sync_line=doc._code_globs_line if source is None and line is None else None))
+                            sync_line=doc._code_globs_line if source is None else None))
 
         for problem in () if bundle.okf03 else doc.source_problems():
             add(Finding(path, doc.key_line("sources"), "warn", "L14", problem))
