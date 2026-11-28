@@ -8,6 +8,7 @@ import { Bundle, OkfError, git, now, projectRoot, write } from "./core.mjs";
 import { cmdDoctor, cmdUpgrade, packageVersion } from "./setup-checks.mjs";
 import { cmdIndex } from "./index.mjs";
 import { cmdAffected, cmdLog } from "./history.mjs";
+import { cmdMarkSynced } from "./source-sync.mjs";
 import {
   cmdLint,
   cmdStale,
@@ -24,7 +25,8 @@ const commands = {
   log: "write! range layer dry-run!",
   lint: "strict! project!",
   stale: "format",
-  affected: "base source paths+",
+  affected: "base source paths+ include-working-tree!",
+  "mark-synced": "",
   new: "title layer type dir slug priority effort code-globs+ index!",
   doctor: "",
   upgrade: "check! agent runner",
@@ -95,10 +97,18 @@ const helpPages = {
     options: [
       ["-h, --help", "show this help message and exit", false],
       ["--base BASE", "比較対象のコミット SHA またはブランチ（ローカルの既定: main）", false],
-      ["--source SOURCE", "比較する外部ソース名（--base が必要）", false],
+      ["--source SOURCE", "比較する外部ソース名（--base 省略時は保存済み SHA を使う）", false],
       ["--paths PATHS ...", "変更パスを直接指定する", false],
+      ["--include-working-tree", "保存済み SHA との比較に未コミット変更を含める", false],
     ],
-    epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf affected --base <比較元のコミットSHA> / okf affected --paths src/main.js\n初回コミット前は作業ツリーだけを調べます。main がなければ実在する基準または変更パスを指定します。",
+    epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf affected --source app / okf affected --base <比較元のコミットSHA> / okf affected --paths src/main.js\nローカルの初回コミット前は作業ツリーだけを調べます。main がなければ実在する基準または変更パスを指定します。",
+    kinds: [],
+  },
+  "mark-synced": {
+    purpose: "外部ソースの反映済み SHA を記録する",
+    positionals: [["SOURCE", "外部ソース名"], ["SHA", "確認したコミットの完全な SHA"]],
+    options: [["-h, --help", "show this help message and exit", false]],
+    epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf mark-synced app <確認したコミットSHA>",
     kinds: [],
   },
   "new backlog": {
@@ -196,19 +206,24 @@ const helpPages = {
       ["--version", "実行中の版を表示する", false],
     ],
     epilog: "",
-    kinds: ["init", "index", "log", "lint", "stale", "affected", "new", "doctor", "upgrade", "status", "render", "sync"],
+    kinds: ["init", "index", "log", "lint", "stale", "affected", "mark-synced", "new", "doctor", "upgrade", "status", "render", "sync"],
   },
 };
 function commandHelp(args) {
   const name = args.command in commands ? [args.command, args.kind].filter(Boolean).join(" ") : "";
   const page = helpPages[name];
-  let text = `usage: okf${name ? " " + name : " [--root DIR] [--config FILE] <command>"} [options]\n\n${page.purpose}\n`;
+  const positionals = page.positionals?.map(([arg]) => ` ${arg}`).join("") ?? "";
+  let text = `usage: okf${name ? " " + name : " [--root DIR] [--config FILE] <command>"} [options]${positionals}\n\n${page.purpose}\n`;
   if (page.kinds.length) {
     text += "\ncommands:\n" + page.kinds.map(kind => {
       const key = [name, kind].filter(Boolean).join(" ");
       return `  ${kind.padEnd(12)} ${helpPages[key].purpose}`;
     }).join("\n") + "\n";
   }
+  if (page.positionals)
+    text += "\npositional arguments:\n" + page.positionals.map(([arg, description]) =>
+      `  ${arg.padEnd(30)} ${description}`,
+    ).join("\n") + "\n";
   text += "\noptions:\n" + page.options.map(([flag, description, required]) =>
     `  ${flag.padEnd(30)} ${description}${required ? "（必須）" : ""}`
   ).join("\n");
@@ -249,6 +264,16 @@ function parse(argv) {
     return { ...args, help: true };
   if (!Object.hasOwn(commands, args.command))
     throw new OkfError(`未知のコマンド: ${args.command}`);
+  if (args.command === "mark-synced") {
+    const optionsEnded = rest[0] === "--";
+    const positionals = optionsEnded ? rest.slice(1) : rest;
+    if (!optionsEnded && positionals.some((arg) => arg === "--help" || arg === "-h"))
+      return { ...args, help: true };
+    if (positionals.length !== 2 || (!optionsEnded && positionals.some((arg) => arg.startsWith("-"))))
+      throw new OkfError("mark-synced には SOURCE と SHA を指定してください");
+    [args.source, args.sha] = positionals;
+    return args;
+  }
   if (args.command === "new") {
     if (["--help", "-h"].includes(rest[0])) return { ...args, help: true };
     args.kind = rest.shift();
@@ -466,6 +491,7 @@ export async function main(argv = process.argv.slice(2)) {
       lint: cmdLint,
       stale: cmdStale,
       affected: cmdAffected,
+      "mark-synced": cmdMarkSynced,
       new: cmdNew,
       upgrade: cmdUpgrade,
       status: cmdStatus,

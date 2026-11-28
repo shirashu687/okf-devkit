@@ -52,9 +52,13 @@ def git(root: Path, *args: str, cwd: Path | None = None, env: dict[str, str] | N
     return proc.returncode, proc.stdout or ""
 
 
-def source_git(root: Path, *args: str) -> tuple[int, str]:
+def source_git(root: Path, *args: str, snapshot: bool = False) -> tuple[int, str]:
     """Let Git discover the selected source without inheriting another repo's index or worktree."""
-    env = {key: value for key, value in os.environ.items() if key.upper() not in _LOCAL_GIT_ENV}
+    excluded = _LOCAL_GIT_ENV | {"GIT_NO_LAZY_FETCH"} if snapshot else _LOCAL_GIT_ENV
+    env = {key: value for key, value in os.environ.items() if key.upper() not in excluded}
+    if snapshot:
+        env["GIT_NO_LAZY_FETCH"] = "1"
+        args = ("--no-replace-objects", *args)
     return git(root, *args, env=env)
 
 
