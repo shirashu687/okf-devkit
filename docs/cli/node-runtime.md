@@ -25,7 +25,7 @@ related:
 
 ## 導入
 
-Node.js 22 以上と npm を使う。履歴を読む機能と hook には Git も必要。Node.js 版のインストールと実行に Python は不要。GitHub Release の tgz または Git SHA を固定して導入できる。[導入ガイド](/agents/install-okf.md)
+v0.2.0 以降は Node.js 24 以上と npm を使う。Node.js 22 で CLI を起動すると、検出した版と移行先を標準エラー出力に表示し、終了コード 1 を返す。v0.1.0 の固定版は Node.js 22 で引き続き使える。履歴を読む機能と hook には Git も必要。Node.js 版のインストールと実行に Python は不要。GitHub Release の tgz または Git SHA を固定して導入できる。[導入ガイド](/agents/install-okf.md)
 
 ```powershell
 # okf-devkit のチェックアウトで実行

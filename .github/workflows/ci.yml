@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - run: node scripts/ci-package.mjs prepare ci-package
       - uses: actions/upload-artifact@v4
         with:
@@ -29,18 +29,17 @@ jobs:
 
   node:
     needs: package
-    name: Node (${{ matrix.os }} / node${{ matrix.node-version }})
+    name: Node.js 24 (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        node-version: ['22', '24']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm test
@@ -54,14 +53,23 @@ jobs:
       - name: Verify release guards without GitHub writes
         run: npm run test:release
       - name: Verify packed installation and recovery
-        if: matrix.node-version == '22'
         run: npm run test:package
       - uses: actions/download-artifact@v4
         with:
           name: shared-ci-package
           path: ci-package/
-      - name: Install the same verified archive on every OS and Node version
+      - name: Install the same verified archive on Node.js 24
         run: node scripts/ci-package.mjs smoke ci-package
+
+  unsupported-node:
+    name: Node.js 22 migration diagnostic
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/node/unsupported-runtime.test.mjs
 
   test:
     name: Test (${{ matrix.os }} / py${{ matrix.python-version }})
