@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "cee6f0558aa4a3cfb07857f0351def80ab1496a4",
+  "worklog": "harness/state/journal/issue-79.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "両 CLI で警告の入れ替わり・重複・エラーと生成ガイド編集時の通知を検証し、初期化ごとのハッシュを既存比較に反映する。"
+    }
+  ]
+}

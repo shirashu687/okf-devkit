@@ -6,6 +6,7 @@ from pathlib import Path
 from .. import gitutil, yamlio
 from ..code_sources import split_code_glob
 from ..config import Bundle, local_reference
+from ..diagnostics import apply_baseline
 from ..doc import Doc
 from ..errors import MarkerError, OkfError
 from ..fsutil import is_iso_date, parse_datetime, read_text, rel_posix
@@ -93,7 +94,8 @@ def _remaining_placeholders(doc: Doc):
 
 class Finding:
     def __init__(self, path: str, line: int | None, level: str, rule: str, message: str, *,
-                 missing_local_glob: str | None = None, sync_line: int | None = None):
+                 missing_local_glob: str | None = None, sync_line: int | None = None,
+                 baseline_target: str | None = None):
         self.path = path
         self.line = line
         self.level = level
@@ -101,6 +103,7 @@ class Finding:
         self.message = message
         self.missing_local_glob = missing_local_glob
         self._sync_line = sync_line
+        self.baseline_target = baseline_target
 
     def __str__(self) -> str:
         return self._format(self.line)
@@ -217,7 +220,8 @@ def run_lint(bundle: Bundle, *, repo_root: Path | None = None, resource_resolver
                             "`description` は一文にしてください（文末記号が 2 つ以上あります）"))
             if len(desc) > 120:
                 add(Finding(path, doc.key_line("description"), "warn", "L9",
-                            f"`description` が 120 字を超えています（{len(desc)} 字）"))
+                            f"`description` が 120 字を超えています（{len(desc)} 字）",
+                            baseline_target="description-too-long"))
 
         for problem in doc.code_globs_problems():
             add(Finding(path, doc.key_line("code_globs"), "error", "L10", problem))
@@ -243,7 +247,8 @@ def run_lint(bundle: Bundle, *, repo_root: Path | None = None, resource_resolver
                     source_root = bundle.code_sources.root(source)
                 except OkfError as exc:
                     unavailable_sources.add(source)
-                    add(Finding(path, doc.key_line("code_globs"), "warn", "L10", f"外部コード未照合。{exc}"))
+                    add(Finding(path, doc.key_line("code_globs"), "warn", "L10", f"外部コード未照合。{exc}",
+                                baseline_target=f"external-unavailable:{source}"))
                     continue
                 try:
                     matched = gitutil.resolve_resource(source_root, relative, exclude=bundle.code_glob_exclude, confined=True)
@@ -351,7 +356,8 @@ def run_lint(bundle: Bundle, *, repo_root: Path | None = None, resource_resolver
                 continue
             if heading in seen:
                 add(Finding(rel, no, "warn", "L8",
-                            f"日付見出しが重複しています: {heading}（{seen[heading]} 行目にもあります）"))
+                            f"日付見出しが重複しています: {heading}（{seen[heading]} 行目にもあります）",
+                            baseline_target=f"duplicate-date:{heading}"))
             else:
                 seen[heading] = no
             if prev and heading > prev:
@@ -379,7 +385,19 @@ def run_lint(bundle: Bundle, *, repo_root: Path | None = None, resource_resolver
 
 def cmd_lint(bundle: Bundle, args, *, linter=None) -> int:
     lint = run_lint if linter is None else linter
-    findings = lint(bundle, project=True) if bundle.okf03 and getattr(args, "project", False) else lint(bundle)
+    project = bundle.okf03 and getattr(args, "project", False)
+    findings = lint(bundle, project=True) if project else lint(bundle)
+    scope = ("lint-0.3-project" if project else "lint-0.3") if bundle.okf03 else "lint-0.2"
+    try:
+        findings = apply_baseline(
+            bundle.repo_root, args, scope, findings, lambda finding: finding.level,
+            lambda finding: (finding.path, finding.rule, finding.baseline_target or finding.message),
+        )
+    except OkfError:
+        for finding in findings:
+            if finding.level == "error":
+                print(finding)
+        raise
     for finding in findings:
         print(finding)
     errors = sum(1 for f in findings if f.level == "error")
@@ -387,6 +405,7 @@ def cmd_lint(bundle: Bundle, args, *, linter=None) -> int:
     print(f"\nlint: error {errors} 件 / warn {warns} 件")
     if errors:
         return 1
-    if warns and getattr(args, "strict", False):
+    if warns and (getattr(args, "baseline", None) is not None
+                  or (getattr(args, "strict", False) and getattr(args, "write_baseline", None) is None)):
         return 1
     return 0
