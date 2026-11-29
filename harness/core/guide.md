@@ -37,6 +37,7 @@ full retrospective（retro）は毎回行わず、依頼・差分・検証・rev
 | 仕様・分割・実装を進める | 複数セッションなら to-spec → to-tickets → 各チケットで implement。単一セッションなら implement。小作業は直接実装も選べる |
 | 不具合・性能退行の原因が分からない | diagnosing-bugs。検証する境界が不足するなら improve-codebase-architecture を検討 |
 | 大きすぎて道筋が見えない | wayfinder で判断を整理。見通しがついたら to-spec → to-tickets。範囲が明確な機能には使わない |
+| 作業の終わりに見つけた改善を残す | リポジトリ独自スキル `capture-improvements` を明示起動する。 [起動と保存・起票の手順](../project/capture-improvements.md) |
 | 未整理の外部依頼を受けた | triage。to-ticketsで作成済みの実装可能なチケットを再triageしない |
 | アーキテクチャを改善する | improve-codebase-architecture で候補を選び、codebase-designで形を詰める |
 | 別の環境・ディレクトリ・人へ引き継ぐ | handoff。単に同じ作業を続けるための必須ステップではない |
