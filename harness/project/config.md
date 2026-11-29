@@ -30,7 +30,7 @@
 | 検証・実行条件 | コマンド・参照 |
 | --- | --- |
 | 変更後の必須既存テスト | `.venv/Scripts/python.exe tests/run_all.py` |
-| Node.js実装・依存・共有資産・hook変更後の追加テスト | `npm ci` → `npm test` → `npm run test:compat`。Node.js 22+。比較テストは既存 `.venv` を使い、別パスの場合は `OKF_TEST_PYTHON` を明示する |
+| Node.js実装・依存・共有資産・hook変更後の追加テスト | `npm ci` → `npm test` → `npm run test:compat`。Node.js 24+。比較テストは既存 `.venv` を使い、別パスの場合は `OKF_TEST_PYTHON` を明示する |
 | OKF文書更新後の索引生成 | `.venv/Scripts/python.exe -m okf_devkit.cli index --write` |
 | OKF文書更新後の規約検査 | `.venv/Scripts/python.exe -m okf_devkit.cli lint` |
 | OKF文書更新後の索引確認 | `.venv/Scripts/python.exe -m okf_devkit.cli index --check` |

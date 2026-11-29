@@ -4,6 +4,7 @@ import os
 import re
 from pathlib import Path
 from ..config import CONFIG_FILENAME
+from ..diagnostics import SCAFFOLD_DOCS, scaffold_hash
 from ..errors import OkfError
 from ..fsutil import now_iso, write_if_changed
 from ..yamlio import yaml_flow_list, yaml_scalar
@@ -141,9 +142,15 @@ def scaffold_plan(repo_root: Path, args, *, layers=None, scaffold_dir: Path | No
     def expand(text: str) -> str:
         return re.sub(r"\{\{([A-Z_]+)\}\}", lambda m: tokens.get(m[1], m[0]), text)
 
-    emit(CONFIG_FILENAME, (_render_okf_yml(bundle_root, site_name, layers, scaffold_reader=scaffold_reader) if config_renderer is None else config_renderer(bundle_root, site_name, layers)))
-    emit(f"{bundle_root}/AGENTS.md", expand(scaffold_reader("AGENTS.md.tmpl")))
-    emit(f"{bundle_root}/CONVENTIONS.md", expand(scaffold_reader("CONVENTIONS.md.tmpl")))
+    guides = {name: expand(scaffold_reader(f"{name}.tmpl")) for name in SCAFFOLD_DOCS}
+    config = (_render_okf_yml(bundle_root, site_name, layers, scaffold_reader=scaffold_reader)
+              if config_renderer is None else config_renderer(bundle_root, site_name, layers))
+    config += ("\n# 生成文書が未編集の間だけ unverified 通知を省略できます。\n"
+               "stale:\n  suppress_scaffold_unverified: false\n  scaffold_hashes:\n")
+    config += "".join(f'    {name}: "{scaffold_hash(text)}"\n' for name, text in guides.items())
+    emit(CONFIG_FILENAME, config)
+    for name, text in guides.items():
+        emit(f"{bundle_root}/{name}", text)
 
     for tmpl in sorted((scaffold_dir / "templates").glob("*.md")):
         emit(f"{bundle_root}/_templates/{tmpl.name}", expand(scaffold_reader(f"templates/{tmpl.name}")))

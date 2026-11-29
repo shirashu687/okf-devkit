@@ -16,6 +16,8 @@ code_globs:
   - src/okf_devkit/source_sync.py
   - tests/test_cli_facade.py
   - src/okf_devkit/commands/stale.py
+  - src/okf_devkit/diagnostics.py
+  - src/node/diagnostics.mjs
   - src/okf_devkit/commands/affected.py
   - src/okf_devkit/commands/new.py
   - src/okf_devkit/commands/status.py
@@ -61,8 +63,8 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 | upgrade --check | 現行の層・サイト名・配置を使って、配布 scaffold に対する一致・追加候補・差分を表示 | なし。差分があっても exit 0、比較できない対象があれば exit 1 |
 | index | frontmatter から各階層の目次を計画 | `--write`。`--check` は差分があれば exit 1 |
 | log | Git のコミットを層別履歴へ変換。外部の履歴は `--source <name>` で選択 | `--write`。`--range` / `--layer` で範囲を限定 |
-| lint | OKF の書式を検査。0.3 でプロジェクト固有の規約も検査する場合は `--project` を指定 | なし。エラーで終了コード 1。`--strict` は警告も対象 |
-| stale | 期日・コード更新・検証状態のレポート | なし。指摘があっても exit 0 |
+| lint | OKF の書式を検査。0.3 でプロジェクト固有の規約も検査する場合は `--project` を指定 | エラーで exit 1。`--strict` は警告も対象。`--write-baseline` は警告を記録 |
+| stale | 期日・コード更新・検証状態のレポート | 通常は指摘があっても exit 0。`--write-baseline` は警告を記録 |
 | affected | `--base` との差分または `--paths` を文書へ逆引き。外部リポジトリは `--source <name>` で反映済み SHA を使い、`--base <ref>` で比較対象を明示できる | なし。対応文書と未カバーのパスを表示 |
 | mark-synced | `mark-synced <source> <SHA>` で文書への反映を確認した外部コミットを指定 | 文書プロジェクトの `.okf/source-sync.json` に記録 |
 | new doc | layer/type/title とテンプレートから文書を作る。`--code-globs` は複数指定可 | 新規 Markdown。`--index` を指定した場合は索引も更新 |
@@ -84,7 +86,30 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 `render --hook` はHTMLを書き込み、成功時 `{}` / exit0、失敗時exit1。モデル継続のblock判定は返さない。終了イベント用advisory adapterは失敗をstderrへ出してexit0にするため、そのexit0を生成成功の証拠にしない。
 `init --force` は既存の OKF 設定、文書やhookスクリプトを置換する。エージェント設定と `.gitignore` は例外で、常に保持する。設定の部分更新や新しい案内の移行に使わず、既存ファイルとの必要な差分だけを確認して更新する。初回導入時の登録と既存設定への追加は [終了hookの手順](/agents/completion-hooks.md) を参照する。
 
-`upgrade --check` は生成ガイドの frontmatter の生成時刻を比較から除き、来歴が分からない差分をファイル単位で手動確認として表示する。必要な変更は配布 scaffold と照合する。hook と Git 除外の追記箇所は [終了hookの手順](/agents/completion-hooks.md) を参照する。既存の初期化で `--runner` や `--agent` を指定した場合は、比較時にも同じ値を渡せる。`doctor` の hook 診断は設定の読み取り結果で、実行環境の確認には製品側のイベント検証を使う。
+`upgrade --check` は、生成ガイドの frontmatter の生成時刻と、その時刻を含む初期化時のハッシュ値を比較から除く。来歴が分からない差分はファイル単位で手動確認として表示する。必要な変更は配布 scaffold と照合する。hook と Git 除外の追記箇所は [終了hookの手順](/agents/completion-hooks.md) を参照する。既存の初期化で `--runner` や `--agent` を指定した場合は、比較時にも同じ値を渡せる。`doctor` の hook 診断は設定の読み取り結果で、実行環境の確認には製品側のイベント検証を使う。
+
+## 既知の警告を除いて検査する
+
+現在の警告を確認してからベースラインを作成する。相対パスの起点はプロジェクトルート。
+
+```sh
+okf lint --write-baseline lint-baseline.json
+okf stale --write-baseline stale-baseline.json
+okf lint --baseline lint-baseline.json
+okf stale --baseline stale-baseline.json --format json
+```
+
+比較時は、ベースラインと一致する警告を出力から除き、新規警告が1件でもあれば exit 1 になる。照合には文書のリポジトリ相対パス、診断種別、対象とその出現回数を使う。行番号が変わっても照合できる。同じ文書・同じ glob の `outdated` は、指摘が続く限り一致する。警告が解消すれば比較は成功する。警告が後で再発したときに検知したい場合は、解消時にファイルを更新する。
+
+`lint` のエラーは常に表示され、exit 1 になる。エラーがあれば `--write-baseline` でもファイルは更新されない。警告の記録に成功した場合は `--strict` を併用していても exit 0 になる。既存の同じ検査モードのベースラインは `--write-baseline` で更新できる。CI では確認済みのベースラインを Git で管理し、`--baseline` を指定する。欠落・不正・異なるコマンドや lint モードのファイルは exit 1 になる。OKF 0.3 の `--project` を使う場合は、記録と比較の両方で指定する。
+
+ベースラインを指定しない `lint`、`stale`、`sync` は従来の終了条件で動作する。`stale --format json` は有効なベースラインでの比較時も診断の配列を返す。情報通知は警告ベースラインの対象外。
+
+### 未編集の生成ガイドの通知
+
+`init` で生成した `okf.yml` の `stale.suppress_scaffold_unverified` を `true` にすると、バンドル直下の `AGENTS.md` と `CONVENTIONS.md` のうち、初期化時の内容と一致する文書の `unverified` 通知を `stale` と `sync` の出力から省く。該当文書を編集すると通知は再び出る。設定の既定値は `false`。レビュー状態とその他の診断はそのまま使う。
+
+既存プロジェクトでは、初期化直後の内容を確認できる文書だけを `stale.scaffold_hashes` に登録できる。キーはファイル名、値は元の UTF-8 文書から BOM を除き改行を LF に揃えた SHA-256（小文字の16進数、引用符付き）を指定する。ハッシュ未登録の文書は通常どおり通知する。
 
 ## 外部リポジトリのコードを参照する
 
@@ -170,7 +195,7 @@ OKF 0.3 では、予約ファイル以外の Markdown に空でない `type` が
 
 `render --check` は全ページとアセットをメモリ内で生成できるかを検証する。既存 HTML との差分を比較するコマンドではなく、HTML 未生成のクリーン checkout でも使える。生成 HTML を Git に追加する必要はない。通常のテスト・一時バンドル smoke と並行して、実際の docs バンドルを検査する。
 
-PR の CI は Node.js 22 と 24 の両方で `npm run test:release` を実行する。`npm run test:package` で tgz の導入・復旧を検査するのは Node.js 22 のジョブ。両バージョンで、CI が作った同一の tgz のインストールも確認する。[タグから公開する手順](/agents/release-node.md)
+PR の CI は Ubuntu と Windows の Node.js 24 で `npm run test:release` と `npm run test:package` を実行し、CI が一度作った同一の tgz を両 OS で検証する。移行診断の専用ジョブでは Node.js 22 から CLI を起動し、案内と終了コードを確認する。[タグから公開する手順](/agents/release-node.md)
 
 ## YAML処理の所有者
 

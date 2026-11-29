@@ -85,6 +85,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_stale = sub.add_parser("stale", help="陳腐化レポート")
     p_stale.add_argument("--format", choices=["text", "json"], default="text", help="出力形式: text / json（既定: text）")
+    for command in (p_lint, p_stale):
+        baseline = command.add_mutually_exclusive_group()
+        baseline.add_argument("--baseline", metavar="FILE", help="既知の警告を除外し、新規警告で exit 1")
+        baseline.add_argument("--write-baseline", metavar="FILE", help="現在の警告をベースラインに保存する")
 
     p_affected = sub.add_parser("affected", help="更新すべきドキュメントを列挙する")
     p_affected.add_argument("--base", help="比較対象のコミット SHA またはブランチ（ローカルの既定: main）")

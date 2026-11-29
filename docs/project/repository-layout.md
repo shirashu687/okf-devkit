@@ -31,10 +31,10 @@ related:
 | --- | --- |
 | `src/node/` | Node.js版のCLI、モデル、各コマンド、HTML生成 |
 | `src/okf_devkit/` | Python版のCLI、モデル、各コマンドと共有資産 |
-| `node/cli.mjs` | Node CLIへの互換入口。mainの再公開と直接起動だけを行う |
+| `node/cli.mjs` | Node CLI への互換入口。Node.js の要件を確認し、main の再公開と直接起動を行う |
 | `scripts/` | tgz検査・隔離インストール、CI配布物、Releaseの作成・検査処理 |
 | `tests/` | Pythonの既存テストと実行入口 |
-| `tests/node/` | Node単独テスト、Python比較、Release guard、配布・復旧テスト |
+| `tests/node/` | Node単独テスト、Python比較、Release guard、配布・復旧テスト、Node.js 22 の起動診断 |
 | `docs/` | このリポジトリのOKFバンドル |
 | `harness/` | 開発エージェントの運用設定と作業記録 |
 

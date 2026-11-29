@@ -25,11 +25,13 @@ import {
 } from "./core.mjs";
 import { readIndex, renderIndex } from "./index.mjs";
 import { isShallow, pathTimes, requireFullSourceHistory, sourceHeadFiles } from "./history.mjs";
+import { applyBaseline, scaffoldHash, scaffoldHashes } from "./diagnostics.mjs";
 
 export const findingText = (f) =>
   `${f.path}${f.line ? ":" + f.line : ""} ${f.level} ${f.rule} ${f.message}`;
 export const missingLocalGlob = Symbol("missingLocalGlob");
 export const syncFindingLine = Symbol("syncFindingLine");
+const baselineTarget = Symbol("baselineTarget");
 const repr = (value) =>
   value === null || value === undefined
     ? "None"
@@ -147,7 +149,7 @@ export function runLint(b, { project = false } = {}) {
   project ||= !b.okf03;
   const findings = [];
   const unavailableSources = new Set();
-  const add = (doc, key, level, rule, message, pattern) => {
+  const add = (doc, key, level, rule, message, { missingGlob, target } = {}) => {
     const line = typeof key === "number" ? key : key ? doc.line(key) : null;
     findings.push({
       path: doc.repoRel,
@@ -155,8 +157,9 @@ export function runLint(b, { project = false } = {}) {
       level,
       rule,
       message,
-      [missingLocalGlob]: pattern,
-      [syncFindingLine]: pattern === undefined ? undefined : doc.codeGlobsLine(),
+      [missingLocalGlob]: missingGlob,
+      [syncFindingLine]: missingGlob === undefined ? undefined : doc.codeGlobsLine(),
+      [baselineTarget]: target,
     });
   };
   const documents = b.okf03 ? b.files().map((file) => new Doc(file, b)) : b.docs();
@@ -248,6 +251,7 @@ export function runLint(b, { project = false } = {}) {
         "warn",
         "L9",
         `\`description\` が 120 字を超えています（${[...d.description].length} 字）`,
+        { target: "description-too-long" },
       );
     const globs = d.fm.code_globs;
     if (globs != null) {
@@ -302,7 +306,8 @@ export function runLint(b, { project = false } = {}) {
         } catch (error) {
           if (!(error instanceof OkfError)) throw error;
           unavailableSources.add(source);
-          add(d, "code_globs", "warn", "L10", `外部コード未照合。${error.message}`);
+          add(d, "code_globs", "warn", "L10", `外部コード未照合。${error.message}`,
+            { target: `external-unavailable:${source}` });
           continue;
         }
         try {
@@ -320,7 +325,7 @@ export function runLint(b, { project = false } = {}) {
           "warn",
           "L10",
           `\`code_globs: ${g}\` ${codeGlobNoMatch(g, b.codeGlobExclude)}`,
-          source === null ? g : undefined,
+          { missingGlob: source === null ? g : undefined },
         );
     }
     const sources = d.fm.sources;
@@ -494,6 +499,7 @@ export function runLint(b, { project = false } = {}) {
             "warn",
             "L8",
             `日付見出しが重複しています: ${heading}（${seen.get(heading)} 行目にもあります）`,
+            { target: `duplicate-date:${heading}` },
           );
         else seen.set(heading, i + 1);
         if (prev && heading > prev)
@@ -538,12 +544,22 @@ export function runLint(b, { project = false } = {}) {
   );
 }
 export function cmdLint(b, args = {}) {
-  const findings = runLint(b, args);
+  const scope = b.okf03 ? (args.project ? "lint-0.3-project" : "lint-0.3") : "lint-0.2";
+  const allFindings = runLint(b, args);
+  let findings;
+  try {
+    findings = applyBaseline(b.repo, args, scope, allFindings,
+      (finding) => [finding.path, finding.rule, finding[baselineTarget] ?? finding.message]);
+  } catch (error) {
+    for (const finding of allFindings)
+      if (finding.level === "error") console.log(findingText(finding));
+    throw error;
+  }
   findings.forEach((f) => console.log(findingText(f)));
   const errors = findings.filter((f) => f.level === "error").length,
     warns = findings.length - errors;
   console.log(`\nlint: error ${errors} 件 / warn ${warns} 件`);
-  return errors || (warns && args.strict) ? 1 : 0;
+  return errors || (warns && (args.baseline !== undefined || (args.strict && args.writeBaseline === undefined))) ? 1 : 0;
 }
 
 function sourceHeadHistory(bundle, source) {
@@ -561,11 +577,16 @@ export function runStale(b) {
   const results = [],
     times = pathTimes(b.repo),
     sourceHistory = new Map(),
-    date = today(), now = new Date();
+    date = today(), now = new Date(),
+    guideHashes = scaffoldHashes(b.cfg.stale ?? {});
   for (const d of b.docs()) {
     if (!d.hasFm) continue;
     const add = (kind, level, message, pattern) =>
-      results.push({ path: d.repoRel, kind, level, message, [missingLocalGlob]: pattern });
+      results.push({
+        path: d.repoRel, kind, level, message,
+        [missingLocalGlob]: kind === "orphan" && splitCodeGlob(pattern)[0] === null ? pattern : undefined,
+        [baselineTarget]: pattern,
+      });
     const raw = d.fm.generated?.at,
       gen = timestamp(raw),
       genDate = extractDate(raw),
@@ -612,7 +633,7 @@ export function runStale(b) {
           "orphan",
           "warn",
           `code_globs: ${g} ${codeGlobNoMatch(g, b.codeGlobExclude)}`,
-          source === null ? g : undefined,
+          g,
         );
         continue;
       }
@@ -636,9 +657,11 @@ export function runStale(b) {
           "outdated",
           "warn",
           `${g} の最終コミット ${shown} > generated.at ${raw}`,
+          g,
         );
     }
-    if (trust(d) === "unverified")
+    const expected = path.dirname(d.path) === b.root ? guideHashes.get(path.basename(d.path)) : undefined;
+    if (trust(d) === "unverified" && (expected === undefined || scaffoldHash(d.text) !== expected))
       add(
         "unverified",
         "info",
@@ -670,15 +693,16 @@ export function cmdStale(b, args = {}) {
     console.error(
       "[okf stale] 警告: shallow clone のため outdated 判定が不正確になる可能性があります。",
     );
-  const result = runStale(b);
+  const result = applyBaseline(b.repo, args, "stale", runStale(b),
+    (item) => [item.path, item.kind, item[baselineTarget] ?? "stale_after"]);
+  const warns = result.filter((r) => r.level === "warn").length;
   if (args.format === "json") console.log(JSON.stringify(result, null, 2));
   else if (!result.length) console.log("陳腐化の兆候はありません。");
   else {
     result.forEach((r) =>
       console.log(`${r.path} ${r.level} ${r.kind} ${r.message}`),
     );
-    const warns = result.filter((r) => r.level === "warn").length;
     console.log(`\nstale: warn ${warns} 件 / info ${result.length - warns} 件`);
   }
-  return 0;
+  return warns && args.baseline !== undefined ? 1 : 0;
 }

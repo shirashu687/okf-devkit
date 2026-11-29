@@ -110,6 +110,12 @@ function normalizeScaffold(text) {
   return header + text.slice(end);
 }
 
+function normalizeScaffoldConfig(text) {
+  // These digests include the timestamp of the original init.
+  return text.replace(/^  scaffold_hashes:\n((?:    (?:AGENTS|CONVENTIONS)\.md: "[0-9a-f]{64}"\n){2})/m,
+    (block) => block.replace(/"[0-9a-f]{64}"/g, '"<digest>"'));
+}
+
 export function cmdUpgrade(bundle, args) {
   const maps = validatedLayers(bundle);
   const logFiles = new Map([["log.md", bundle.logPath("shared")]]);
@@ -129,7 +135,8 @@ export function cmdUpgrade(bundle, args) {
   const counts = { "一致": 0, "追加候補": 0, "差分あり（手動確認）": 0, "比較不能（手動確認）": 0 };
   for (let [file, expected] of plan) {
     const timestamped = [bundleRoot + "/AGENTS.md", bundleRoot + "/CONVENTIONS.md"].includes(file);
-    if (file === "okf.yml") file = rel(bundle.configPath, bundle.repo);
+    const isConfig = file === "okf.yml";
+    if (isConfig) file = rel(bundle.configPath, bundle.repo);
     else if (file.startsWith(bundleRoot + "/")) {
       const logFile = logFiles.get(file.slice(bundleRoot.length + 1));
       if (logFile) file = rel(logFile, bundle.repo);
@@ -144,7 +151,8 @@ export function cmdUpgrade(bundle, args) {
       else if (!stat.isFile()) status = "比較不能（手動確認）";
       else {
         const actual = read(target);
-        const equal = timestamped ? normalizeScaffold(actual) === normalizeScaffold(expected) : actual === expected;
+        const normalize = isConfig ? normalizeScaffoldConfig : timestamped ? normalizeScaffold : (text) => text;
+        const equal = normalize(actual) === normalize(expected);
         status = equal ? "一致" : "差分あり（手動確認）";
       }
     } catch {

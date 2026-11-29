@@ -37,6 +37,7 @@ Pythonのない環境で同等のCLIを使いたいという依頼があり、�
 ## 決定
 
 Node.js 22+向け独立実装を追加し、npmパッケージのbin名を `okf` とする。
+v0.2.0 以降の最低要件は [0005](/project/decisions/0005-node24-minimum.md) で Node.js 24 に変更した。
 当初は `node/` に配置した。Issue #58の構成整理で本体を `src/node/` へ移し、`node/cli.mjs` を互換入口として維持する。
 配置と共有資産の詳細は[構成ガイド](/project/repository-layout.md)を参照する。
 Python本体のダウンロード・起動には依存しない。Python版も継続して利用できる。

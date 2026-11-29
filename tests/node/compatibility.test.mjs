@@ -394,6 +394,11 @@ test("stale compares external HEAD files and diagnoses unavailable history", (t)
     assert.deepEqual(fresh.filter(({ kind }) => kind === "outdated").map(({ message }) => message), [
       "app:src/committed.ts の最終コミット 2026-01-02T12:00:00Z > generated.at 2026-01-01T00:00:00Z",
     ]);
+    const baseline = path.join(root, runtime + "-warnings.json");
+    ok(run(root, ["stale", "--write-baseline", baseline], { runtime, env }));
+    const orphanTargets = JSON.parse(fs.readFileSync(baseline, "utf8")).warnings
+      .filter(([, kind]) => kind === "orphan").map(([, , target]) => target);
+    assert.deepEqual(orphanTargets, ["app:src/deleted.ts", "app:src/untracked.ts"]);
     const unmatched = fresh.filter(({ kind }) => kind === "orphan").map(({ message }) => message);
     assert.equal(unmatched.length, 2);
     assert.match(unmatched.join("\n"), /app:src\/deleted\.ts.*\n.*app:src\/untracked\.ts/);
@@ -695,9 +700,12 @@ test("init and new produce the same scaffold bytes (except generation time)", (t
     js = temp(t);
   init(py, "python");
   init(js);
+  // The per-init SHA-256 values include the generation time of each guide.
+  const configWithoutDigests = (root) => fs.readFileSync(path.join(root, "okf.yml"), "utf8")
+    .replace(/^(    (?:AGENTS|CONVENTIONS)\.md: )"[0-9a-f]{64}"$/gm, '$1"<digest>"');
   assert.equal(
-    fs.readFileSync(path.join(py, "okf.yml"), "utf8"),
-    fs.readFileSync(path.join(js, "okf.yml"), "utf8"),
+    configWithoutDigests(py),
+    configWithoutDigests(js),
   );
   assert.deepEqual(normalized(snapshot(js)), normalized(snapshot(py)));
   for (const dir of [".okf", ".claude", ".codex", ".github"])
@@ -866,7 +874,9 @@ test("both CLIs select hooks, render the chosen runner and compare scaffold read
     const claude = JSON.parse(fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8"));
     assert.equal(claude.hooks.Stop[0].hooks[0].shell, process.platform === "win32" ? "powershell" : "bash");
     assert.equal(fs.existsSync(path.join(root, ".github/hooks/okf-render.json")), false);
-    assert.match(ok(run(root, ["upgrade", "--check", ...selected], {runtime})), /一致: knowledge\/AGENTS\.md/);
+    const fresh = ok(run(root, ["upgrade", "--check", ...selected], {runtime}));
+    assert.match(fresh, /一致: knowledge\/AGENTS\.md/);
+    assert.match(fresh, /一致: okf\.yml/);
     put(root, "knowledge/AGENTS.md", "Maintainer content\n");
     put(root, "knowledge/log.html", "Legacy HTML candidate\n");
     fs.unlinkSync(path.join(root, ".codex/hooks.json"));
@@ -1274,4 +1284,103 @@ test("OKF 0.3 evaluates current trust and RFC 3339 freshness in both CLIs and HT
     assert.match(html("bad"), /badge unverified.*badge malformed/);
   }
   assert.deepEqual(observed[0], observed[1]);
+});
+
+test("warning baselines detect replacements, extra occurrences and lint errors", (t) => {
+  const root = temp(t);
+  init(root);
+  const writeDocument = (pattern) => put(root, "docs/api/example.md", document().replace("src/**", pattern));
+  writeDocument("old/**");
+  put(root, "docs/api/log.md", "# Log\n\n## 2026-01-02\n\n## 2026-01-02\n");
+  ok(run(root, ["index", "--write"]));
+  for (const [command, runtime] of [["lint", "node"], ["stale", "python"]]) {
+    ok(run(root, [command, "--write-baseline", `${command}.json`], { runtime }));
+  }
+  const lint = ["lint", "--baseline", "lint.json"];
+  const stale = ["stale", "--baseline", "stale.json", "--format", "json"];
+  const originalLint = fs.readFileSync(path.join(root, "lint.json"), "utf8");
+
+  // Moving a repeated heading doesn't change its warning identity.
+  put(root, "docs/api/log.md", "# Log\n\nCommentary.\n\n## 2026-01-02\n\n## 2026-01-02\n");
+  for (const runtime of ["node", "python"]) {
+    assert.match(ok(run(root, lint, { runtime })), /warn 0 件/);
+    const report = JSON.parse(ok(run(root, stale, { runtime })));
+    assert.ok(report.some((item) => item.kind === "unverified"));
+    assert.ok(report.every((item) => item.level === "info"));
+    for (const invalid of ["missing.json", "stale.json"]) {
+      const result = run(root, ["lint", "--baseline", invalid], { runtime });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /警告ベースライン/);
+    }
+    put(root, "invalid.json", '{"version":1,"scope":"lint-0.2","warnings":[["bad"]]}');
+    const malformed = run(root, ["lint", "--baseline", "invalid.json"], { runtime });
+    assert.equal(malformed.status, 1);
+    assert.match(malformed.stderr, /警告 ID/);
+  }
+
+  writeDocument("new/**");
+  for (const runtime of ["node", "python"]) {
+    const lintResult = run(root, lint, { runtime });
+    assert.equal(lintResult.status, 1);
+    assert.match(lintResult.stdout, /new\/\*\*/);
+    assert.doesNotMatch(lintResult.stdout, /old\/\*\*|重複しています/);
+    const staleResult = run(root, stale, { runtime });
+    assert.equal(staleResult.status, 1);
+    const warnings = JSON.parse(staleResult.stdout).filter((item) => item.level === "warn");
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0].message, /new\/\*\*/);
+  }
+
+  writeDocument("old/**");
+  put(root, "docs/api/log.md", "# Log\n\n## 2026-01-02\n\n## 2026-01-02\n\n## 2026-01-02\n");
+  for (const runtime of ["node", "python"]) {
+    const result = run(root, lint, { runtime });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout.match(/重複しています/g)?.length, 1);
+    assert.match(ok(run(root, ["lint"], { runtime })), /warn 3 件/);
+  }
+
+  put(root, "docs/api/broken.md", "# No frontmatter\n");
+  for (const runtime of ["node", "python"]) {
+    for (const flag of ["--baseline", "--write-baseline"]) {
+      const result = run(root, ["lint", flag, "lint.json"], { runtime });
+      assert.equal(result.status, 1);
+      assert.match(result.stdout, /broken\.md:1 error L1/);
+      assert.equal(fs.readFileSync(path.join(root, "lint.json"), "utf8"), originalLint);
+    }
+    const invalid = run(root, ["lint", "--baseline", "missing.json"], { runtime });
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stdout, /broken\.md:1 error L1/);
+    assert.match(invalid.stderr, /警告ベースライン/);
+  }
+});
+
+test("scaffold suppression follows original guide content across runtimes", (t) => {
+  for (const initializer of ["node", "python"]) {
+    const root = temp(t);
+    git(root, "init", "-q");
+    ok(run(root, ["init", "--bundle-root", "knowledge", "--runner", "npm run okf --"], { runtime: initializer }));
+    const guides = ["knowledge/AGENTS.md", "knowledge/CONVENTIONS.md"];
+    const stale = (runtime) => JSON.parse(ok(run(root, ["stale", "--format", "json"], { runtime })))
+      .filter((item) => item.kind === "unverified").map((item) => item.path);
+    const config = path.join(root, "okf.yml");
+    const ag = fs.readFileSync(path.join(root, guides[0]), "utf8");
+    const conventions = fs.readFileSync(path.join(root, guides[1]), "utf8");
+    for (const runtime of ["node", "python"]) assert.deepEqual(stale(runtime), guides);
+
+    fs.writeFileSync(config, fs.readFileSync(config, "utf8")
+      .replace("suppress_scaffold_unverified: false", "suppress_scaffold_unverified: true"));
+    put(root, guides[1], "\uFEFF" + conventions.replaceAll("\n", "\r\n"));
+    for (const runtime of ["node", "python"]) assert.deepEqual(stale(runtime), []);
+
+    put(root, "knowledge/project/AGENTS.md", ag);
+    put(root, guides[0], ag + "\nUser edit.\n");
+    for (const runtime of ["node", "python"]) {
+      assert.deepEqual(stale(runtime), [guides[0], "knowledge/project/AGENTS.md"]);
+      const result = run(root, ["sync"], { runtime });
+      assert.match(result.stdout, /knowledge\/AGENTS\.md info unverified/);
+      assert.doesNotMatch(result.stdout, /knowledge\/CONVENTIONS\.md info unverified/);
+    }
+    assert.equal(fs.readFileSync(path.join(root, guides[0]), "utf8"), ag + "\nUser edit.\n");
+  }
 });
