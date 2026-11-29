@@ -13,15 +13,18 @@ import {
   inside,
   isMap,
   localReference,
+  matchesCodePath,
   parseYaml,
   read,
   rel,
+  resolveCommit,
+  sourceSnapshotGit,
   splitCodeGlob,
   timestamp,
   today,
 } from "./core.mjs";
 import { readIndex, renderIndex } from "./index.mjs";
-import { isShallow, pathTimes } from "./history.mjs";
+import { isShallow, pathTimes, requireFullSourceHistory, sourceHeadFiles } from "./history.mjs";
 import { applyBaseline, scaffoldHash, scaffoldHashes } from "./diagnostics.mjs";
 
 export const findingText = (f) =>
@@ -558,9 +561,22 @@ export function cmdLint(b, args = {}) {
   console.log(`\nlint: error ${errors} 件 / warn ${warns} 件`);
   return errors || (warns && (args.baseline !== undefined || (args.strict && args.writeBaseline === undefined))) ? 1 : 0;
 }
+
+function sourceHeadHistory(bundle, source) {
+  const root = bundle.codeSourceRoot(source);
+  requireFullSourceHistory(root);
+  const head = resolveCommit(root, "HEAD", sourceSnapshotGit);
+  if (!head) throw new OkfError("HEAD をコミットとして解決できません");
+  return {
+    files: sourceHeadFiles(root, head, bundle.codeGlobExclude),
+    times: pathTimes(root, head),
+  };
+}
+
 export function runStale(b) {
   const results = [],
     times = pathTimes(b.repo),
+    sourceHistory = new Map(),
     date = today(), now = new Date(),
     guideHashes = scaffoldHashes(b.cfg.stale ?? {});
   for (const d of b.docs()) {
@@ -568,7 +584,7 @@ export function runStale(b) {
     const add = (kind, level, message, pattern) =>
       results.push({
         path: d.repoRel, kind, level, message,
-        [missingLocalGlob]: kind === "orphan" ? pattern : undefined,
+        [missingLocalGlob]: kind === "orphan" && splitCodeGlob(pattern)[0] === null ? pattern : undefined,
         [baselineTarget]: pattern,
       });
     const raw = d.fm.generated?.at,
@@ -584,15 +600,34 @@ export function runStale(b) {
     }
     const externalSources = new Set();
     for (const g of d.globs) {
-      const [source] = splitCodeGlob(g);
+      const [source, pattern] = splitCodeGlob(g);
+      let files, commitTimes = times;
       if (source !== null) {
-        if (!externalSources.has(source)) {
-          externalSources.add(source);
-          add("external-unverified", "info", `ソース \`${source}\` のコード更新時刻は未検証です`);
+        if (pattern === null) {
+          add("external-unverified", "info", `コード更新時刻は未検証です: \`${g}\` は相対 glob ではありません`);
+          continue;
         }
-        continue;
+        if (!sourceHistory.has(source)) {
+          try {
+            sourceHistory.set(source, sourceHeadHistory(b, source));
+          } catch (error) {
+            if (!(error instanceof OkfError)) throw error;
+            sourceHistory.set(source, error.message);
+          }
+        }
+        const history = sourceHistory.get(source);
+        if (typeof history === "string") {
+          if (!externalSources.has(source)) {
+            externalSources.add(source);
+            add("external-unverified", "info", `ソース \`${source}\` のコード更新時刻は未検証です: ${history}`);
+          }
+          continue;
+        }
+        files = history.files.filter((file) => matchesCodePath(file, pattern));
+        commitTimes = history.times;
+      } else {
+        files = b.resources(g);
       }
-      const files = b.resources(g);
       if (!files.length) {
         add(
           "orphan",
@@ -603,8 +638,12 @@ export function runStale(b) {
         continue;
       }
       if (gen === null) continue;
+      if (source !== null && files.some((file) => !commitTimes.has(file))) {
+        add("external-unverified", "info", `ソース \`${source}\` のコード更新時刻は未検証です: \`${g}\` の履歴が不足しています`);
+        continue;
+      }
       const dates = files
-        .map((p) => times.get(p))
+        .map((p) => commitTimes.get(p))
         .filter(Boolean)
         .sort((a, c) => timestamp(c) - timestamp(a));
       if (!dates.length) continue;

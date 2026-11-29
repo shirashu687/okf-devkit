@@ -25,7 +25,7 @@ import { cmdRender } from "./renderer.mjs";
 const commands = {
   init: "bundle-root site-name layer* force! agent runner",
   index: "write! check! quiet!",
-  log: "write! range layer dry-run!",
+  log: "write! source range layer dry-run!",
   lint: "strict! project! baseline write-baseline",
   stale: "format baseline write-baseline",
   affected: "base source paths+ include-working-tree!",
@@ -69,6 +69,7 @@ const helpPages = {
     options: [
       ["-h, --help", "show this help message and exit", false],
       ["--write", "実際に書き込む", false],
+      ["--source SOURCE", "履歴を読む外部ソース名", false],
       ["--range RANGE", "git のリビジョン範囲（例: A..B）", false],
       ["--layer LAYER", "対象の層を限定する", false],
       ["--dry-run", "書き込まずに内容を表示する", false],

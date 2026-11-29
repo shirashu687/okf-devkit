@@ -3,10 +3,12 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import sys
+from functools import partial
 from ..code_sources import split_code_glob
 from ..config import Bundle
 from ..diagnostics import apply_baseline, scaffold_hash, scaffold_hashes
 from .. import gitutil
+from ..errors import OkfError
 from ..fsutil import today, extract_date, parse_datetime
 from .lint import trust_level
 
@@ -17,13 +19,26 @@ class _GlobWarning(dict):
     def __init__(self, path: str, kind: str, pattern: str, message: str):
         super().__init__(path=path, kind=kind, level="warn", message=message)
         self.pattern = pattern
-        if kind == "orphan":
+        if kind == "orphan" and split_code_glob(pattern)[0] is None:
             self.missing_local_glob = pattern
+
+
+def _source_head_history(bundle: Bundle, source: str) -> tuple[list[str], dict[str, str]]:
+    root = bundle.code_sources.root(source)
+    run = partial(gitutil.source_git, root, snapshot=True)
+    gitutil.require_full_source_history(run)
+    head = gitutil.resolve_commit(root, "HEAD", runner=run)
+    if head is None:
+        raise OkfError("HEAD をコミットとして解決できません")
+    files = gitutil.source_head_files(run, head, bundle.code_glob_exclude)
+    times = gitutil.path_commit_times(root, gitutil.CommitTimesCache(), runner=run, revision=head)
+    return files, times
 
 
 def run_stale(bundle: Bundle, *, runner=None, resource_resolver=None, commit_time=None) -> list[dict]:
     """陳腐化レポートを組み立てる。"""
     cache = gitutil.CommitTimesCache()
+    source_history: dict[str, tuple[list[str], dict[str, str]] | str] = {}
     results: list[dict] = []
     stale_config = bundle.cfg.get("stale") or {}
     draft_days = int(stale_config.get("draft_days", 30))
@@ -55,21 +70,43 @@ def run_stale(bundle: Bundle, *, runner=None, resource_resolver=None, commit_tim
 
         external_sources: set[str] = set()
         for resource in doc.code_globs():
-            source, _ = split_code_glob(resource)
+            source, pattern = split_code_glob(resource)
+            times = None
             if source is not None:
-                if source not in external_sources:
-                    external_sources.add(source)
+                if pattern is None:
                     results.append({"path": path, "kind": "external-unverified", "level": "info",
-                                    "message": f"ソース `{source}` のコード更新時刻は未検証です"})
-                continue
-            matched = (gitutil.resolve_resource(bundle.repo_root, resource, exclude=bundle.code_glob_exclude) if resource_resolver is None else resource_resolver(resource))
+                                    "message": f"コード更新時刻は未検証です: `{resource}` は相対 glob ではありません"})
+                    continue
+                if source not in source_history:
+                    try:
+                        source_history[source] = _source_head_history(bundle, source)
+                    except OkfError as exc:
+                        source_history[source] = str(exc)
+                history = source_history[source]
+                if isinstance(history, str):
+                    if source not in external_sources:
+                        external_sources.add(source)
+                        results.append({"path": path, "kind": "external-unverified", "level": "info",
+                                        "message": f"ソース `{source}` のコード更新時刻は未検証です: {history}"})
+                    continue
+                files, times = history
+                matched = [file for file in files if gitutil.matches_code_path(file, pattern)]
+            else:
+                matched = (gitutil.resolve_resource(bundle.repo_root, resource, exclude=bundle.code_glob_exclude) if resource_resolver is None else resource_resolver(resource))
             if not matched:
                 reason = gitutil.code_glob_no_match(resource, bundle.code_glob_exclude)
                 results.append(_GlobWarning(path, "orphan", resource, f"code_globs: {resource} {reason}"))
                 continue
             if gen_dt is None:
                 continue
-            latest_raw = (gitutil.last_commit_time(bundle.repo_root, matched, cache, runner=runner) if commit_time is None else commit_time(matched))
+            if times is not None:
+                latest_raw = gitutil.latest_commit_time(matched, times)
+                if any(file not in times for file in matched):
+                    results.append({"path": path, "kind": "external-unverified", "level": "info",
+                                    "message": f"ソース `{source}` のコード更新時刻は未検証です: `{resource}` の履歴が不足しています"})
+                    continue
+            else:
+                latest_raw = (gitutil.last_commit_time(bundle.repo_root, matched, cache, runner=runner) if commit_time is None else commit_time(matched))
             if not latest_raw:
                 continue
             latest_dt, _ = parse_datetime(latest_raw)

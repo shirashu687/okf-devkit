@@ -74,6 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_log = sub.add_parser("log", help="git 履歴から log.md に追記する")
     p_log.add_argument("--write", action="store_true", help="実際に書き込む")
+    p_log.add_argument("--source", help="履歴を読む外部ソース名")
     p_log.add_argument("--range", help="git のリビジョン範囲（例: A..B）")
     p_log.add_argument("--layer", help="対象の層を限定する")
     p_log.add_argument("--dry-run", action="store_true", help="書き込まずに内容を表示する")

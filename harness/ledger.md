@@ -23,7 +23,7 @@
 | IMP-0005 | 観測 | 2026-09-10 | 6 | automated checks | 中 | Node追加の初回検証でPowerShell文字コード・symlink起動を検出し、レビューでPythonのみ導入済みのhook優先順位回帰を検出した。 | 導入状態ごとの起動経路を互換テストへ含める候補 | 複数ランタイムのCLI/hookの実行環境 | Pythonのみ・Nodeのみ・開発checkoutとnpm依存の有無を分けて成功と終了値を確認 | 未定（改善試行は未開始） | [B-0007 worklog](state/journal/B-0007-node-runtime.md)。Issue #34 と #61 では、意図した実行先が継承された環境変数に左右されるケースを修正。恒久ルール採用・改善効果は未判定。 |
 | IMP-0004 | 観測 | 2026-09-07 | 3 | automated checks | 中 | タスク単位の変更宣言を含む統合PRで、異なる比較元・重複・PR全体の未宣言によりCIがテスト前に停止した。 | 未定（今回のCI修正後、同様の統合で保持と検査を再確認する） | okf-devkitのタスク履歴を含むPR変更検査 | 同じPR base/headで宣言範囲・全対象・CI結果を比較する | 未定（改善試行は未開始） | 根拠: [PR #2 CI修正worklog](state/journal/PR-0002-ci-declarations.md)。本件修正と別プロジェクトへの改善効果・採用は区別する。Issue #58で保護対象へのrename旧名宣言漏れを検出・修正（[記録](state/journal/issue-58-layout.md)）。 |
 | IMP-0003 | 観測 | 2026-09-06 | 1 | information access | 中 | 指定された `.venv\Scripts\python.exe` が通常権限ではプロセス起動に失敗し、同じ既存テストを昇格環境で再試行する必要があった。 | 未定（開始時の起動可否確認、実行不能の記録、許可された再試行の負担を次回Windows作業で比較） | okf-devkit Windowsローカルの既存テスト実行 | 通常権限と許可された再試行の対象版・終了状態・負担を記録して比較する。権限設定は変更しない | 未定（試行未開始） | 初回は実行不能、同じコマンドの昇格再試行は成功。環境改善効果・採用承認なし。根拠: 本worklogの `project-required` と再試行履歴。 |
-| IMP-0009 | 観測 | 2026-10-03 | 3 | coding standards / review | 低 | Issue #11の独立reviewでlog接頭辞・commit参照不足とNode起動検知範囲の説明差を検出した。 | log書式とAPI保証範囲をreview時に現物照合する候補 | CLI変更の利用者文書・層別log | 独立二軸reviewと最終diffで文書契約を照合 | 未定（試行未開始） | Issue #83 で CLI 出力と文書の差を追加観測。過去の根拠と今回の対処は詳細を参照。 |
+| IMP-0009 | 観測 | 2026-10-03 | 4 | coding standards / review | 低 | Issue #11の独立reviewでlog接頭辞・commit参照不足とNode起動検知範囲の説明差を検出した。 | log書式とAPI保証範囲をreview時に現物照合する候補 | CLI変更の利用者文書・層別log | 独立二軸reviewと最終diffで文書契約を照合 | 未定（試行未開始） | Issue #83 と #102 で CLI の振る舞いと文書の差を追加観測。根拠と対処は詳細を参照。 |
 | IMP-0014 | 観測 | 2026-10-03 | 1 | coding standards / review | 高 | 旧生成物退避の独立reviewで復元hash・receipt原子的保存とpartialcopy識別の不足を検出した。 | 障害境界ごとの復旧証拠を実装と注入テストで照合する候補 | Python/Node render cleanup | copy/unlink/receipt/restore各失敗で原本保持と記録を照合 | 未定（試行未開始） | [cleanup worklog](state/journal/issue-17-output-cleanup.md)。公開前に本件修正、恒久採用なし。 |
 | IMP-0015 | 観測 | 2026-10-03 | 2 | automated checks | 高 | Windows の別表記で、文字列比較と実ディレクトリの同一性が食い違った。 | OS のパス別名と実体の同一性を CLI で照合する候補 | render cleanup と外部コードソースのルート境界 | 同じ実体を指す別表記と、別のディレクトリを指すパスを用意して CLI の判定を確認 | 未定（試行未開始） | [cleanup worklog](state/journal/issue-17-output-cleanup.md)・[Issue #61 worklog](state/journal/issue-61.md)。個別に修正し、恒久採用なし。 |
 
@@ -167,6 +167,11 @@
 - 根拠は [Issue #83 作業記録](state/journal/issue-83.md)。PR #100 の初回 head `057d9e5` で、引用符付きの `code_globs` を使うと、両実装の `sync` が行番号なしの L10 を表示した。仕様軸と標準軸で同じ現象を検出したため、1件として数える。
 - 通常のキーで行番号を確認した時点で、有効な別表記の行番号を回帰テストに含めていなかった可能性がある。分類は coding standards / review、影響は修正する行の特定に限られるため重要度は低。ドラフトのレビューで合意仕様との差を特定した。
 - 今回は両 CLI の出力を確認するテストを追加し、`sync` で引用符付きキーの行番号を取得できるようにする。観測は計3件。試行や恒久ルールの採用は行っていない。
+
+### 2026-11-29 外部履歴に対する既存規約の適用での独立再発
+
+- [Issue #102 作業記録](state/journal/issue-102-external-history.md) の初回実装 `907277f` では、外部 `stale` がワイルドカードでビルド出力を拾い、`doctor` がソース名付き `layer_map` を文書リポジトリのパスとして検査した。仕様軸と標準軸の指摘は、外部履歴に既存の CLI 契約を適用するときの照合漏れとして1件にまとめる。
+- 既存の走査規則と設定の参照先について、初回の互換テストで両方を照合していなかった可能性がある。分類は coding standards / review、重要度は低。候補は新たな入力形式を追加する際に、同じ設定を読むコマンドの出力を実 CLI で検査すること。今回は両ランタイムの回帰テストを追加して修正した。評価枠と観測状態を維持し、試行期限は未定。
 
 ### IMP-0008
 

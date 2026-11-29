@@ -247,6 +247,30 @@ export function matches(file, pattern) {
   return globCache.get(pattern).test(file);
 }
 const skippedCodeDirs = new Set(["node_modules", "dist", ".git"]);
+export function matchesCodePath(file, pattern) {
+  if (!matches(file, pattern)) return false;
+  if (!/[*?[]/.test(pattern)) return true;
+  const parts = file.split("/"), segments = pattern.split("/");
+  const visited = new Set();
+  function visit(partIndex, segmentIndex) {
+    if (segmentIndex === segments.length) return partIndex === parts.length;
+    const position = `${partIndex}:${segmentIndex}`;
+    if (visited.has(position)) return false;
+    visited.add(position);
+    const segment = segments[segmentIndex];
+    if (segment === "**" && visit(partIndex, segmentIndex + 1)) return true;
+    if (partIndex === parts.length) return false;
+    const part = parts[partIndex], isDirectory = partIndex < parts.length - 1;
+    if (!/[*?[]/.test(segment))
+      return part === segment && visit(partIndex + 1, segmentIndex + 1);
+    if ((part.startsWith(".") && !segment.startsWith(".")) || (isDirectory && skippedCodeDirs.has(part)))
+      return false;
+    if (segment === "**" && isDirectory) return visit(partIndex + 1, segmentIndex);
+    return matches(part, segment) && visit(partIndex + 1, segmentIndex + 1);
+  }
+  return visit(0, 0);
+}
+
 export const codeGlobNoMatch = (pattern, exclusions) =>
   "にマッチするファイルがありません" +
   ((/[*?[]/.test(pattern) || exclusions.length) ? "（走査除外と code_glob_exclude を確認してください）" : "");

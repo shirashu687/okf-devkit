@@ -9,6 +9,7 @@ import {
   resolveCommit,
   slash,
   sourceGit,
+  sourceSnapshotGit,
   splitCodeGlob,
   write,
 } from "./core.mjs";
@@ -24,13 +25,16 @@ export const requireGit = (root, run = git) => {
       "git リポジトリが見つかりません。リポジトリ内で実行してください。",
     );
 };
-export function layerOf(b, file) {
-  for (const rule of b.cfg.layer_map || [])
-    if (matches(file, String(rule.glob || "")))
+export function layerOf(b, file, source = null) {
+  for (const rule of b.cfg.layer_map || []) {
+    if (!rule || typeof rule !== "object") continue;
+    const [ruleSource, pattern] = splitCodeGlob(String(rule.glob || ""));
+    if (ruleSource === source && pattern !== null && matches(file, pattern))
       return rule.layer === "skip" ? null : rule.layer;
+  }
   return null;
 }
-export function parseLog(out, count) {
+export function parseLog(out, count, literalPaths = false) {
   const tokens = out.split("\0"),
     records = [];
   let current;
@@ -66,7 +70,7 @@ export function parseLog(out, count) {
     token = token.replace(/^\n/, "");
     const n = /^[RC]/.test(token) ? 2 : 1;
     for (let j = 1; j <= n; j++)
-      if (tokens[i + j]) current.paths.push(slash(tokens[i + j]));
+      if (tokens[i + j]) current.paths.push(literalPaths ? tokens[i + j] : slash(tokens[i + j]));
     i += n + 1;
   }
   return records;
@@ -180,18 +184,47 @@ export function cmdAffected(b, args) {
   }
   return 0;
 }
-export function pathTimes(root) {
+export function requireFullSourceHistory(root) {
+  const [rc, out] = sourceSnapshotGit(root, "rev-parse", "--is-shallow-repository");
+  const state = out.trim();
+  if (rc || !["true", "false"].includes(state))
+    throw new OkfError("Git 履歴の深さを確認できません");
+  if (state === "true")
+    throw new OkfError("shallow clone のため Git 履歴を確認できません");
+}
+
+export function sourceHeadFiles(root, head, exclusions) {
+  const [rc, out] = sourceSnapshotGit(root, "ls-tree", "-rz", head, "--");
+  if (rc) throw new OkfError("HEAD のファイル一覧を取得できません");
+  const files = [];
+  for (const entry of out.split("\0")) {
+    const tab = entry.indexOf("\t");
+    if (tab < 0 || !entry.slice(0, tab).includes(" blob ")) continue;
+    const file = entry.slice(tab + 1), parents = [file];
+    while (parents.at(-1).includes("/")) {
+      const parent = parents.at(-1);
+      parents.push(parent.slice(0, parent.lastIndexOf("/")));
+    }
+    if (!parents.some((p) => exclusions.some((rule) => matches(p, rule) || matches(p + "/", rule))))
+      files.push(file);
+  }
+  return files;
+}
+
+export function pathTimes(root, revision = null) {
   const mapping = new Map();
-  if (!hasCommits(root)) return mapping;
-  const [rc, out] = git(
+  if (revision === null && !hasCommits(root)) return mapping;
+  const run = revision === null ? git : sourceSnapshotGit;
+  const [rc, out] = run(
     root,
     "log",
     "-z",
     "--pretty=format:@@@%cI",
     "--name-status",
+    ...(revision === null ? [] : ["--first-parent", "--diff-merges=first-parent", "--root", "--no-renames", revision, "--"]),
   );
   if (rc) throw new OkfError("git log に失敗しました");
-  for (const rec of parseLog(out, 1))
+  for (const rec of parseLog(out, 1, revision !== null))
     for (const p of rec.paths)
       if (!mapping.has(p)) mapping.set(p, rec.fields[0]);
   return mapping;
@@ -214,32 +247,50 @@ export function insertLog(text, entries) {
   }
   return lines.join("\n").replace(/\n+$/, "") + "\n";
 }
+const sourceCitation = /^[ \t]*-[ \t]+[^\n]*`([A-Za-z][A-Za-z0-9_-]*:(?:[0-9a-f]{40}|[0-9a-f]{64}))`\)[ \t\r]*$/;
+
 export function cmdLog(b, args = {}) {
-  requireGit(b.repo);
-  if (!hasCommits(b.repo)) {
-    console.log("コミットがまだありません（log.md には何も追記しません）。");
-    return 0;
+  const source = args.source ?? null;
+  let root = b.repo, baseline = null, web = null;
+  if (source === null) {
+    requireGit(root);
+    if (!hasCommits(root)) {
+      console.log("コミットがまだありません（log.md には何も追記しません）。");
+      return 0;
+    }
+    if (isShallow(root))
+      console.error(
+        "[okf log] 警告: shallow clone です。取得済みの履歴のみを走査します。",
+      );
+    if (b.log.baseline) {
+      baseline = resolveCommit(root, String(b.log.baseline));
+      if (!baseline) throw new OkfError(`log.baseline を解決できません: ${b.log.baseline}`);
+    }
+    web = git(root, "remote", "get-url", "origin")[1]
+      .trim()
+      .replace(/\.git$/, "")
+      .replace(/^git@([^:]+):/, "https://$1/");
+    if (!/^https?:\/\//.test(web)) web = null;
+  } else {
+    try {
+      root = b.codeSourceRoot(source);
+      requireFullSourceHistory(root);
+    } catch (error) {
+      if (!(error instanceof OkfError)) throw error;
+      throw new OkfError(`ソース \`${source}\` の履歴を取得できません: ${error.message}`);
+    }
   }
-  if (isShallow(b.repo))
-    console.error(
-      "[okf log] 警告: shallow clone です。取得済みの履歴のみを走査します。",
-    );
-  const baseline = b.log.baseline
-    ? resolveCommit(b.repo, String(b.log.baseline))
-    : null;
-  if (b.log.baseline && !baseline)
-    throw new OkfError(`log.baseline を解決できません: ${b.log.baseline}`);
   if (args.layer && !b.layers.includes(args.layer))
     throw new OkfError(`--layer ${args.layer} は語彙表にありません`);
   const layers = args.layer ? [args.layer] : b.log.layers || b.layers;
-  if (args.write && !baseline)
+  if (source === null && args.write && !baseline)
     for (const layer of layers) {
       const p = b.logPath(layer);
       if (
         fs.existsSync(p) &&
         read(p)
           .split("\n")
-          .some((l) => /^\s*-\s+\S/.test(l) && !/`[0-9a-f]{7,40}`/.test(l))
+          .some((l) => /^\s*-\s+\S/.test(l) && !/`[0-9a-f]{7,40}`/.test(l) && !sourceCitation.test(l))
       )
         throw new OkfError(
           "log.baseline が未設定で、コミットハッシュを持たない既存エントリがあります。二重追記を避けるため書き込みを中止しました。",
@@ -247,42 +298,44 @@ export function cmdLog(b, args = {}) {
     }
   const range = args.range || "HEAD";
   if (range.startsWith("-")) throw new OkfError("不正なリビジョン範囲です");
-  const [rc, out] = git(
-    b.repo,
+  const run = source === null ? git : sourceSnapshotGit;
+  const [rc, out] = run(
+    root,
     "log",
     "--first-parent",
     "-z",
     "--pretty=format:@@@%H\t%h\t%cs\t%s",
     "--name-status",
+    ...(source === null ? [] : ["--root", "--diff-merges=first-parent", "--no-renames"]),
     range,
     ...(baseline ? [`^${baseline}`] : []),
     "--",
   );
-  if (rc) throw new OkfError("git log の実行に失敗しました");
-  const commits = parseLog(out, 4),
+  if (rc) {
+    const context = source === null ? "" : `ソース \`${source}\`（範囲: ${range}）: `;
+    throw new OkfError(context + "git log の実行に失敗しました");
+  }
+  const commits = parseLog(out, 4, source !== null),
     results = [];
   let changed = 0;
-  let web = git(b.repo, "remote", "get-url", "origin")[1]
-    .trim()
-    .replace(/\.git$/, "")
-    .replace(/^git@([^:]+):/, "https://$1/");
-  if (!/^https?:\/\//.test(web)) web = null;
   for (const layer of layers) {
     const file = b.logPath(layer);
     let existing = fs.existsSync(file) ? read(file) : "";
-    const recorded = [...existing.matchAll(/`([0-9a-f]{7,40})`/g)].map(
-        (m) => m[1],
-      ),
+    const lines = existing.split("\n");
+    const localHashes = source === null
+        ? lines.filter((line) => !sourceCitation.test(line))
+          .flatMap((line) => [...line.matchAll(/`([0-9a-f]{7,40})`/g)].map((m) => m[1])) : [],
+      sourceHashes = new Set(source === null ? [] :
+        lines.flatMap((line) => line.match(sourceCitation)?.[1] ?? [])),
       entries = new Map();
     let added = 0;
     for (const {
       fields: [sha, short, date, subject],
       paths,
     } of commits) {
-      if (
-        recorded.some((h) => sha.startsWith(h)) ||
-        !paths.some((p) => layerOf(b, p) === layer)
-      )
+      const recorded = source === null
+        ? localHashes.some((h) => sha.startsWith(h)) : sourceHashes.has(`${source}:${sha}`);
+      if (recorded || !paths.some((p) => layerOf(b, p, source) === layer))
         continue;
       const pr = subject.match(/\s*\(#(\d+)\)\s*$/);
       let title = (pr ? subject.slice(0, pr.index) : subject).trim();
@@ -294,7 +347,7 @@ export function cmdLog(b, args = {}) {
         ...(pr
           ? [web ? `[#${pr[1]}](${web}/pull/${pr[1]})` : `#${pr[1]}`]
           : []),
-        "`" + (short || sha.slice(0, 7)) + "`",
+        "`" + (source === null ? short || sha.slice(0, 7) : `${source}:${sha}`) + "`",
       ];
       if (!entries.has(date)) entries.set(date, []);
       entries.get(date).push(`- ${kind} ${title} (${refs.join(", ")})`);
