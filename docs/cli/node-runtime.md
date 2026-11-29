@@ -57,6 +57,7 @@ node node/cli.mjs --root "C:/path/to/project" lint
 | affected | ローカル変更または `--source` で選んだ外部 Git の変更から文書と未カバーパスを出力。外部ソースは反映済み SHA または `--base` を使用 |
 | mark-synced | 確認した外部コミットを反映済み SHA として記録 |
 | new | backlog / docの雛形、語彙検査、採番、出力先の検証 |
+| backlog set | Backlog Item の進捗と完了日を更新し、明示指定時に索引も更新 |
 | status | backlogの状態・優先度集計、JSON出力 |
 | render | 共有HTMLアセット、目次・関連・被リンク・Mermaid、output / check / hook / open |
 | sync | index → log → lint → stale、gateの指紋による差し戻し制限 |

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "c3d85046ec7f8965b404af3a8371ad0978b47cee",
+  "worklog": "harness/state/journal/issue-78-backlog.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "Issue #78 の状態更新、既存 Markdown の保持、索引更新・失敗時の振る舞いを両ランタイムの公開 CLI で検証する。"
+    }
+  ]
+}

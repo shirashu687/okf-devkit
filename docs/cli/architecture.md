@@ -53,7 +53,7 @@ related:
 
 Python のエントリーポイントは `run()` → `main()`。`build_parser()` が引数を解釈し、`resolve_root()` がプロジェクトルートを決める。`--version` はルート探索前に終了する。`init` は Bundle を作る前に処理し、`doctor` は設定や Bundle の不備も診断する。他のコマンドは Bundle を確認して `cmd_*` に振り分ける。
 
-`--help` と各サブコマンドのhelpは引数・用途・実行例を表示し、設定読取やBundle構築より前に終了する。`new --help` はkind一覧、`new doc --help` / `new backlog --help` は各操作の引数を示す。Python/Nodeのhelpと非書込みを共通入力で検証する。
+`--help` と各サブコマンドのhelpは引数・用途・実行例を表示し、設定読取やBundle構築より前に終了する。`new --help` はkind一覧、`new doc --help` / `new backlog --help` は各操作の引数を示す。`backlog set --help` は ID、状態、索引更新の引数を示す。Python/Nodeのhelpと非書込みを共通入力で検証する。
 
 ## 設定と文書モデル
 

@@ -20,6 +20,7 @@ import {
   runStale,
 } from "./checks.mjs";
 import { cmdInit, cmdNew, cmdStatus } from "./scaffold.mjs";
+import { cmdBacklogSet } from "./backlog.mjs";
 import { cmdRender } from "./renderer.mjs";
 
 const commands = {
@@ -33,6 +34,7 @@ const commands = {
   new: "title layer type dir slug priority effort code-globs+ index!",
   doctor: "",
   upgrade: "check! agent runner",
+  backlog: "state index!",
   status: "format",
   render: "output cleanup-from check! hook! open!",
   sync: "gate! session-id",
@@ -156,6 +158,23 @@ const helpPages = {
     epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf new doc --help / okf new backlog --help",
     kinds: ["backlog", "doc"],
   },
+  "backlog": {
+    purpose: "Backlog Item を操作する",
+    options: [["-h, --help", "show this help message and exit", false]],
+    epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf backlog set --help",
+    kinds: ["set"],
+  },
+  "backlog set": {
+    purpose: "Backlog Item の進捗を更新する",
+    options: [
+      ["-h, --help", "show this help message and exit", false],
+      ["--state STATE", "設定済みの進捗状態", true],
+      ["--index", "状態の保存後に索引も更新する", false],
+    ],
+    positionals: [["ID", "設定された接頭辞を含む Backlog ID"]],
+    epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf backlog set B-0001 --state done --index",
+    kinds: [],
+  },
   "status": {
     purpose: "backlog の集計",
     options: [
@@ -214,7 +233,7 @@ const helpPages = {
       ["--version", "実行中の版を表示する", false],
     ],
     epilog: "",
-    kinds: ["init", "index", "log", "lint", "stale", "affected", "mark-synced", "new", "doctor", "upgrade", "status", "render", "sync"],
+    kinds: ["init", "index", "log", "lint", "stale", "affected", "mark-synced", "new", "doctor", "upgrade", "backlog", "status", "render", "sync"],
   },
 };
 function commandHelp(args) {
@@ -247,11 +266,11 @@ function parse(argv) {
   while (/^--(?:root|config)(?:=|$)/.test(rest[commandAt] ?? ""))
     commandAt += rest[commandAt].includes("=") ? 1 : 2;
   const kindAt = commandAt + 1;
-  const boundary = rest[commandAt] === "new" && ["doc", "backlog"].includes(rest[kindAt])
-    ? kindAt + 1
-    : kindAt;
+  const backlogSet = rest[commandAt] === "backlog" && rest[kindAt] === "set";
+  const nested = backlogSet || (rest[commandAt] === "new" && ["doc", "backlog"].includes(rest[kindAt]));
+  const boundary = nested ? kindAt + 1 : kindAt;
   if (Object.hasOwn(commands, rest[commandAt]) && rest[boundary] === "--" &&
-      rest[boundary + 1]?.startsWith("-") && rest[boundary + 1] !== "--")
+      rest[boundary + 1] !== "--" && (backlogSet ? rest[boundary + 1] : rest[boundary + 1]?.startsWith("-")))
     rest.splice(boundary, 1);
   // Root/config work before or after the subcommand, including `new doc`.
   for (let i = 0; i < rest.length; i++)
@@ -288,6 +307,11 @@ function parse(argv) {
     if (!["doc", "backlog"].includes(args.kind))
       throw new OkfError("new doc / new backlog を指定してください");
   }
+  if (args.command === "backlog") {
+    if (["--help", "-h"].includes(rest[0])) return { ...args, help: true };
+    if (rest.shift() !== "set") throw new OkfError("backlog set を指定してください");
+    args.kind = "set";
+  }
   const spec = new Map(
     commands[args.command]
       .split(" ")
@@ -299,7 +323,12 @@ function parse(argv) {
     const match = rest[i].match(/^--([^=]+)(?:=(.*))?$/),
       key = match?.[1],
       mode = spec.get(key);
-    if (!mode) throw new OkfError(`不明な引数: ${rest[i]}`);
+    if (!mode) {
+      if (args.command !== "backlog" || args.id !== undefined || rest[i].startsWith("-"))
+        throw new OkfError(`不明な引数: ${rest[i]}`);
+      args.id = rest[i];
+      continue;
+    }
     if (mode === "!") {
       if (match[2] !== undefined)
         throw new OkfError(`--${key} に値は指定できません`);
@@ -337,6 +366,8 @@ function parse(argv) {
     args.priority ??= "medium";
     args.effort ??= "M";
   }
+  if (args.command === "backlog" && (!args.id || !args.state))
+    throw new OkfError("backlog set には ID と --state が必要です");
   if (args.command === "upgrade" && !args.check)
     throw new OkfError("upgrade には --check を指定してください");
   return args;
@@ -516,6 +547,7 @@ export async function main(argv = process.argv.slice(2)) {
       affected: cmdAffected,
       "mark-synced": cmdMarkSynced,
       new: cmdNew,
+      backlog: cmdBacklogSet,
       upgrade: cmdUpgrade,
       status: cmdStatus,
       render: cmdRender,

@@ -83,6 +83,8 @@ okf lint
 
 読み取りだけの点検には `okf lint`、`okf index --check`、`okf stale`、`okf render --check` を使います。OKF 0.3 のバンドルでプロジェクト固有の規約も検査するには `okf lint --project` を使います。[日常操作ガイド](docs/agents/operate-okf.md) · [コマンド仕様](docs/cli/commands.md)
 
+ファイル型 Backlog を使うプロジェクトでは、`okf backlog set B-0001 --state done` で完了日を記録できます。索引にも反映する場合は `--index` を付けます。 [Backlog のコマンド仕様](docs/cli/commands.md#backlog-item-の進捗を更新する)
+
 ## エージェントと設定
 
 初期化で生成される hook ラッパーは、作業終了時の HTML 更新に利用できます。導入版の `init --help` に `--agent` がある場合、生成するエージェント設定を選べます。製品側の信頼設定や実行環境は [終了 hook の手順](docs/agents/completion-hooks.md) を参照してください。
