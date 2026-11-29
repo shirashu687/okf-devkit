@@ -37,20 +37,21 @@ export function npm(args, cwd, env) { return command(process.execPath, [npmCli()
 
 const required = ['package.json', 'LICENSE', 'README.md', 'node/cli.mjs', 'src/node/cli.mjs', 'src/node/core.mjs', 'src/node/renderer.mjs', 'src/node/scaffold.mjs', 'src/okf_devkit/defaults.yml', 'src/okf_devkit/assets/page.html', 'src/okf_devkit/assets/docs.css', 'src/okf_devkit/assets/docs.js', 'src/okf_devkit/scaffold/okf.yml.tmpl', 'src/okf_devkit/scaffold/AGENTS.md.tmpl', 'src/okf_devkit/scaffold/hooks/render_hook.sh', 'src/okf_devkit/scaffold/hooks/render_hook.ps1', 'src/okf_devkit/scaffold/templates/reference.md', 'src/node/browser.mjs', 'src/node/checks.mjs', 'src/node/history.mjs', 'src/node/index.mjs', 'src/node/render-cleanup.mjs', 'src/okf_devkit/scaffold/CONVENTIONS.md.tmpl', 'src/okf_devkit/scaffold/templates/architecture.md', 'src/okf_devkit/scaffold/templates/backlog-item.md', 'src/okf_devkit/scaffold/templates/decision-record.md', 'src/okf_devkit/scaffold/templates/glossary.md', 'src/okf_devkit/scaffold/templates/how-to.md', 'src/okf_devkit/scaffold/templates/log.md'];
 
-export function inspectTarball(tarball, expectedVersion, expectedSha256) {
+export function inspectTarball(tarball, expectedVersion, expectedSha256, extraRequiredFiles = []) {
   if (!path.isAbsolute(tarball) || !fs.statSync(tarball).isFile()) throw new Error('Tarball must be an existing absolute file');
   const sha256 = crypto.createHash('sha256').update(fs.readFileSync(tarball)).digest('hex');
   if (expectedSha256 && (!/^[a-f0-9]{64}$/i.test(expectedSha256) || expectedSha256.toLowerCase() !== sha256)) throw new Error('Tarball SHA256 mismatch');
   const files = command('tar', ['-tzf', tarball], path.dirname(tarball)).trim().split(/\r?\n/);
   if (files.some(f => !f.startsWith('package/') || f.split('/').includes('..') || f.includes('\\'))) throw new Error('Unsafe package archive paths');
-  for (const file of required) assert.ok(files.includes(`package/${file}`), `Missing packaged asset: ${file}`);
+  const requiredFiles = [...required, ...extraRequiredFiles];
+  for (const file of requiredFiles) assert.ok(files.includes(`package/${file}`), `Missing packaged asset: ${file}`);
   const metadata = JSON.parse(command('tar', ['-xOf', tarball, 'package/package.json'], path.dirname(tarball)));
   assert.equal(metadata.name, 'okf-devkit', 'Unexpected package name');
   assert.equal(metadata.version, expectedVersion, 'Package version mismatch');
   assert.equal(metadata.bin?.okf, 'node/cli.mjs');
   assert.equal(metadata.type, 'module');
-  assert.ok(metadata.engines?.node);
-  return { version: metadata.version, sha256, files, required };
+  assert.ok(metadata.engines?.node, 'Package Node.js requirement is missing');
+  return { version: metadata.version, nodeEngine: metadata.engines.node, sha256, files, required: requiredFiles };
 }
 
 export function installedCli(packageRoot, version) {
@@ -77,7 +78,8 @@ function snapshot(root) {
 }
 
 export function runSmoke({ tarball, expectedVersion, expectedSha256, previousTarball }) {
-  const artifact = inspectTarball(tarball, expectedVersion, expectedSha256);
+  const artifact = inspectTarball(tarball, expectedVersion, expectedSha256, ['src/node/runtime.mjs']);
+  assert.equal(artifact.nodeEngine, '>=24', 'Unexpected package Node.js requirement');
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'okf-package-smoke-'));
   const env = isolatedEnvironment({ npm_config_cache: path.join(scratch, 'cache'), npm_config_userconfig: path.join(scratch, 'empty.npmrc'), npm_config_globalconfig: path.join(scratch, 'global.npmrc'), npm_config_audit: 'false', npm_config_fund: 'false', GIT_CONFIG_GLOBAL: path.join(scratch, 'empty.gitconfig'), GIT_CONFIG_NOSYSTEM: '1', PYTHONPATH: '' });
   fs.writeFileSync(env.npm_config_userconfig, '');
@@ -107,8 +109,9 @@ export function runSmoke({ tarball, expectedVersion, expectedSha256, previousTar
       const cli = installedCli(packageRoot, expectedVersion);
       for (const file of artifact.required) assert.ok(fs.existsSync(path.join(packageRoot, file)), `Installed asset missing: ${file}`);
       const run = args => command(process.execPath, [cli, '--root', root, ...args], root, env);
+      assert.equal(run(['--version']).trim(), `okf-devkit ${expectedVersion}`);
       run(['init', '--site-name', 'Package Smoke', '--layer', 'api=src/**']);
-      run(['index', '--write']); run(['lint', '--strict']); run(['render']);
+      run(['index', '--write']); run(['index', '--check']); run(['lint', '--strict']); run(['render']);
       assert.ok(fs.existsSync(path.join(root, '_site/index.html')));
       fs.appendFileSync(path.join(root, 'okf.yml'), '\n# User-edited configuration preserved\n');
       for (const extension of ['sh','ps1']) fs.appendFileSync(path.join(root, '.okf/hooks', `render_hook.${extension}`), '\n# User-edited hook comment\n');

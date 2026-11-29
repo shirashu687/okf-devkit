@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-11-29
+- **Update** v0.2.0 の最低要件を Node.js 24 に変更し、Node.js 22 向けの固定版と移行手順を明記した。 ([#96](https://github.com/shirashu687/okf-devkit/issues/96), `9e04330`)
+
 ## 2026-10-29
 - **Update** 導入先でエージェント終了hookを設定し、既存設定を保持する（#48、`9299ac6`）。
 

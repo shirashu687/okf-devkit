@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "cee6f0558aa4a3cfb07857f0351def80ab1496a4",
+  "worklog": "harness/state/journal/issue-96.md",
+  "changes": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "reason": "Ubuntu・Windows の通常検証を Node.js 24 に揃え、Node.js 22 の移行診断を別ジョブで確認する。"
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "reason": "Node.js 24 で同一配布物を検証し、両 OS の Python 3.11・3.13 の検証を維持する。"
+    },
+    {
+      "path": "harness/project/config.md",
+      "reason": "開発時の Node.js 要件を v0.2.0 の最低要件に揃える。"
+    },
+    {
+      "path": "package-lock.json",
+      "reason": "ルートパッケージと lockfile の版・Node.js 要件を manifest に揃える。"
+    },
+    {
+      "path": "package.json",
+      "reason": "Node.js 版 v0.2.0 と最低要件 Node.js 24 を宣言する。"
+    },
+    {
+      "path": "pyproject.toml",
+      "reason": "Python 版の配布対象バージョンを v0.2.0 に揃える。"
+    },
+    {
+      "path": "tests/node/unsupported-runtime.test.mjs",
+      "reason": "Node.js 22 の実 CLI が依存の読み込み前に移行案内を返すことを検証する。"
+    }
+  ]
+}

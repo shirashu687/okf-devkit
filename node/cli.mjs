@@ -3,9 +3,11 @@
 // Implementation belongs in src/node/; keep this file free of command logic.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { main } from "../src/node/cli.mjs";
+import { hasSupportedNode, reportUnsupportedNode } from "../src/node/runtime.mjs";
 
-export { main };
+export const main = hasSupportedNode
+  ? (await import("../src/node/cli.mjs")).main
+  : reportUnsupportedNode;
 
 if (
   process.argv[1] &&

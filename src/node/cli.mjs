@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { Bundle, OkfError, git, now, projectRoot, write } from "./core.mjs";
 import { cmdDoctor, cmdUpgrade, packageVersion } from "./setup-checks.mjs";
+import { hasSupportedNode, reportUnsupportedNode } from "./runtime.mjs";
 import { cmdIndex } from "./index.mjs";
 import { cmdAffected, cmdLog } from "./history.mjs";
 import { cmdMarkSynced } from "./source-sync.mjs";
@@ -475,6 +476,7 @@ async function cmdSync(b, args) {
   return 2;
 }
 export async function main(argv = process.argv.slice(2)) {
+  if (!hasSupportedNode) return reportUnsupportedNode();
   let args;
   try {
     args = parse(argv);

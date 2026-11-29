@@ -25,16 +25,16 @@ related:
 
 配布担当者向けの手順。利用者repoへの導入・初期化・更新は [導入ガイド](/agents/install-okf.md) を使う。
 この手順は main に統合済みの配布 workflow を対象とする。v0.1.0 は公開済みプレリリースで、タグは `12cdb44c2876b50bd7337a5ea20f7744a27d7802`。タグ用 Actions 全10 job と3 asset の照合を完了している。収録内容は [v0.1.0 リリースノート](/project/releases/v0.1.0.md) を参照する。
-次回版は準備 PR のレビュー・main 統合・その最終 SHA の CI 成功を確認し、タグ作成と公開を別途承認された工程として進める。
+次回版 v0.2.0 の内容は [リリースノート](/project/releases/v0.2.0.md) を参照する。準備 PR のレビュー・main 統合・その最終 SHA の CI 成功を確認し、タグ作成と公開を別途承認された工程として進める。
 
 ## 1. レビュー済みの版とコミットを選ぶ
 
 配布対象はこのrepoのmainに含まれるレビュー済みコミット。完全SHAとpackage.json、package-lock.jsonのトップレベル・ルートpackage、pyproject.tomlの版を照合する。各 manifest と lockfile の版が承認済みの配布対象の版と一致することを確認する。
 タグは `v<package version>` と一致させる。workflowはrepo-source、タグが指す実コミット、対象版、origin/mainの祖先であることを検査する。
-版を変更するならレビュー用PRでmanifestとlockfileを更新し、必須検証を通してからmainへ統合する。`npm version <新しい版> --no-git-tag-version` 等の版更新はそのPRの工程として扱い、配布作業中に現行0.1.0へ機械的に再適用したり、勝手に版・タグ・コミットを生成しない。
+版を変更するならレビュー用PRでmanifestとlockfileを更新し、必須検証を通してからmainへ統合する。`npm version <新しい版> --no-git-tag-version` 等の版更新はそのPRの工程として扱い、配布作業中に勝手に版・タグ・コミットを生成しない。
 
 対象mainのCIと変更検査、独立レビュー、Node/共通資産の整合性を確認する。ローカル検証成功をGitHub Actions成功へ読み替えない。
-Node.js 22+・npm・Gitと通常のGitHub認可を使い、private repoのアクセス権・可視性・Actions設定を変更して成立させない。新secretの設定は要求しない。
+Node.js 24+・npm・Gitと通常のGitHub認可を使い、private repoのアクセス権・可視性・Actions設定を変更して成立させない。新secretの設定は要求しない。
 
 ## 2. 人が指定タグだけを作成してpushする
 
@@ -57,16 +57,16 @@ workflowは `v*` タグのpushで動く。GITHUB_TOKENによる操作は後続wo
 
 | job | 確認する内容 |
 | --- | --- |
-| validate | Windows/Ubuntu、Node22/24、対応Pythonでソース同一性、Python全テスト、Node、比較、release guards、docs lint/index/render |
+| validate | Windows/Ubuntu、Node.js 24、Python 3.11/3.13でソース同一性、Python全テスト、Node、比較、release guards、docs lint/index/render |
 | bundle | 検証済み対象から一度だけnpm packし、tgz・release-manifest.json・SHA256SUMSをartifactへ保存 |
-| install | bundleの同じバイト列を4環境（Windows/Ubuntu×Node22/24）で導入・動作確認。再packしない |
+| install | bundleの同じバイト列を2環境（Windows/Ubuntu の Node.js 24）で導入・動作確認。再packしない |
 | draft | repo-sourceとread-sourceを再確認し、検証した同じ3assetでDraftを作成または安全に再開 |
 
 通常jobの権限はcontents:read、最後のdraft jobだけcontents:write。workflowはnpm publishやRelease公開を行わない。
 artifactは `verified-release-bundle` として30日保存される。必要な検査・再開は保存期間内に行い、同名ファイルをローカルで再packして同じ成果と扱わない。
 
-実行されるjobはvalidateの4環境、bundle、installの4環境、draftの計10件。main/準備PRのCIとは別のタグ用runであり、初回の実行結果を対象タグと完全SHAで記録する。ローカルのrelease guardsやpackage検証成功をこの初回runの成功と扱わない。
-tgz検査は必須28パスを確認する。このうち共通資産は16パス（defaults1、閲覧assets3、scaffold12）で、ほかにNodeモジュール9とpackage.json・LICENSE・READMEがある。導入検査はローカルdevDependencyと一時的な専用prefixのglobal導入を扱い、実利用者のglobal設定を変更しない。WindowsでもUbuntuのbundle jobが作った同一tgzを使い、Windowsでpackし直さない。
+実行されるjobはvalidateの4環境、bundle、installの2環境、draftの計8件。main/準備PRのCIとは別のタグ用runであり、初回の実行結果を対象タグと完全SHAで記録する。ローカルのrelease guardsやpackage検証成功をこの初回runの成功と扱わない。
+tgz検査では manifest の Node.js 要件と、CLI・共有資産・ライセンス・README の必須パスを確認する。導入検査はローカルdevDependencyと一時的な専用prefixのglobal導入を扱い、実利用者のglobal設定を変更しない。WindowsでもUbuntuのbundle jobが作った同一tgzを使い、Windowsでpackし直さない。
 Release assetはNode向けnpm tgzであり、Python wheel/sdistやnpm/PyPI公開物を作る経路ではない。Python版はソース導入と既存CLIの検証対象として継続し、[導入ガイド](/agents/install-okf.md) のPython経路を参照する。
 
 ## 4. 全job終了後、Draftを人が検査して公開する

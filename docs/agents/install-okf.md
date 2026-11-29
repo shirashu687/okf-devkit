@@ -58,13 +58,18 @@ related:
 
 公開済みの v0.1.0 プレリリースは、固定 URL から tgz を取得できる。同梱 README にある古い PyPI 例や公開状況の記述については、このガイドの手順を使う。収録機能はリリースノートで確認する。[GitHub Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.1.0) · [リリースノート](/project/releases/v0.1.0.md)
 
-OKF 0.3 対応や `doctor`、`upgrade --check` を試す場合は、それらを含む確認済みの完全 Git SHA を選ぶ。タグの作成から公開までの作業は配布担当者向けの手順に従う。[公開手順](/agents/release-node.md)
+### Node の版を選ぶ
+
+- **Node.js 24 以上に移行できる場合**。開発環境、CI、hook の実行環境を先に更新し、v0.2.0 の公開後はその固定 tgz を選ぶ。公開前に試す場合は、必要な機能を含むレビュー済みの完全 Git SHA を指定する。[更新手順](/agents/upgrade-existing-okf.md) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md)
+- **Node.js 22 を継続する場合**。最後の公開配布物は v0.1.0 プレリリースの固定 tgz。OKF 0.3、`doctor`、`upgrade --check` が必要なら、切り替え前の完全 Git SHA `cee6f0558aa4a3cfb07857f0351def80ab1496a4` を「開発版の Git SHA」の手順に指定できる。この SHA は Linux の Node.js 22.23.5 で CLI 起動と既存 Node テストを確認した開発版。いずれの方法でも導入先の lockfile を保持する。
+
+Node.js 22 の公式サポート終了予定日は 2027年4月30日。タグ作成から公開までは配布担当者向けの手順に従う。[Node.js 公式日程](https://github.com/nodejs/Release#release-schedule) · [公開手順](/agents/release-node.md)
 
 ## 1. 環境と既存状態を読む
 
 対象repoの入口・規約とGit状態、package.json、lockfile、workspace、既存の `okf.yml`、docs、hookとAI設定を読む。
 未コミット変更は利用者の作業として保つ。npm/yarn/pnpmの管理方式を勝手に切り替えない。
-Node.js 22 以上と Git を用意する。パッケージマネージャーは、起動する実体とバージョン、そのバージョンが要求する Node.js の範囲を確認する。Windows の PowerShell で `npm` が実行ポリシーにより制限される場合は `npm.cmd` を使える。POSIX では `npm` に読み替える。
+v0.2.0 以降を選ぶ場合は Node.js 24 以上と Git を用意する。v0.1.0 の固定 tgz を選ぶ場合の Node.js 要件は 22 以上。パッケージマネージャーは、起動する実体とバージョン、そのバージョンが要求する Node.js の範囲を確認する。Windows の PowerShell で `npm` が実行ポリシーにより制限される場合は `npm.cmd` を使える。POSIX では `npm` に読み替える。
 
 ```powershell
 node --version
@@ -74,6 +79,7 @@ Get-Command node,npm.cmd,git,okf -ErrorAction SilentlyContinue
 ```
 
 不足していれば [Node.js公式導入案内](https://nodejs.org/en/download) と [Git公式案内](https://git-scm.com/downloads) を提示して手動導入を待つ。AIが無断でOSのランタイム・PATH・実行ポリシーを変えない。
+POSIX では `command -v node` で Node.js のパスを確認する。CI と hook は開発シェルと異なる PATH を使うことがあるため、同じ確認を実際のジョブや hook を起動する環境でも行う。
 Python版やglobal版の `okf` がある場合、解決されたパス・起動内容を調べる。裸の `okf` の成功をローカルNode版の検証に置き換えない。
 
 ## 2. 具体的な変更案を確認する
@@ -91,7 +97,7 @@ Python版やglobal版の `okf` がある場合、解決されたパス・起動�
 
 ### 公開済み tgz
 
-GitHub Release の版・asset 名・URL と SHA-256 を確認する。v0.1.0 では以下の3ファイルを取得できる。
+GitHub Release の版・asset 名・URL と SHA-256 を確認する。v0.1.0 では以下の3ファイルを取得できる。v0.2.0 の公開後は対象 Release から同じ3種類のファイルを取得し、その Release のタグが指すコミット、配布 manifest、SHA256SUMS を使って照合する。以下の取得 URL・コミット・チェックサムは v0.1.0 の例。
 
 ```powershell
 # 新しい空の取得ディレクトリで実行
@@ -122,7 +128,7 @@ yarn add --dev --exact --mode=skip-build "okf-devkit@file:./vendor/okf-devkit-0.
 
 既存の lockfile からの再導入には npm の `npm ci --ignore-scripts`、pnpm の `pnpm install --frozen-lockfile --ignore-scripts`、Yarn 1 の `yarn install --frozen-lockfile --ignore-scripts`、Yarn 4 の `yarn install --immutable --mode=skip-build` を使う。既存プロジェクトで別途必要な build は導入と分ける。Yarn 4 のオプションは [Yarn の CLI リファレンス](https://yarnpkg.com/cli/install) を参照する。
 
-固定 HTTPS URL を lockfile に記録する運用では同じ Release URL を引数にできる。Yarn 4 では `okf-devkit@https://…` の形にする。公開版の導入と再導入は Node.js 24 で npm 11.9、pnpm 11.25、Yarn 1.22、Yarn 4.9 を使って確認した。Node.js 22 系では npm 11.9 は 22.9 以上、pnpm 11.25 は 22.13 以上が必要。
+固定 HTTPS URL を lockfile に記録する運用では同じ Release URL を引数にできる。Yarn 4 では `okf-devkit@https://…` の形にする。v0.1.0 の導入と再導入は Node.js 24 で npm 11.9、pnpm 11.25、Yarn 1.22、Yarn 4.9 を使って確認した。Node.js 22 系では npm 11.9 は 22.9 以上、pnpm 11.25 は 22.13 以上が必要。
 
 ### 開発版の Git SHA と Python 版
 
