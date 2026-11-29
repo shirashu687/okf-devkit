@@ -28,7 +28,7 @@ full retrospective（retro）は毎回行わず、依頼・差分・検証・rev
 
 ## 用途から選ぶ
 
-以下は条件に応じて選ぶルートであり、列挙順の一括実行指示ではない。名前は用途の候補であり、採用済みではない。実行前にskill-profileの採用済み一覧、実効配置、起動条件、依存の参照閉包、製品の確認状態を照合する。未導入なら自動導入せず、直接実装または利用可能な手順を選び、必要なら導入判断を求める。
+状況に合うルートを選ぶ。上流スキルは実行前にskill-profileの採用済み一覧、実効配置、起動条件、依存の参照閉包、製品の確認状態を照合する。未導入なら自動導入せず、直接実装または利用可能な手順を選び、必要なら導入判断を求める。リポジトリ独自スキルの実行方法は表のリンク先で確認する。
 
 | 状況 | 入口と次の候補 |
 | --- | --- |
@@ -37,6 +37,7 @@ full retrospective（retro）は毎回行わず、依頼・差分・検証・rev
 | 仕様・分割・実装を進める | 複数セッションなら to-spec → to-tickets → 各チケットで implement。単一セッションなら implement。小作業は直接実装も選べる |
 | 不具合・性能退行の原因が分からない | diagnosing-bugs。検証する境界が不足するなら improve-codebase-architecture を検討 |
 | 大きすぎて道筋が見えない | wayfinder で判断を整理。見通しがついたら to-spec → to-tickets。範囲が明確な機能には使わない |
+| 作業の終わりに見つけた改善を残す | リポジトリ独自スキル `capture-improvements` を明示起動する。 [起動と保存・起票の手順](../project/capture-improvements.md) |
 | 未整理の外部依頼を受けた | triage。to-ticketsで作成済みの実装可能なチケットを再triageしない |
 | アーキテクチャを改善する | improve-codebase-architecture で候補を選び、codebase-designで形を詰める |
 | 別の環境・ディレクトリ・人へ引き継ぐ | handoff。単に同じ作業を続けるための必須ステップではない |
@@ -46,4 +47,4 @@ full retrospective（retro）は毎回行わず、依頼・差分・検証・rev
 
 ## 出所と更新
 
-カタログは用途の案内であり、上流の実行文・採用状態の正本ではない。実際の呼出関係と更新・巻戻し・撤去は [採用プロファイル](../project/skill-profile.md) から確認する。共通仕様の根拠を調べる場合は `harness/install.json` の出所・固定コミットにある `HARNESS_SPEC.md` を読む。日常手順に仕様書のコピーは不要。
+上流スキルの採用状態、呼出関係と更新・巻戻し・撤去は [採用プロファイル](../project/skill-profile.md) から確認する。共通仕様の根拠を調べる場合は `harness/install.json` の出所・固定コミットにある `HARNESS_SPEC.md` を読む。
