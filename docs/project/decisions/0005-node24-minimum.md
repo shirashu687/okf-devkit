@@ -21,7 +21,7 @@ related:
   - /project/releases/v0.2.0.md
 ---
 
-# 0003. v0.2.0 で Node.js 24 を最低要件にする
+# 0005. v0.2.0 で Node.js 24 を最低要件にする
 
 ## 背景
 

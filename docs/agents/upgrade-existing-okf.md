@@ -28,7 +28,7 @@ related:
 
 1. 開発シェル、CI ジョブ、終了 hook を起動する環境で `node --version` と Node.js のパスを確認する。POSIX では `command -v node`、PowerShell では `Get-Command node` を使う。CI のセットアップ指定に加え、使っているバージョン管理ファイルやコンテナイメージも確認する。
 2. それぞれを Node.js 24 以上へ更新した後、v0.2.0 の固定版と lockfile を更新する。CLI の `--version` と終了 hook の実際の起動先を確認する。
-3. Node.js 22 を更新できない場合は、導入済みの互換版と lockfile を維持する。固定し直す場合は v0.1.0 の公開 tgz または切り替え前の Git SHA を選ぶ。[固定版の選び方](/agents/install-okf.md#nodejs-の版を選ぶ)
+3. Node.js 22 を更新できない場合は、導入済みの互換版と lockfile を維持する。固定し直す場合は v0.1.0 の公開 tgz または切り替え前の Git SHA を選ぶ。[固定版の選び方](/agents/install-okf.md#node-の版を選ぶ)
 
 ## 利用先の AI に貼り付ける依頼文
 

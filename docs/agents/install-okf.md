@@ -58,7 +58,7 @@ related:
 
 公開済みの v0.1.0 プレリリースは、固定 URL から tgz を取得できる。同梱 README にある古い PyPI 例や公開状況の記述については、このガイドの手順を使う。収録機能はリリースノートで確認する。[GitHub Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.1.0) · [リリースノート](/project/releases/v0.1.0.md)
 
-### Node.js の版を選ぶ
+### Node の版を選ぶ
 
 - **Node.js 24 以上に移行できる場合**。開発環境、CI、hook の実行環境を先に更新し、v0.2.0 の公開後はその固定 tgz を選ぶ。公開前に試す場合は、必要な機能を含むレビュー済みの完全 Git SHA を指定する。[更新手順](/agents/upgrade-existing-okf.md) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md)
 - **Node.js 22 を継続する場合**。最後の公開配布物は v0.1.0 プレリリースの固定 tgz。OKF 0.3、`doctor`、`upgrade --check` が必要なら、切り替え前の完全 Git SHA `cee6f0558aa4a3cfb07857f0351def80ab1496a4` を「開発版の Git SHA」の手順に指定できる。この SHA は Linux の Node.js 22.23.5 で CLI 起動と既存 Node テストを確認した開発版。いずれの方法でも導入先の lockfile を保持する。
@@ -97,7 +97,7 @@ Python版やglobal版の `okf` がある場合、解決されたパス・起動�
 
 ### 公開済み tgz
 
-GitHub Release の版・asset 名・URL と SHA-256 を確認する。v0.1.0 では以下の3ファイルを取得できる。v0.2.0 の公開後は対象 Release から同じ3種類のファイルを取得し、照合・インストールの版とファイル名を v0.2.0 に読み替える。
+GitHub Release の版・asset 名・URL と SHA-256 を確認する。v0.1.0 では以下の3ファイルを取得できる。v0.2.0 の公開後は対象 Release から同じ3種類のファイルを取得し、その Release のタグが指すコミット、配布 manifest、SHA256SUMS を使って照合する。以下の取得 URL・コミット・チェックサムは v0.1.0 の例。
 
 ```powershell
 # 新しい空の取得ディレクトリで実行
