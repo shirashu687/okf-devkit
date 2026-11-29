@@ -428,7 +428,7 @@ def _flow_scalar(text: str, i: int, stops: str, source: str, line_no: int):
 # =============================================================================
 
 _YAML_RADIX_OR_SEPARATED_INT_RE = re.compile(r"^[-+]?(?:0b[01_]+|0x[0-9a-fA-F_]+|[0-9][0-9_]*_[0-9_]*)$")
-_YAML_PLAIN_SAFE_RE = re.compile(r"^[^\s\"'#&*!|>%@`\[\]{},:][^:#]*$")
+_YAML_PLAIN_SAFE_RE = re.compile(r"^[^\s\"'#&*!|>%@`\[\]{},:][^:#,\[\]{}]*$")
 
 
 def yaml_scalar(value) -> str:

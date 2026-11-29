@@ -1,0 +1,5 @@
+interface:
+  display_name: "作業で見つけた改善を残す"
+  short_description: "okf-devkit の改善を記録し、Issue 原稿の保存または起票を行う"
+policy:
+  allow_implicit_invocation: false

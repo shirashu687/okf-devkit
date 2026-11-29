@@ -64,3 +64,4 @@
 ## 完了要約
 
 検証済みの `codex/issue-78-backlog-state` を push し、[PR #108](https://github.com/shirashu687/okf-devkit/pull/108) を作成した。#78 は後続要望のため open。
+PR #108 のレビューで、フロー形式の YAML にカンマを含む設定済み状態名を保存できない問題を修正。Python・Node の互換テストに qa,review を追加。利用者依頼に基づきこの PR に push し、CI 成功後に merge する。

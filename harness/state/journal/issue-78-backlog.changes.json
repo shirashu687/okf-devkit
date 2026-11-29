@@ -2,6 +2,7 @@
   "version": 1,
   "scope": "task-and-pull-request",
   "base": "c3d85046ec7f8965b404af3a8371ad0978b47cee",
+  "pull_request_base": "61bb7cf3c560cab852ff84befe862dc81c4a821d",
   "worklog": "harness/state/journal/issue-78-backlog.md",
   "changes": [
     {

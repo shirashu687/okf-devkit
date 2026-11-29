@@ -1500,7 +1500,7 @@ test("backlog set preserves flow frontmatter in an OKF 0.3 bundle", (t) => {
   for (const runtime of ["node", "python"]) {
     const root = temp(t);
     const options = { runtime };
-    put(root, "okf.yml", "bundle_root: docs\nindex:\n  okf_version: '0.3'\n");
+    put(root, "okf.yml", "bundle_root: docs\nindex:\n  okf_version: '0.3'\nbacklog:\n  states: [todo, done, 'qa,review']\n");
     put(root, "docs/index.md", "---\nokf_version: '0.3'\n---\n# Docs\n");
     const item = "docs/backlog/B-0001.md";
     const original = '---\n{type: Backlog Item, state: "done", done_at: "2024-02-29", nested: {state: done}}\n---\n# Example\n';
@@ -1509,6 +1509,8 @@ test("backlog set preserves flow frontmatter in an OKF 0.3 bundle", (t) => {
     ok(run(root, ["backlog", "set", "B-0001", "--state", "todo"], options));
     assert.match(readItem(), /state: todo, +nested: \{state: done\}/);
     assert.doesNotMatch(readItem(), /done_at/);
+    ok(run(root, ["backlog", "set", "B-0001", "--state", "qa,review"], options));
+    assert.match(readItem(), /state: "qa,review"/);
     ok(run(root, ["backlog", "set", "B-0001", "--state", "done"], options));
     assert.match(readItem(), /nested: \{state: done\}, done_at: \d{4}-\d{2}-\d{2}\}/);
   }
