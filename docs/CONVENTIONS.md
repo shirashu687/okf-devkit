@@ -185,10 +185,15 @@ OKF v0.2 §6 に従い、**バンドルルート起点の絶対パス**を推奨
 | `cost` | `true` / `false` | 💰 コスト発生の有無 |
 | `created` | `YYYY-MM-DD` | 起票日 |
 | `done_at` | `YYYY-MM-DD` / `null` | 完了日。`state: done` なら必須 |
+| `blocked_by` | Backlog ID の一覧 | 着手前に完了が必要な直接の依存先。省略時は空 |
+| `parent` | Backlog ID 一つ / `null` | 親項目。省略時は親なし |
+| `labels` | 空でない文字列の一覧 | 作業の振り分け用ラベル。省略時は空 |
 
 ファイル型 Backlog の進捗は `okf backlog set <ID> --state <state>` で更新できる。ID は設定済みの接頭辞と4桁の連番を含むファイル名の先頭部分を使う（例: `T-0001`）。`done` にすると完了日を記録し、`done` 以外を指定すると `done_at` を除去する。手順と索引更新は [コマンド仕様](/cli/commands.md#backlog-item-の進捗を更新する) を参照。
 
-**ユーザーが書くのは本文の `## やりたいこと` の1〜3行だけ**。ID 採番・frontmatter はスクリプトが、背景・進め方・完了条件は LLM が埋める。
+依存先と親は、設定された Backlog ディレクトリ直下の Backlog Item を完全な ID で参照する。依存と親子のそれぞれで、自己参照と循環を避ける。`backlog.labels` を設定する場合は、大小文字や空白も含めて完全一致するラベルを使う。文書の分類には `tags` を引き続き使える。
+
+作成時は、まず本文の `## やりたいこと` に概要を書く。ID 採番と既定の frontmatter は `new backlog` が設定する。依存先・親・ラベルは手で編集するか、`backlog set` で指定する。
 
 ---
 
@@ -313,6 +318,7 @@ OKF v0.2 §9 に**そのまま従う**。独自の拡張はしない。
 | L13 | `index.md` が最新（`index --check` 相当）/ マーカーが破損していない | error | 本規約 |
 | L14 | `sources` は、ある場合のみリスト型・各要素マップ型・非空 `resource` | warn | OKF §5.1 |
 | L15 | 配布雛形の既知の記入例を frontmatter や本文に残さない | warn | 本規約 |
+| L16 | Backlog ID、依存先、親、ラベルが §5 の規約を満たす | error | 本規約 |
 
 ---
 

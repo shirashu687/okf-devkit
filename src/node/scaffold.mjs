@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { cmdReady } from "./backlog-metadata.mjs";
 import { cmdIndex } from "./index.mjs";
 import { scaffoldDocs, scaffoldHash } from "./diagnostics.mjs";
 import {
@@ -344,6 +345,7 @@ export function cmdNew(b, args) {
   return 0;
 }
 export function cmdStatus(b, args) {
+  if (args.ready) return cmdReady(b, args);
   const dir = b.backlogDir(),
     docs = fs.existsSync(dir)
       ? fs

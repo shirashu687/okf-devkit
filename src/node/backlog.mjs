@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { TextDecoder, isDeepStrictEqual } from "node:util";
+import MarkdownIt from "markdown-it";
 import { isMap, isScalar, parseDocument } from "yaml";
-import { OkfError, dateOnly, parseYaml, rel, scalar, today, write } from "./core.mjs";
+import { OkfError, dateOnly, flow, parseYaml, rel, scalar, today, write } from "./core.mjs";
+import { BacklogMetadata, backlogIdPattern, labelVocabulary } from "./backlog-metadata.mjs";
 import { cmdIndex } from "./index.mjs";
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -100,7 +102,52 @@ function frontmatter(text, strict) {
   throw new OkfError("frontmatter の開始または終端がありません");
 }
 
-function updatedItem(text, state, bundle, name) {
+function metadataOptions(args) {
+  const updates = {};
+  for (const [field, value, clear, empty, option] of [
+    ["blocked_by", args.blockedBy, args.clearBlockedBy, [], "blocked-by"],
+    ["parent", args.parent, args.clearParent, null, "parent"],
+    ["labels", args.label, args.clearLabels, [], "label"],
+  ]) {
+    if (clear) {
+      if (value !== undefined)
+        throw new OkfError(`--${option} と --clear-${field.replaceAll("_", "-")} は同時に指定できません`);
+      updates[field] = empty;
+    } else if (value !== undefined) updates[field] = value;
+  }
+  return updates;
+}
+
+function migrationFields(bundle, original, body) {
+  const updates = {};
+  let note;
+  if (!Object.hasOwn(original, "blocked_by")) {
+    const lines = body.split(/\r\n|\r|\n/), candidates = [];
+    for (const token of new MarkdownIt("commonmark").parse(body, {}))
+      if (token.type === "paragraph_open" && token.level === 0 && token.map)
+        for (const line of lines.slice(...token.map))
+          if (line.startsWith("Blocked by:")) candidates.push(line);
+    if (candidates.length) {
+      const ids = candidates[0].slice("Blocked by:".length).split(",").map((id) => id.trim());
+      const pattern = new RegExp(`^${backlogIdPattern(bundle)}$`);
+      if (candidates.length === 1 && ids.every((id) => pattern.test(id)))
+        updates.blocked_by = ids;
+      else note = "Blocked by: の記述が複数あるか、形式が曖昧なため取り込みません。";
+    }
+  }
+  if (!Object.hasOwn(original, "labels")) {
+    const vocabulary = labelVocabulary(bundle);
+    if (vocabulary?.length && Array.isArray(original.tags)) {
+      const labels = [...new Set(original.tags.filter((tag) => vocabulary.includes(tag)))];
+      if (labels.length) updates.labels = labels;
+    }
+  }
+  return { fields: updates, note };
+}
+
+const serializeField = (value) => Array.isArray(value) ? flow(value) : scalar(value);
+
+function updatedItem(text, state, fields, migrate, bundle, name) {
   const [start, end, newline] = frontmatter(text, bundle.okf03);
   let source = text.slice(start, end);
 
@@ -115,33 +162,50 @@ function updatedItem(text, state, bundle, name) {
   try {
     original = parse(source);
   } catch (error) {
-    if (!(error instanceof OkfError)) throw error;
+    if (!(error instanceof OkfError) || state === undefined) throw error;
     // YAML 1.1 may reject an invalid unquoted date before we can repair it.
     original = parse(patchField(source, "done_at", "null", newline));
   }
-  const expected = { ...original, state };
-  if (original.state !== state) source = patchField(source, "state", scalar(state), newline);
-  if (state === "done") {
-    const wasDone = typeof original.state === "string" && original.state.trim() === "done";
-    const validDate = dateOnly(original.done_at) && !original.done_at.startsWith("0000-");
-    if (!wasDone || !validDate) {
-      expected.done_at = today();
-      source = patchField(source, "done_at", expected.done_at, newline);
+  let note;
+  if (migrate) {
+    const bodyOffset = /\r\n|\r|\n/.exec(text.slice(end));
+    const body = bodyOffset ? text.slice(end + bodyOffset.index + bodyOffset[0].length) : "";
+    ({ fields, note } = migrationFields(bundle, original, body));
+  }
+  const expected = { ...original };
+  if (state !== undefined) {
+    if (original.state !== state) source = patchField(source, "state", scalar(state), newline);
+    expected.state = state;
+    if (state === "done") {
+      const wasDone = typeof original.state === "string" && original.state.trim() === "done";
+      const validDate = dateOnly(original.done_at) && !original.done_at.startsWith("0000-");
+      if (!wasDone || !validDate) {
+        expected.done_at = today();
+        source = patchField(source, "done_at", expected.done_at, newline);
+      }
+    } else if (Object.hasOwn(original, "done_at")) {
+      source = patchField(source, "done_at", null, newline);
+      delete expected.done_at;
     }
-  } else if (Object.hasOwn(original, "done_at")) {
-    source = patchField(source, "done_at", null, newline);
-    delete expected.done_at;
+  }
+  for (const [field, value] of Object.entries(fields)) {
+    if (!Object.hasOwn(original, field) || !isDeepStrictEqual(original[field], value))
+      source = patchField(source, field, serializeField(value), newline);
+    expected[field] = value;
   }
   if (!isDeepStrictEqual(parse(source), expected))
-    throw new OkfError("他の frontmatter を保持したまま状態を更新できません");
-  return text.slice(0, start) + source + text.slice(end);
+    throw new OkfError("他の frontmatter を保持したまま Backlog Item を更新できません");
+  return { text: text.slice(0, start) + source + text.slice(end), expected, fields, note };
 }
 
-export function cmdBacklogSet(bundle, args) {
-  const { id, state } = args, prefix = `${bundle.backlog.prefix ?? "B"}-`;
-  if (!(bundle.backlog.states ?? []).includes(state))
+export function cmdBacklog(bundle, args) {
+  const { id, state } = args, migrate = args.kind === "migrate";
+  const updates = migrate ? {} : metadataOptions(args);
+  if (!migrate && state === undefined && !Object.keys(updates).length)
+    throw new OkfError("backlog set には変更する項目を一つ以上指定してください");
+  if (state !== undefined && !(bundle.backlog.states ?? []).includes(state))
     throw new OkfError(`\`--state ${state}\` は状態語彙にありません`);
-  if (!id.startsWith(prefix) || !/^[0-9]{4}$/.test(id.slice(prefix.length)))
+  if (!new RegExp(`^${backlogIdPattern(bundle)}$`).test(id))
     throw new OkfError(`Backlog ID が不正です: ${id}`);
 
   const directory = bundle.backlogDir();
@@ -162,7 +226,23 @@ export function cmdBacklogSet(bundle, args) {
     throw new OkfError(`シンボリックリンクは更新できません: ${entry.name}`);
   const target = path.join(directory, entry.name);
   const original = fs.readFileSync(target);
-  const updated = Buffer.from(updatedItem(utf8.decode(original), state, bundle, entry.name));
+  const { text, expected, fields, note } = updatedItem(utf8.decode(original), state, updates, migrate, bundle, entry.name);
+  const targetRel = rel(target, bundle.repo);
+  const hasFields = Object.keys(fields).length > 0;
+  if (migrate) {
+    console.log(targetRel);
+    console.log(hasFields ? "移行候補:" : "移行候補なし");
+    for (const [field, value] of Object.entries(fields))
+      console.log(`  ${field}: ${serializeField(value)}`);
+    if (note) console.error(note);
+  }
+  if (hasFields) {
+    if (Object.hasOwn(fields, "labels")) labelVocabulary(bundle);
+    new BacklogMetadata(bundle, { file: target, fm: expected }).validateEdit(id, fields);
+  }
+  if (migrate && !args.write) return 0;
+
+  const updated = Buffer.from(text);
   if (!updated.equals(original)) {
     if (!fs.readFileSync(target).equals(original))
       throw new OkfError(`編集中にファイルが変更されました: ${entry.name}`);
@@ -170,7 +250,12 @@ export function cmdBacklogSet(bundle, args) {
     write(target, updated, { mode });
   }
 
-  console.log(rel(target, bundle.repo));
+  if (migrate) {
+    if (!updated.equals(original)) console.log("移行しました。");
+    return 0;
+  }
+
+  console.log(targetRel);
   if (args.index) {
     try {
       if (!cmdIndex(bundle, { write: true, quiet: true })) return 0;

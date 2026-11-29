@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 from pathlib import Path
+from .backlog_metadata import BacklogMetadata
 from .. import gitutil, yamlio
 from ..code_sources import split_code_glob
 from ..config import Bundle, local_reference
@@ -147,7 +148,7 @@ def trust_level(doc: Doc) -> str:
 
 
 def run_lint(bundle: Bundle, *, repo_root: Path | None = None, resource_resolver=None, index_renderer=None, project: bool = False) -> list[Finding]:
-    """CONVENTIONS.md §10 の L1〜L15 を検証する。"""
+    """CONVENTIONS.md §10 の L1〜L16 を検証する。"""
     repo_root = bundle.repo_root if repo_root is None else repo_root
     findings: list[Finding] = []
     unavailable_sources: set[str] = set()
@@ -313,6 +314,10 @@ def run_lint(bundle: Bundle, *, repo_root: Path | None = None, resource_resolver
                     add(Finding(path, doc.key_line("done_at"), "error", "L12",
                                 f"`state: done` には `done_at: YYYY-MM-DD`（実在する日付）が必要です"
                                 f"（現在: {done_at!r}）"))
+
+    if project:
+        for problem in BacklogMetadata(bundle).problems:
+            add(Finding(problem.path, problem.line, "error", "L16", problem.message))
 
     # --- L7: 予約ファイルの frontmatter（ルート index.md の okf_version のみ例外） ---
     for directory in bundle.dirs():

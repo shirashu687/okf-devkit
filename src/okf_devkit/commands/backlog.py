@@ -10,7 +10,8 @@ from typing import NamedTuple
 
 from ..errors import OkfError
 from ..fsutil import atomic_write_bytes, is_iso_date, today
-from ..yamlio import _pyyaml as yaml, parse_yaml, yaml_scalar
+from ..yamlio import _pyyaml as yaml, parse_yaml, yaml_flow_list, yaml_scalar
+from .backlog_metadata import BacklogMetadata, id_pattern, label_vocabulary
 from .index import cmd_index
 from .new import ensure_inside_bundle
 
@@ -141,7 +142,57 @@ def _frontmatter(text: str, strict: bool):
     raise OkfError("frontmatter の開始または終端がありません")
 
 
-def _updated_item(text, state, bundle, source_name):
+def _metadata_options(args) -> dict:
+    updates = {}
+    for field, option, clear, empty in (
+        ("blocked_by", "blocked_by", "clear_blocked_by", []),
+        ("parent", "parent", "clear_parent", None),
+        ("labels", "label", "clear_labels", []),
+    ):
+        value = getattr(args, option)
+        if getattr(args, clear):
+            if value is not None:
+                raise OkfError(f"--{option.replace('_', '-')} と --{clear.replace('_', '-')} は同時に指定できません")
+            updates[field] = empty
+        elif value is not None:
+            updates[field] = value
+    return updates
+
+
+def _migration_fields(bundle, original: dict, body: str):
+    from markdown_it import MarkdownIt
+
+    updates = {}
+    note = None
+    if "blocked_by" not in original:
+        lines = re.split(r"\r\n|\r|\n", body)
+        candidates = [
+            lines[line] for token in MarkdownIt("commonmark").parse(body)
+            if token.type == "paragraph_open" and token.level == 0 and token.map
+            for line in range(*token.map) if lines[line].startswith("Blocked by:")
+        ]
+        if candidates:
+            ids = [part.strip() for part in candidates[0][len("Blocked by:"):].split(",")]
+            pattern = id_pattern(bundle)
+            if len(candidates) == 1 and all(pattern.fullmatch(item) for item in ids):
+                updates["blocked_by"] = ids
+            else:
+                note = "Blocked by: の記述が複数あるか、形式が曖昧なため取り込みません。"
+    if "labels" not in original:
+        vocabulary = label_vocabulary(bundle)
+        tags = original.get("tags")
+        if vocabulary and isinstance(tags, list):
+            labels = list(dict.fromkeys(tag for tag in tags if isinstance(tag, str) and tag in vocabulary))
+            if labels:
+                updates["labels"] = labels
+    return updates, note
+
+
+def _serialize_field(value) -> str:
+    return yaml_flow_list(value) if isinstance(value, list) else yaml_scalar(value)
+
+
+def _updated_item(text, state, fields, migrate, bundle, source_name):
     start, end, newline = _frontmatter(text, bundle.okf03)
     source = text[start:end]
 
@@ -157,37 +208,51 @@ def _updated_item(text, state, bundle, source_name):
         try:
             original = parse(source)
         except OkfError:
+            if state is None:
+                raise
             # YAML 1.1 may reject an invalid unquoted date before we can repair it.
             original = parse(_patch_field(source, "done_at", "null", newline))
+        note = None
+        if migrate:
+            body = re.split(r"\r\n|\r|\n", text[end:], maxsplit=1)[-1]
+            fields, note = _migration_fields(bundle, original, body)
         original_state = original.get("state")
-        was_done = isinstance(original_state, str) and original_state.strip() == "done"
         expected = original.copy()
-        if original_state != state:
-            source = _patch_field(source, "state", yaml_scalar(state), newline)
-        expected["state"] = state
-        if state == "done":
-            if not was_done or not is_iso_date(original.get("done_at")):
-                date = today().isoformat()
-                source = _patch_field(source, "done_at", date, newline)
-                expected["done_at"] = date
-        elif "done_at" in original:
-            source = _patch_field(source, "done_at", None, newline)
-            del expected["done_at"]
+        if state is not None:
+            if original_state != state:
+                source = _patch_field(source, "state", yaml_scalar(state), newline)
+            expected["state"] = state
+            was_done = isinstance(original_state, str) and original_state.strip() == "done"
+            if state == "done":
+                if not was_done or not is_iso_date(original.get("done_at")):
+                    date = today().isoformat()
+                    source = _patch_field(source, "done_at", date, newline)
+                    expected["done_at"] = date
+            elif "done_at" in original:
+                source = _patch_field(source, "done_at", None, newline)
+                del expected["done_at"]
+        for field, value in fields.items():
+            if field not in original or value != original[field]:
+                source = _patch_field(source, field, _serialize_field(value), newline)
+            expected[field] = value
         if parse(source) != expected:
-            raise OkfError("他の frontmatter を保持したまま状態を更新できません")
-        return text[:start] + source + text[end:]
+            raise OkfError("他の frontmatter を保持したまま Backlog Item を更新できません")
+        return text[:start] + source + text[end:], expected, fields, note
     except (yaml.YAMLError, ValueError, TypeError, RecursionError) as exc:
         raise OkfError(f"frontmatter を解釈できません: {source_name}") from exc
 
 
-def cmd_backlog_set(bundle, args) -> int:
+def cmd_backlog(bundle, args) -> int:
     if yaml is None:
         raise OkfError("Backlog Item の更新には PyYAML が必要です")
-    state = args.state
-    prefix = str(bundle.backlog_cfg.get("prefix", "B"))
-    if state not in (bundle.backlog_cfg.get("states") or []):
+    migrate = args.kind == "migrate"
+    state = None if migrate else args.state
+    fields = {} if migrate else _metadata_options(args)
+    if not migrate and state is None and not fields:
+        raise OkfError("backlog set には変更する項目を一つ以上指定してください")
+    if state is not None and state not in (bundle.backlog_cfg.get("states") or []):
         raise OkfError(f"`--state {state}` は状態語彙にありません")
-    if not re.fullmatch(rf"{re.escape(prefix)}-[0-9]{{4}}", args.id):
+    if not id_pattern(bundle).fullmatch(args.id):
         raise OkfError(f"Backlog ID が不正です: {args.id}")
 
     try:
@@ -207,7 +272,24 @@ def cmd_backlog_set(bundle, args) -> int:
         if path.is_symlink():
             raise OkfError(f"シンボリックリンクは更新できません: {path.name}")
         original = path.read_bytes()
-        updated = _updated_item(original.decode("utf-8"), state, bundle, path.name).encode("utf-8")
+        updated_text, proposed, fields, note = _updated_item(
+            original.decode("utf-8"), state, fields, migrate, bundle, path.name)
+        rel_path = path.relative_to(bundle.repo_root).as_posix()
+        if migrate:
+            print(rel_path)
+            print("移行候補:" if fields else "移行候補なし")
+            for field, value in fields.items():
+                print(f"  {field}: {_serialize_field(value)}")
+            if note:
+                print(note, file=sys.stderr)
+        if fields:
+            if "labels" in fields:
+                label_vocabulary(bundle)
+            BacklogMetadata(bundle, (path, proposed)).validate_edit(args.id, fields)
+        if migrate and not args.write:
+            return 0
+
+        updated = updated_text.encode("utf-8")
         if updated != original:
             if path.read_bytes() != original:
                 raise OkfError(f"編集中にファイルが変更されました: {path.name}")
@@ -216,7 +298,12 @@ def cmd_backlog_set(bundle, args) -> int:
     except (OSError, UnicodeError) as exc:
         raise OkfError(f"Backlog Item を更新できません: {args.id} ({exc})") from exc
 
-    print(path.relative_to(bundle.repo_root).as_posix())
+    if migrate:
+        if updated != original:
+            print("移行しました。")
+        return 0
+
+    print(rel_path)
     if args.index:
         try:
             if not cmd_index(bundle, Namespace(write=True, check=False, quiet=True)):

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from ..config import Bundle
 from ..doc import Doc
+from .backlog_metadata import cmd_ready
 
 def backlog_docs(bundle: Bundle, *, repo_root: Path | None = None, doc_factory=None) -> list[Doc]:
     directory = bundle.backlog_dir()
@@ -17,6 +18,8 @@ def backlog_docs(bundle: Bundle, *, repo_root: Path | None = None, doc_factory=N
 
 
 def cmd_status(bundle: Bundle, args, *, reader=None) -> int:
+    if getattr(args, "ready", False):
+        return cmd_ready(bundle, args)
     docs = (backlog_docs if reader is None else reader)(bundle)
     states = list(bundle.backlog_cfg.get("state_order") or ["doing", "todo", "done", "dropped"])
     priorities = list(bundle.backlog_cfg.get("priorities") or ["high", "medium", "low"])

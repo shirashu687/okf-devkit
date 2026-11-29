@@ -83,7 +83,7 @@ okf lint
 
 読み取りだけの点検には `okf lint`、`okf index --check`、`okf stale`、`okf render --check` を使います。OKF 0.3 のバンドルでプロジェクト固有の規約も検査するには `okf lint --project` を使います。[日常操作ガイド](docs/agents/operate-okf.md) · [コマンド仕様](docs/cli/commands.md)
 
-ファイル型 Backlog を使うプロジェクトでは、`okf backlog set B-0001 --state done` で完了日を記録できます。索引にも反映する場合は `--index` を付けます。 [Backlog のコマンド仕様](docs/cli/commands.md#backlog-item-の進捗を更新する)
+ファイル型 Backlog を使うプロジェクトでは、`okf backlog set B-0001 --state done` で完了日を記録できます。索引にも反映する場合は `--index` を付けます。依存先を設定したら `okf status --ready` で着手可能な項目を確認できます。 [Backlog のコマンド仕様](docs/cli/commands.md#backlog-item-の進捗を更新する)
 
 ## エージェントと設定
 

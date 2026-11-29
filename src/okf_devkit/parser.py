@@ -15,7 +15,7 @@ def forwarded_args(argv: list[str]) -> list[str]:
     if command >= len(argv) or argv[command].startswith("-"):
         return argv
     pair = argv[command:command + 2]
-    backlog_set = pair == ["backlog", "set"]
+    backlog_set = pair in (["backlog", "set"], ["backlog", "migrate"])
     nested = backlog_set or pair in (["new", "doc"], ["new", "backlog"])
     boundary = command + (2 if nested else 1)
     if boundary + 1 >= len(argv) or argv[boundary] != "--":
@@ -128,10 +128,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_backlog = sub.add_parser("backlog", help="Backlog Item を操作する")
     backlog_sub = p_backlog.add_subparsers(dest="kind", required=True)
-    p_backlog_set = backlog_sub.add_parser("set", help="Backlog Item の進捗を更新する")
+    p_backlog_set = backlog_sub.add_parser("set", help="Backlog Item の進捗とメタデータを更新する")
     p_backlog_set.add_argument("id", metavar="ID", help="設定された接頭辞を含む Backlog ID")
-    p_backlog_set.add_argument("--state", required=True, help="設定済みの進捗状態")
+    p_backlog_set.add_argument("--state", help="設定済みの進捗状態")
+    p_backlog_set.add_argument("--blocked-by", metavar="ID", action="append", help="依存先 ID を指定する（複数可、一覧を置換）")
+    p_backlog_set.add_argument("--parent", metavar="ID", help="親の Backlog ID を指定する")
+    p_backlog_set.add_argument("--label", action="append", help="ラベルを指定する（複数可、一覧を置換）")
+    p_backlog_set.add_argument("--clear-blocked-by", action="store_true", help="依存先を空にする")
+    p_backlog_set.add_argument("--clear-parent", action="store_true", help="親を解除する")
+    p_backlog_set.add_argument("--clear-labels", action="store_true", help="ラベルを空にする")
     p_backlog_set.add_argument("--index", action="store_true", help="状態の保存後に索引も更新する")
+    p_backlog_migrate = backlog_sub.add_parser("migrate", help="既存の表記を Backlog メタデータへ移行する")
+    p_backlog_migrate.add_argument("id", metavar="ID", help="設定された接頭辞を含む Backlog ID")
+    p_backlog_migrate.add_argument("--write", action="store_true", help="移行候補を保存する（既定はプレビュー）")
+
 
     sub.add_parser("doctor", help="導入状態を読み取り専用で診断する")
     p_upgrade = sub.add_parser("upgrade", help="インストール済み版の scaffold と比較する")
@@ -141,6 +151,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_status = sub.add_parser("status", help="backlog の集計")
     p_status.add_argument("--format", choices=["text", "json"], default="text", help="出力形式: text / json（既定: text）")
+    p_status.add_argument("--ready", action="store_true", help="着手可能な Backlog Item を一覧する")
 
     p_render = sub.add_parser("render", help="Bundle の Markdown を閲覧用 HTML に変換する")
     p_render.add_argument("--output", help="出力先（既定: _site。旧配置は bundle_root を指定（例: docs））")
@@ -164,9 +175,10 @@ def build_parser() -> argparse.ArgumentParser:
         "new": "okf new doc --help / okf new backlog --help",
         "new doc": 'okf new doc --layer shared --type "Reference" --title "Guide" --code-globs "src/**"',
         "new backlog": 'okf new backlog --title "Follow-up"',
-        "backlog": "okf backlog set --help",
+        "backlog": "okf backlog set --help / okf backlog migrate --help",
         "backlog set": "okf backlog set B-0001 --state done --index",
-        "status": "okf status --format json",
+        "backlog migrate": "okf backlog migrate B-0001",
+        "status": "okf status --format json / okf status --ready",
         "doctor": "okf doctor",
         "upgrade": "okf upgrade --check",
         "render": "okf render --check",

@@ -23,6 +23,7 @@ import {
   timestamp,
   today,
 } from "./core.mjs";
+import { BacklogMetadata } from "./backlog-metadata.mjs";
 import { readIndex, renderIndex } from "./index.mjs";
 import { isShallow, pathTimes, requireFullSourceHistory, sourceHeadFiles } from "./history.mjs";
 import { applyBaseline, scaffoldHash, scaffoldHashes } from "./diagnostics.mjs";
@@ -535,6 +536,10 @@ export function runLint(b, { project = false } = {}) {
         message: e.message,
       });
     }
+  }
+  if (project) {
+    for (const { path, line, message } of new BacklogMetadata(b).problems)
+      findings.push({ path, line, message, level: "error", rule: "L16" });
   }
   return findings.sort(
     (a, c) =>
