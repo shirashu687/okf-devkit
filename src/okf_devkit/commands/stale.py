@@ -5,24 +5,29 @@ import json
 import sys
 from ..code_sources import split_code_glob
 from ..config import Bundle
+from ..diagnostics import apply_baseline, scaffold_hash, scaffold_hashes
 from .. import gitutil
 from ..fsutil import today, extract_date, parse_datetime
 from .lint import trust_level
 
 
-class _Orphan(dict):
-    """Carry the local glob for sync without adding a field to the stale report."""
+class _GlobWarning(dict):
+    """Carry the diagnostic target without changing the JSON report."""
 
-    def __init__(self, path: str, pattern: str, message: str):
-        super().__init__(path=path, kind="orphan", level="warn", message=message)
-        self.missing_local_glob = pattern
+    def __init__(self, path: str, kind: str, pattern: str, message: str):
+        super().__init__(path=path, kind=kind, level="warn", message=message)
+        self.pattern = pattern
+        if kind == "orphan":
+            self.missing_local_glob = pattern
 
 
 def run_stale(bundle: Bundle, *, runner=None, resource_resolver=None, commit_time=None) -> list[dict]:
     """陳腐化レポートを組み立てる。"""
     cache = gitutil.CommitTimesCache()
     results: list[dict] = []
-    draft_days = int((bundle.cfg.get("stale") or {}).get("draft_days", 30))
+    stale_config = bundle.cfg.get("stale") or {}
+    draft_days = int(stale_config.get("draft_days", 30))
+    guide_hashes = scaffold_hashes(stale_config)
     todays = today()
     now = _dt.datetime.now(_dt.timezone.utc)
 
@@ -60,7 +65,7 @@ def run_stale(bundle: Bundle, *, runner=None, resource_resolver=None, commit_tim
             matched = (gitutil.resolve_resource(bundle.repo_root, resource, exclude=bundle.code_glob_exclude) if resource_resolver is None else resource_resolver(resource))
             if not matched:
                 reason = gitutil.code_glob_no_match(resource, bundle.code_glob_exclude)
-                results.append(_Orphan(path, resource, f"code_globs: {resource} {reason}"))
+                results.append(_GlobWarning(path, "orphan", resource, f"code_globs: {resource} {reason}"))
                 continue
             if gen_dt is None:
                 continue
@@ -78,10 +83,11 @@ def run_stale(bundle: Bundle, *, runner=None, resource_resolver=None, commit_tim
                 outdated = latest_dt.date() > gen_dt.date()
                 shown = latest_dt.date().isoformat()
             if outdated:
-                results.append({"path": path, "kind": "outdated", "level": "warn",
-                                "message": f"{resource} の最終コミット {shown} > generated.at {gen_raw}"})
+                results.append(_GlobWarning(path, "outdated", resource,
+                                            f"{resource} の最終コミット {shown} > generated.at {gen_raw}"))
 
-        if trust_level(doc) == "unverified":
+        expected = guide_hashes.get(doc.path.name) if doc.path.parent == bundle.root else None
+        if trust_level(doc) == "unverified" and (expected is None or scaffold_hash(doc.text) != expected):
             results.append({"path": path, "kind": "unverified", "level": "info",
                             "message": ("現在の内容に有効な verified がありません" if doc.okf03
                                         else "verified がありません（人によるレビュー未実施）")})
@@ -106,15 +112,17 @@ def cmd_stale(bundle: Bundle, args, *, runner=None, reporter=None) -> int:
             file=sys.stderr,
         )
     results = (run_stale if reporter is None else reporter)(bundle)
+    results = apply_baseline(
+        bundle.repo_root, args, "stale", results, lambda item: item["level"],
+        lambda item: (item["path"], item["kind"], getattr(item, "pattern", "stale_after")),
+    )
+    warns = sum(1 for r in results if r["level"] == "warn")
     if args.format == "json":
         print(json.dumps(results, ensure_ascii=False, indent=2))
-        return 0
-    if not results:
+    elif not results:
         print("陳腐化の兆候はありません。")
-        return 0
-    for item in results:
-        print(f"{item['path']} {item['level']} {item['kind']} {item['message']}")
-    warns = sum(1 for r in results if r["level"] == "warn")
-    infos = len(results) - warns
-    print(f"\nstale: warn {warns} 件 / info {infos} 件")
-    return 0
+    else:
+        for item in results:
+            print(f"{item['path']} {item['level']} {item['kind']} {item['message']}")
+        print(f"\nstale: warn {warns} 件 / info {len(results) - warns} 件")
+    return int(warns > 0 and getattr(args, "baseline", None) is not None)

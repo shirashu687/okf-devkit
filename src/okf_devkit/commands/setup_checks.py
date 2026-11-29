@@ -128,6 +128,13 @@ def _normalize_scaffold(text: str) -> str:
     return header + text[end:]
 
 
+def _normalize_scaffold_config(text: str) -> str:
+    # These digests include the timestamp of the original init.
+    return re.sub(r'^  scaffold_hashes:\n((?:    (?:AGENTS|CONVENTIONS)\.md: "[0-9a-f]{64}"\n){2})',
+                  lambda match: re.sub(r'"[0-9a-f]{64}"', '"<digest>"', match[0]),
+                  text, count=1, flags=re.MULTILINE)
+
+
 def cmd_upgrade(bundle: Bundle, args) -> int:
     root = bundle.repo_root
     try:
@@ -152,7 +159,8 @@ def cmd_upgrade(bundle: Bundle, args) -> int:
     counts = dict.fromkeys(("一致", "追加候補", "差分あり（手動確認）", "比較不能（手動確認）"), 0)
     for file, expected, _ in plan:
         timestamped = file in (f"{bundle_root}/AGENTS.md", f"{bundle_root}/CONVENTIONS.md")
-        if file == "okf.yml":
+        is_config = file == "okf.yml"
+        if is_config:
             file = config
         elif file.startswith(bundle_root + "/"):
             log_file = log_files.get(file[len(bundle_root) + 1:])
@@ -169,7 +177,9 @@ def cmd_upgrade(bundle: Bundle, args) -> int:
                 status = "追加候補"
             else:
                 actual = read_text(target)
-                if timestamped:
+                if is_config:
+                    actual, expected = _normalize_scaffold_config(actual), _normalize_scaffold_config(expected)
+                elif timestamped:
                     actual, expected = _normalize_scaffold(actual), _normalize_scaffold(expected)
                 status = "一致" if actual == expected else "差分あり（手動確認）"
         except (ValueError, OSError, RuntimeError):

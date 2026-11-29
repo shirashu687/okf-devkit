@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cmdIndex } from "./index.mjs";
+import { scaffoldDocs, scaffoldHash } from "./diagnostics.mjs";
 import {
   Doc,
   OkfError,
@@ -168,16 +169,19 @@ export function scaffoldPlan(repo, args, layers = parseLayers(args.layer), { all
   };
   const expand = (text) =>
     text.replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => tokens[k] ?? m);
+  const guides = scaffoldDocs.map((name) => [name, expand(scaffold(`${name}.tmpl`))]);
+  const hashes = guides.map(([name, text]) => `    ${name}: "${scaffoldHash(text)}"\n`).join("");
+  const staleConfig = "\n# 生成文書が未編集の間だけ unverified 通知を省略できます。\n" +
+    "stale:\n  suppress_scaffold_unverified: false\n  scaffold_hashes:\n" + hashes;
   const plan = [
     [
       "okf.yml",
       scaffold("okf.yml.tmpl").replace(
         /\{([a-z_]+)\}/g,
         (m, k) => config[k] ?? m,
-      ),
+      ) + staleConfig,
     ],
-    [`${bundle}/AGENTS.md`, expand(scaffold("AGENTS.md.tmpl"))],
-    [`${bundle}/CONVENTIONS.md`, expand(scaffold("CONVENTIONS.md.tmpl"))],
+    ...guides.map(([name, text]) => [`${bundle}/${name}`, text]),
   ];
   for (const file of fs
     .readdirSync(path.join(dataDir, "scaffold/templates"))
