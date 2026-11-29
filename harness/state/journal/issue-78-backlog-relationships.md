@@ -4,11 +4,11 @@
 
 | 項目 | 値 |
 | --- | --- |
-| 状態 | 進行中（実装済み、レビューと全件検証へ） |
+| 状態 | 進行中（実装・検証済み、PR 作成前） |
 | 作業場所 | okf-devkit |
 | ブランチ | `codex/issue-78-backlog-relationships` |
 | 開始日時 | 2026-11-29 18:31 JST |
-| 実装比較点 / 最新HEAD | `41fba365526d2aa2284a87c86ec2a73797f8d43c` |
+| 実装比較点 | `41fba365526d2aa2284a87c86ec2a73797f8d43c` |
 | 作業者 / 製品 | Codex |
 | 証拠の保存先 | [Issue #78](https://github.com/shirashu687/okf-devkit/issues/78)、[PR #108](https://github.com/shirashu687/okf-devkit/pull/108) |
 
@@ -30,7 +30,7 @@ Git 作業ツリーはクリーン。PR #108 は open で CI 成功。状態更�
 
 ## 摩擦観測とretroゲート
 
-既存台帳は試行中0件、採用済み0件で、期限超過や見直し対象なし。現在は通常の設計確認中。実装、review、検証結果は未発生。
+既存台帳に試行・見直し対象なし。初回レビューは仕様軸の追加確認中に実行環境が停止したため、再開後に指摘を引き継ぎ、実装、差分、公開 CLI テストを照合した。移行の複数行取り込み、Python と Node.js の既存 YAML の解釈差、除外ファイルの扱い、並行編集をレビューで検出し修正した。複数ランタイムの解釈差と並行実行の再発防止確認を [IMP-0005](../../ledger.md#imp-0005) に記録した。新規の試行や運用ルールの採用はしていない。
 
 ## 検証
 
@@ -39,12 +39,19 @@ Git 作業ツリーはクリーン。PR #108 は open で CI 成功。状態更�
 | 状態更新 PR の CI | はい | 成功 | `41fba36` | GitHub Actions | [CI run #187](https://github.com/shirashu687/okf-devkit/actions/runs/46242328463) |
 | 既存 Python テスト | はい | 成功 | `41fba36` と作業記録 | `.venv/bin/python tests/run_all.py` | 273 件、失敗・エラー 0、スキップ 5 |
 | CLI の重点比較 | はい | 成功 | 実装作業ツリー | `node --test --test-name-pattern=… tests/node/compatibility.test.mjs` | 11 件成功。着手可能一覧、複合編集、移行、L16 と従来コマンドを照合 |
-| 後続変更の検証 | はい | 未実行 | 実装後 | Python・Node.js・互換テスト、OKF 検査 | 設計が合意できた後に実行 |
+| 最終 Python | はい | 成功 | レビュー反映後 | `.venv/bin/python tests/run_all.py` | 273 件実行、失敗・エラー 0、スキップ 5 |
+| 最終 Node.js | はい | 成功 | レビュー反映後 | `npm ci`、`npm test` | 30 件成功、Windows 専用 2 件スキップ |
+| 最終比較 | はい | 成功 | レビュー反映後 | `npm run test:compat` | 56 件成功 |
+| OKF 索引・規約 | はい | 成功 | レビュー反映後 | `index --write`、`lint`、`index --check` | すべて最新、error 0、warn 0 |
+| OKF 影響確認 | はい | 成功 | `41fba36` からの差分 | `affected --base 41fba36` | 利用手順・CLI 構造・規約を更新。その他候補の既存契約と差分を照合 |
+| 保護対象・同梱確認 | はい | 成功 | `41fba36` からの差分 | `check_changes.py`、`npm pack --dry-run` | 比較テストの保護対象宣言を確認し、新しい Node.js モジュールの同梱を確認 |
+| 後続 PR の CI | はい | 未実行 | 後続 PR | GitHub Actions | PR 作成後に GitHub 側で判定 |
 
 ## review
 
-- 仕様軸と標準軸の比較点は `41fba36`。実装のレビューは未実行。
+- 仕様軸: `41fba36` と合意した後続仕様を比較し、複数行の移行候補から依存先の一部を保存するケースを修正した。依存・親・ラベル、着手可能一覧と旧出力、移行範囲を CLI から再確認した。
+- 標準軸: 同じ比較点で、YAML の境界・重複キー、除外、並行編集の差を確認した。参照解決を読み取りとメタデータ編集でそろえ、保存を直列化し、状態更新のみの既存 ID 選定は維持した。
 
 ## 次の一手
 
-実装差分をコミットし、固定比較点から二軸レビューと全件検証を行う。
+後続ブランチを push し、PR #108 のブランチへの後続 PR を作成する。

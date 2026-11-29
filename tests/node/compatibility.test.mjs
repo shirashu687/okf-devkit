@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import YAML from "yaml";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
+  cli,
   document,
   git,
   init,
@@ -1627,6 +1628,7 @@ test("backlog migrate previews one item and preserves existing metadata, tags, a
     put(root, "docs/backlog/B-0002.md", "---\ntype: Backlog Item\nstate: todo\n---\n");
     put(root, "docs/backlog/B-0003.md", head + body + "Blocked by: B-0001\n");
     put(root, "docs/backlog/B-0004.md", head + body.replace("Blocked by: B-0002", "Blocked by: B-9999"));
+    put(root, "docs/backlog/B-0005.md", head + body + "B-0003\n");
     const migrate = (id, ...flags) => run(root, ["backlog", "migrate", id, ...flags], options);
     const before = snapshot(root);
     const preview = ok(migrate("B-0001"));
@@ -1644,10 +1646,14 @@ test("backlog migrate previews one item and preserves existing metadata, tags, a
     assert.match(rejected.stderr, /B-9999/);
     assert.deepEqual(snapshot(root), applied);
 
-    const ambiguous = migrate("B-0003", "--write");
-    assert.doesNotMatch(ok(ambiguous), /blocked_by:/);
-    assert.match(ambiguous.stderr, /曖昧/);
-    assert.match(snapshot(root)["docs/backlog/B-0003.md"], /labels: \[agent, human\]/);
+    for (const id of ["B-0003", "B-0005"]) {
+      const ambiguous = migrate(id, "--write");
+      assert.doesNotMatch(ok(ambiguous), /blocked_by:/);
+      assert.match(ambiguous.stderr, /曖昧/);
+      const migrated = snapshot(root)[`docs/backlog/${id}.md`];
+      assert.match(migrated, /labels: \[agent, human\]/);
+      assert.doesNotMatch(migrated, /^blocked_by:/m);
+    }
     ok(run(root, ["backlog", "set", "B-0001", "--clear-blocked-by", "--clear-labels"], options));
     const cleared = snapshot(root);
     assert.match(ok(migrate("B-0001", "--write")), /移行候補なし/);
@@ -1698,4 +1704,58 @@ test("project lint diagnoses independent Backlog dependency and parent cycles", 
     assert.doesNotMatch(core.stdout + core.stderr, /L16/);
     verifyLint(["lint", "--project"]);
   }
+});
+
+test("Backlog metadata resolves the same eligible files for edits and readiness", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const options = { runtime };
+    put(root, "okf.yml", "bundle_root: docs\nexclude: ['backlog/*-ignored.md']\n");
+    const item = "---\ntype: Backlog Item\nstate: todo\n";
+    put(root, "docs/backlog/B-0001.md", item + "title: Review\n---\n");
+    put(root, "docs/backlog/B-0001-ignored.md", item + "---\n");
+    put(root, "docs/backlog/B-0002.md", item + "description: |\n  ---\nblocked_by: [B-0001]\n---\n");
+    put(root, "docs/backlog/B-0003.md", item + "blocked_by: [B-0001]\nblocked_by: []\n---\n");
+    const ready = run(root, ["status", "--ready", "--format", "json"], options);
+    assert.deepEqual(JSON.parse(ok(ready)), { total: 1, ready: [
+      { id: "B-0001", path: "docs/backlog/B-0001.md", title: "Review" },
+    ]});
+    assert.match(ready.stderr, /B-0003.*frontmatter/);
+    ok(run(root, ["backlog", "set", "B-0001", "--label", "review"], options));
+    assert.match(snapshot(root)["docs/backlog/B-0001.md"], /^labels: \[review\]$/m);
+    assert.doesNotMatch(snapshot(root)["docs/backlog/B-0001-ignored.md"], /^labels:/m);
+    const existing = run(root, ["backlog", "set", "B-0001", "--state", "doing"], options);
+    assert.equal(existing.status, 1);
+    assert.match(existing.stderr, /重複/);
+  }
+});
+
+test("concurrent Backlog edits cannot introduce a cross-runtime dependency cycle", async (t) => {
+  const root = temp(t);
+  put(root, "okf.yml", "bundle_root: docs\n");
+  const item = "---\ntype: Backlog Item\nstate: todo\n---\n";
+  const first = "docs/backlog/B-0001.md";
+  const second = "docs/backlog/B-0002.md";
+  put(root, first, item);
+  put(root, second, item);
+  const execute = (command, prefix, id, blocker) => new Promise((resolve, reject) => {
+    const child = spawn(command, [...prefix, "--root", root, "backlog", "set", id, "--blocked-by", blocker], {
+      cwd: root,
+      env: { ...process.env, PYTHONIOENCODING: "utf-8" },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, stderr }));
+  });
+  const results = await Promise.all([
+    execute(process.execPath, [cli], "B-0001", "B-0002"),
+    execute(python, ["-m", "okf_devkit.cli"], "B-0002", "B-0001"),
+  ]);
+  assert.deepEqual(results.map(({ status }) => status).sort(), [0, 1], JSON.stringify(results));
+  assert.match(results.find(({ status }) => status !== 0).stderr, /競合|循環/);
+  const files = snapshot(root);
+  assert.equal([files[first], files[second]].filter((content) => /^blocked_by:/m.test(content)).length, 1);
+  assert.ok(!fs.existsSync(path.join(root, "docs/backlog/.okf-backlog.lock")));
 });

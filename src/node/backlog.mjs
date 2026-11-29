@@ -4,7 +4,7 @@ import { TextDecoder, isDeepStrictEqual } from "node:util";
 import MarkdownIt from "markdown-it";
 import { isMap, isScalar, parseDocument } from "yaml";
 import { OkfError, dateOnly, flow, parseYaml, rel, scalar, today, write } from "./core.mjs";
-import { BacklogMetadata, backlogIdPattern, labelVocabulary } from "./backlog-metadata.mjs";
+import { BacklogMetadata, backlogIdPattern, frontmatterBounds, labelVocabulary, metadataFile } from "./backlog-metadata.mjs";
 import { cmdIndex } from "./index.mjs";
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -85,23 +85,6 @@ function patchField(source, field, replacement, newline) {
   return source.slice(0, lineStart(source, keyStart)) + source.slice(end);
 }
 
-function frontmatter(text, strict) {
-  const lines = text.matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g);
-  const opening = lines.next().value[0];
-  const newline = opening.match(/(?:\r\n|\r|\n)$/)?.[0];
-  const marker = opening.replace(/^\uFEFF/, "").replace(/[\r\n]+$/, "");
-  if ((strict ? marker : marker.trim()) === "---") {
-    const indent = marker.match(/^\s*/)[0];
-    for (const line of lines) {
-      const closer = line[0].replace(/[\r\n]+$/, "");
-      // An indented marker within a YAML block scalar is data.
-      if (strict ? closer === "---" : ["---", "...", indent + "---", indent + "..."].includes(closer.trimEnd()))
-        return [opening.length, line.index, newline];
-    }
-  }
-  throw new OkfError("frontmatter の開始または終端がありません");
-}
-
 function metadataOptions(args) {
   const updates = {};
   for (const [field, value, clear, empty, option] of [
@@ -126,11 +109,12 @@ function migrationFields(bundle, original, body) {
     for (const token of new MarkdownIt("commonmark").parse(body, {}))
       if (token.type === "paragraph_open" && token.level === 0 && token.map)
         for (const line of lines.slice(...token.map))
-          if (line.startsWith("Blocked by:")) candidates.push(line);
+          if (line.startsWith("Blocked by:")) candidates.push([line, token.map[1] - token.map[0] === 1]);
     if (candidates.length) {
-      const ids = candidates[0].slice("Blocked by:".length).split(",").map((id) => id.trim());
+      const [candidate, standalone] = candidates[0];
+      const ids = candidate.slice("Blocked by:".length).split(",").map((id) => id.trim());
       const pattern = new RegExp(`^${backlogIdPattern(bundle)}$`);
-      if (candidates.length === 1 && ids.every((id) => pattern.test(id)))
+      if (candidates.length === 1 && standalone && ids.every((id) => pattern.test(id)))
         updates.blocked_by = ids;
       else note = "Blocked by: の記述が複数あるか、形式が曖昧なため取り込みません。";
     }
@@ -148,7 +132,7 @@ function migrationFields(bundle, original, body) {
 const serializeField = (value) => Array.isArray(value) ? flow(value) : scalar(value);
 
 function updatedItem(text, state, fields, migrate, bundle, name) {
-  const [start, end, newline] = frontmatter(text, bundle.okf03);
+  const [start, end, newline] = frontmatterBounds(text, bundle.okf03);
   let source = text.slice(start, end);
 
   function parse(content) {
@@ -209,13 +193,34 @@ export function cmdBacklog(bundle, args) {
     throw new OkfError(`Backlog ID が不正です: ${id}`);
 
   const directory = bundle.backlogDir();
-  const entries = fs.existsSync(directory) && fs.statSync(directory).isDirectory()
-    ? fs.readdirSync(directory, { withFileTypes: true }) : [];
+  const hasDirectory = fs.existsSync(directory) && fs.statSync(directory).isDirectory();
+  const update = () => updateBacklogFile(bundle, args, directory, hasDirectory, updates, migrate);
+  if (!hasDirectory || (migrate && !args.write)) return update();
+
+  const lock = path.join(directory, ".okf-backlog.lock");
+  try {
+    fs.mkdirSync(lock);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    throw new OkfError(`Backlog が別の更新と競合しています（${path.basename(lock)}）`);
+  }
+  try {
+    return update();
+  } finally {
+    fs.rmdirSync(lock);
+  }
+}
+
+function updateBacklogFile(bundle, args, directory, hasDirectory, updates, migrate) {
+  const { id, state } = args;
+  const entries = hasDirectory ? fs.readdirSync(directory, { withFileTypes: true }) : [];
+  const metadata = migrate || Object.keys(updates).length > 0;
   const candidates = entries.filter((entry) => {
     const { name } = entry;
     return name.endsWith(".md") && !bundle.isReserved(name) &&
       (name === `${id}.md` || name.startsWith(`${id}-`)) &&
-      (entry.isFile() || entry.isSymbolicLink());
+      (metadata ? metadataFile(bundle, path.join(directory, name), entry)
+        : entry.isFile() || entry.isSymbolicLink());
   });
   if (candidates.length !== 1) {
     const reason = candidates.length ? "重複しています" : "見つかりません";

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { Doc, OkfError, compare, dateOnly } from "./core.mjs";
+import { Doc, OkfError, compare, dateOnly, isMap, parseYaml } from "./core.mjs";
 
 const metadataFields = ["blocked_by", "parent", "labels"];
 const listOfStrings = (value) => Array.isArray(value) &&
@@ -10,6 +10,28 @@ const listOfStrings = (value) => Array.isArray(value) &&
 export function backlogIdPattern(bundle) {
   const prefix = String(bundle.backlog.prefix ?? "B").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return `${prefix}-[0-9]{4}`;
+}
+
+export function frontmatterBounds(text, strict) {
+  const lines = text.matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g);
+  const opening = lines.next().value[0];
+  const newline = opening.match(/(?:\r\n|\r|\n)$/)?.[0];
+  const marker = opening.replace(/^\uFEFF/, "").replace(/[\r\n]+$/, "");
+  if ((strict ? marker : marker.trim()) === "---") {
+    const indent = marker.match(/^\s*/)[0];
+    for (const line of lines) {
+      const closer = line[0].replace(/[\r\n]+$/, "");
+      // An indented marker within a YAML block scalar is data.
+      if (strict ? closer === "---" : ["---", "...", indent + "---", indent + "..."].includes(closer.trimEnd()))
+        return [opening.length, line.index, newline];
+    }
+  }
+  throw new OkfError("frontmatter の開始または終端がありません");
+}
+
+export function metadataFile(bundle, file, entry) {
+  return entry.isFile() && entry.name.endsWith(".md") &&
+    !bundle.isReserved(entry.name) && !bundle.excluded(file);
 }
 
 export function labelVocabulary(bundle) {
@@ -91,7 +113,7 @@ export class BacklogMetadata {
     const filename = new RegExp(`^(${id})(?:-.+)?\\.md$`);
     for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => compare(a.name, b.name))) {
       const file = path.join(directory, entry.name);
-      if (!entry.isFile() || !entry.name.endsWith(".md") || bundle.isReserved(entry.name) || bundle.excluded(file))
+      if (!metadataFile(bundle, file, entry))
         continue;
       const itemId = filename.exec(entry.name)?.[1];
       if (itemId) names.set(itemId, (names.get(itemId) ?? 0) + 1);
@@ -102,7 +124,19 @@ export class BacklogMetadata {
         if (error.code) continue;
         throw error;
       }
-      const fm = replacement?.file === file ? replacement.fm : doc.fm;
+      let fm;
+      if (replacement?.file === file) fm = replacement.fm;
+      else {
+        try {
+          const [start, end] = frontmatterBounds(doc.text, bundle.okf03);
+          fm = parseYaml(doc.text.slice(start, end), doc.repoRel, bundle.okf03);
+          if (!isMap(fm)) throw new OkfError("frontmatter がマップではありません");
+        } catch (error) {
+          if (!(error instanceof OkfError)) throw error;
+          if (itemId) this.problems.push(problem(doc, "id", "Backlog Item の frontmatter を解釈できません"));
+          continue;
+        }
+      }
       if (typeof fm.type !== "string" || fm.type.trim() !== "Backlog Item") continue;
       if (!itemId) {
         for (const field of metadataFields)
@@ -189,7 +223,11 @@ export class BacklogMetadata {
           ready = false;
         }
       }
-      if (ready) entries.push({ id: itemId, path: doc.repoRel, title: doc.title });
+      if (ready) {
+        const rawTitle = this.items.get(itemId).fm.title;
+        const title = (typeof rawTitle === "string" && rawTitle.trim()) || doc.title;
+        entries.push({ id: itemId, path: doc.repoRel, title });
+      }
     }
     return { entries: entries.sort((a, b) => compare(a.id, b.id)), issues };
   }

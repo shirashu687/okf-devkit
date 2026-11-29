@@ -11,6 +11,7 @@ import sys
 from ..doc import Doc
 from ..errors import OkfError
 from ..fsutil import is_iso_date
+from ..yamlio import parse_yaml
 
 
 METADATA_FIELDS = ("blocked_by", "parent", "labels")
@@ -19,6 +20,27 @@ METADATA_FIELDS = ("blocked_by", "parent", "labels")
 def id_pattern(bundle) -> re.Pattern:
     prefix = re.escape(str(bundle.backlog_cfg.get("prefix", "B")))
     return re.compile(rf"{prefix}-[0-9]{{4}}")
+
+
+def frontmatter_bounds(text: str, strict: bool):
+    lines = iter(re.finditer(r"[^\r\n]*(?:\r\n|\r|\n|$)", text))
+    first = next(lines)
+    opening = first[0].removeprefix("\ufeff").rstrip("\r\n")
+    if (opening if strict else opening.strip()) == "---":
+        start = first.end()
+        newline = first[0][len(first[0].rstrip("\r\n")):]
+        indent = opening[:len(opening) - len(opening.lstrip())]
+        for line in lines:
+            marker = line[0].rstrip("\r\n")
+            # An indented marker within a YAML block scalar is data.
+            if (marker == "---" if strict else marker.rstrip() in ("---", "...", indent + "---", indent + "...")):
+                return start, line.start(), newline
+    raise OkfError("frontmatter の開始または終端がありません")
+
+
+def metadata_file(bundle, path: Path) -> bool:
+    return (path.suffix == ".md" and not bundle.is_reserved(path.name)
+            and not path.is_symlink() and path.is_file() and not bundle.is_excluded(path))
 
 
 def label_vocabulary(bundle) -> list[str] | None:
@@ -113,8 +135,7 @@ class BacklogMetadata:
         docs_by_id: dict[str, list[tuple[Doc, dict]]] = defaultdict(list)
         id_filename = re.compile(rf"({self.pattern.pattern})(?:-.+)?\.md")
         for path in sorted(directory.iterdir()):
-            if (path.suffix != ".md" or bundle.is_reserved(path.name)
-                    or path.is_symlink() or not path.is_file() or bundle.is_excluded(path)):
+            if not metadata_file(bundle, path):
                 continue
             match = id_filename.fullmatch(path.name)
             item_id = match[1] if match else None
@@ -124,7 +145,18 @@ class BacklogMetadata:
                 doc = bundle.document(path)
             except (OSError, UnicodeError):
                 continue
-            fm = replacement[1] if replacement is not None and path.resolve() == replacement[0] else doc.fm
+            if replacement is not None and path.resolve() == replacement[0]:
+                fm = replacement[1]
+            else:
+                try:
+                    start, end, _ = frontmatter_bounds(doc.text, bundle.okf03)
+                    fm = parse_yaml(doc.text[start:end], doc.repo_rel, core=bundle.okf03, unique_keys=True)
+                    if not isinstance(fm, dict):
+                        raise OkfError("frontmatter がマップではありません")
+                except OkfError:
+                    if item_id:
+                        self._problem(doc, "id", "Backlog Item の frontmatter を解釈できません")
+                    continue
             kind = fm.get("type")
             if not isinstance(kind, str) or kind.strip() != "Backlog Item":
                 continue
@@ -209,7 +241,9 @@ class BacklogMetadata:
                                                   f"依存先の完了日が不正です: {blocker}"))
                     ready = False
             if ready:
-                entries.append({"id": item_id, "path": doc.repo_rel, "title": doc.title})
+                title = self.frontmatter[item_id].get("title")
+                title = title.strip() if isinstance(title, str) and title.strip() else doc.title
+                entries.append({"id": item_id, "path": doc.repo_rel, "title": title})
         return sorted(entries, key=lambda entry: entry["id"]), issues
 
 

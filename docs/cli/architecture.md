@@ -53,7 +53,7 @@ related:
 
 Python のエントリーポイントは `run()` → `main()`。`build_parser()` が引数を解釈し、`resolve_root()` がプロジェクトルートを決める。`--version` はルート探索前に終了する。`init` は Bundle を作る前に処理し、`doctor` は設定や Bundle の不備も診断する。他のコマンドは Bundle を確認して `cmd_*` に振り分ける。
 
-`--help` と各サブコマンドのhelpは引数・用途・実行例を表示し、設定読取やBundle構築より前に終了する。`new --help` はkind一覧、`new doc --help` / `new backlog --help` は各操作の引数を示す。`backlog set --help` は ID、状態、索引更新の引数を示す。Python/Nodeのhelpと非書込みを共通入力で検証する。
+`--help` と各サブコマンドのhelpは引数・用途・実行例を表示し、設定読取やBundle構築より前に終了する。`new --help` はkind一覧、`new doc --help` / `new backlog --help` は各操作の引数を示す。`backlog set --help` は ID と編集項目を示し、`backlog migrate --help` は一件ずつ移行する引数を示す。Python/Nodeのhelpと非書込みを共通入力で検証する。
 
 ## 設定と文書モデル
 
@@ -70,6 +70,7 @@ Python のエントリーポイントは `run()` → `main()`。`build_parser()`
 | index | `commands/index.py` の `_plan_index()` が生成内容を計画し `cmd_index()` が表示・書込・差分検査を選ぶ |
 | log | `commands/log.py` が文書リポジトリまたは選択された外部コードソースの Git 履歴を集め、層ごとの記録済みコミットと照合する |
 | lint | `commands/lint.py` の `run_lint()` が Finding を集め、`cmd_lint()` が終了値を決める |
+| backlog / status --ready | `commands/backlog_metadata.py` が Backlog の参照を解決し、編集・移行と着手可能一覧、プロジェクト lint が同じ検査を使う |
 | affected | Git で取得した変更パスまたは明示パスを `compute_affected()` へ渡し、ソース名が一致する `code_globs` と照合する |
 | mark-synced | 外部ソースのコミットを解決し、ソースごとの反映済み SHA を共有状態へ記録する |
 | stale | `run_stale()` が期日、検証情報、ローカルと外部のコードの最終コミット日時を調べる。外部ソースの Git 履歴は実行ごとに読み込み、文書間で共有する |
