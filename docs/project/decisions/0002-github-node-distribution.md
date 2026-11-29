@@ -45,6 +45,7 @@ Python版は継続し、[0001](/project/decisions/0001-node-runtime.md)の独立
 
 本体はnpmへ公開せず、GitHubの完全Git SHAまたは公開済みReleaseの固定tgzを使う。
 Node.js 22以上・npm・Gitを前提とし、欠けている場合は利用者に手動導入を依頼する。Node同梱exeは作らない。
+v0.2.0 以降の最低要件は [0003](/project/decisions/0003-node24-minimum.md) で Node.js 24 に変更した。
 依存パッケージのnpmレジストリからの取得は認める。
 本体の `package.json` は `private: true` としてnpm publishを拒否する。`npm pack` とGit依存としての導入は許容し、GitHub配布という承認済み方針を保つ。
 

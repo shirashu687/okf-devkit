@@ -24,7 +24,7 @@ https://raw.githubusercontent.com/shirashu687/okf-devkit/main/docs/agents/instal
 
 ## はじめる
 
-Node.js 22 以上、npm、Git を用意します。以下は v0.1.0 プレリリースの固定 tgz を既存の npm プロジェクトに導入する例です。導入先で `node_modules/` が Git の除外対象であることを確認します。tgz と SHA-256 を照合し、`vendor/` に置いてから実行します。[配布ファイルの確認手順](docs/agents/install-okf.md#公開済み-tgz)
+okf-devkit v0.2.0 以降の Node.js 版には Node.js 24 以上、npm、Git が必要です。公開済みの v0.1.0 プレリリースは Node.js 22 で使える最後の固定 tgz です。以下はその公開済み tgz を既存の npm プロジェクトに導入する例です。導入先で `node_modules/` が Git の除外対象であることを確認します。tgz と SHA-256 を照合し、`vendor/` に置いてから実行します。[配布ファイルの確認手順](docs/agents/install-okf.md#公開済み-tgz)
 
 ```bash
 npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.1.0.tgz"
@@ -39,7 +39,7 @@ npm run okf -- --help
 
 以降のコマンドでは `npm run okf --` に続けて引数を渡します。スクリプトは導入済みのローカル CLI を直接起動します。Windows の PowerShell で `npm` の実行が制限される場合は `npm.cmd` を使えます。
 
-チームで同じ構成を使うには lockfile を管理します。OKF 0.3 対応や `doctor`、`upgrade --check` を試す場合は、それらを含む開発版の完全な Git SHA に固定してください。[導入ガイド](docs/agents/install-okf.md) · [v0.1.0 の収録機能](docs/project/releases/v0.1.0.md)
+チームで同じ構成を使うには lockfile を管理します。Node.js 22 で OKF 0.3 や `doctor`、`upgrade --check` が必要な場合は、導入ガイドに記載した切り替え前の完全 Git SHA を使用してください。[導入ガイド](docs/agents/install-okf.md#nodejs-の版を選ぶ) · [v0.2.0 リリースノート](docs/project/releases/v0.2.0.md)
 
 npm 以外の管理方式、manifest のないリポジトリ、更新・復旧の場合は、[導入ガイド](docs/agents/install-okf.md)で手順を確認してください。global インストールや未導入時の `npx` は上の手順では使いません。
 

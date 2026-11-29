@@ -150,7 +150,7 @@ OKF 0.3 では、予約ファイル以外の Markdown に空でない `type` が
 
 `render --check` は全ページとアセットをメモリ内で生成できるかを検証する。既存 HTML との差分を比較するコマンドではなく、HTML 未生成のクリーン checkout でも使える。生成 HTML を Git に追加する必要はない。通常のテスト・一時バンドル smoke と並行して、実際の docs バンドルを検査する。
 
-PR の CI は Node.js 22 と 24 の両方で `npm run test:release` を実行する。`npm run test:package` で tgz の導入・復旧を検査するのは Node.js 22 のジョブ。両バージョンで、CI が作った同一の tgz のインストールも確認する。[タグから公開する手順](/agents/release-node.md)
+PR の CI は Ubuntu と Windows の Node.js 24 で `npm run test:release` と `npm run test:package` を実行し、CI が一度作った同一の tgz を両 OS で検証する。移行診断の専用ジョブでは Node.js 22 から CLI を起動し、案内と終了コードを確認する。[タグから公開する手順](/agents/release-node.md)
 
 ## YAML処理の所有者
 
