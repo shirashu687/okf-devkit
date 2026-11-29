@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "41fba365526d2aa2284a87c86ec2a73797f8d43c",
+  "pull_request_base": "c94739981bbe92b7f41711bd0a44bd247489ffef",
+  "worklog": "harness/state/journal/issue-78-backlog-relationships.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "Issue #78 のメタデータ編集、移行、着手可能一覧と L16 の公開 CLI 契約を Python と Node.js の両版で比較する。"
+    }
+  ]
+}

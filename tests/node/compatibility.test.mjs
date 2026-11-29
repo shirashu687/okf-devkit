@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import YAML from "yaml";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
+  cli,
   document,
   git,
   init,
@@ -1110,7 +1111,7 @@ test("command help has Python/Node option and purpose parity without writes", (t
   };
   const before = capture();
   const commands = [[], ["init"], ["index"], ["log"], ["lint"], ["stale"],
-    ["affected"], ["mark-synced"], ["new"], ["new", "doc"], ["new", "backlog"], ["backlog"], ["backlog", "set"], ["status"], ["render"], ["sync"]];
+    ["affected"], ["mark-synced"], ["new"], ["new", "doc"], ["new", "backlog"], ["backlog"], ["backlog", "set"], ["backlog", "migrate"], ["status"], ["render"], ["sync"]];
   const flags = text => [...new Set(text.match(/--[a-z][a-z-]*/g))].sort();
   for (const command of commands) {
     const args = ["--config", path.join(root, "does-not-exist.yml"), ...command, "--help"];
@@ -1542,4 +1543,221 @@ test("backlog set preserves CR-only Markdown and repairs legacy progress values"
       assert.match(read(), /\r# keep\rtitle: Example\r---\r/);
     }
   }
+});
+
+test("status --ready lists only actionable Backlog Items and preserves the existing status schema", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const options = { runtime };
+    put(root, "okf.yml", "bundle_root: docs\nbacklog:\n  dir: work\n  prefix: T\n");
+    const add = (id, fields, type = "Backlog Item") =>
+      put(root, `docs/work/${id}.md`, `---\ntype: ${type}\ntitle: ${id}\n${fields}\n---\n`);
+    add("T-0001", "state: todo\nblocked_by: [T-0002]\nparent: T-0003\nlabels: [team]");
+    add("T-0002-done", "state: done\ndone_at: 2024-02-29");
+    add("T-0003", "state: doing");
+    add("T-0004", "state: todo\nblocked_by: [T-0003]");
+    add("T-0005", "state: todo\nblocked_by: [T-9999]");
+    add("T-0006", "state: todo", "Reference");
+    add("T-0007", "state: todo");
+    add("T-0008", "state: dropped");
+    add("T-0009", "state: todo\nblocked_by: [T-0008]");
+    add("T-0010", "state: todo\nblocked_by: [T-0011]");
+    add("T-0011", "state: done\ndone_at: '2024-02-30'");
+    const before = snapshot(root);
+    const ready = run(root, ["status", "--ready", "--format", "json"], options);
+    assert.deepEqual(JSON.parse(ok(ready)), { total: 2, ready: [
+      { id: "T-0001", path: "docs/work/T-0001.md", title: "T-0001" },
+      { id: "T-0007", path: "docs/work/T-0007.md", title: "T-0007" },
+    ]});
+    assert.match(ready.stderr, /T-9999/);
+    assert.match(ok(run(root, ["status", "--ready"], options)), /T-0001/);
+    const normal = JSON.parse(ok(run(root, ["status", "--format", "json"], options)));
+    assert.deepEqual(Object.keys(normal), ["total", "states", "priorities", "doing"]);
+    assert.equal(normal.total, 11);
+    assert.deepEqual(snapshot(root), before);
+  }
+});
+
+test("backlog set edits metadata together and refuses invalid changes before writing", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const options = { runtime };
+    put(root, "okf.yml", "bundle_root: docs\nbacklog:\n  labels: [agent, 'needs review']\n");
+    const item = "docs/backlog/B-0001.md";
+    put(root, item, Buffer.from("\uFEFF---\r\ntype: Backlog Item\r\ntitle: Item\r\nstate: todo\r\ntags: [docs]\r\n---\r\n# Original\r\n"));
+    const second = "docs/backlog/B-0002.md";
+    put(root, second, "---\ntype: Backlog Item\ntitle: Second\nstate: todo\n---\n");
+    const third = "docs/backlog/B-0003.md";
+    put(root, third, "---\ntype: Backlog Item\ntitle: Third\nstate: doing\nblocked_by: [B-0001]\n---\n");
+    const runSet = (...args) => run(root, ["backlog", "set", "B-0001", ...args], options);
+    ok(runSet("--state", "doing", "--blocked-by", "B-0002", "--parent", "B-0002",
+      "--label", "agent", "--label", "needs review"));
+    const read = () => fs.readFileSync(path.join(root, item), "utf8");
+    const patched = read();
+    const fm = YAML.parse(patched.split("\r\n---\r\n")[0].slice(6));
+    assert.deepEqual(fm, { type: "Backlog Item", title: "Item", state: "doing", tags: ["docs"],
+      blocked_by: ["B-0002"], parent: "B-0002", labels: ["agent", "needs review"] });
+    assert.ok(patched.startsWith("\uFEFF---\r\n"));
+    assert.ok(patched.endsWith("---\r\n# Original\r\n"));
+    const afterSet = snapshot(root);
+
+    for (const [args, message] of [
+      [["--state", "done", "--label", "unknown"], /backlog.labels/],
+      [["--blocked-by", "B-0003"], /循環/],
+      [["--parent", "B-0001"], /自分/],
+      [["--blocked-by", "B-0002", "--clear-blocked-by"], /同時/],
+    ]) {
+      const failed = runSet(...args);
+      assert.notEqual(failed.status, 0);
+      assert.match(failed.stderr, message);
+      assert.deepEqual(snapshot(root), afterSet);
+    }
+    ok(runSet("--clear-blocked-by", "--clear-parent", "--clear-labels"));
+    assert.match(read(), /blocked_by: \[\]\r\nparent: null\r\nlabels: \[\]/);
+    assert.match(read(), /state: doing/);
+  }
+});
+
+test("backlog migrate previews one item and preserves existing metadata, tags, and body", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const options = { runtime };
+    put(root, "okf.yml", "bundle_root: docs\nbacklog:\n  labels: [agent, 'team,ops']\n");
+    const item = "docs/backlog/B-0001.md";
+    const head = "---\ntype: Backlog Item\nstate: todo\ntags: [agent, topic, 'team,ops']\n";
+    const body = "---\n# Original\n\n```text\nBlocked by: B-9998\n```\n\nBlocked by: B-0002\n";
+    put(root, item, head + body);
+    put(root, "docs/backlog/B-0002.md", "---\ntype: Backlog Item\nstate: todo\n---\n");
+    put(root, "docs/backlog/B-0003.md", head + body + "Blocked by: B-0001\n");
+    put(root, "docs/backlog/B-0004.md", head + body.replace("Blocked by: B-0002", "Blocked by: B-9999"));
+    put(root, "docs/backlog/B-0005.md", head + body + "B-0003\n");
+    const migrate = (id, ...flags) => run(root, ["backlog", "migrate", id, ...flags], options);
+    const before = snapshot(root);
+    const preview = ok(migrate("B-0001"));
+    assert.match(preview, /blocked_by: \[B-0002\]/);
+    assert.match(preview, /labels: \[agent, "team,ops"\]/);
+    assert.deepEqual(snapshot(root), before);
+    ok(migrate("B-0001", "--write"));
+    const applied = snapshot(root);
+    assert.deepEqual(applied, { ...before, [item]: head + "blocked_by: [B-0002]\nlabels: [agent, \"team,ops\"]\n" + body });
+    assert.match(ok(migrate("B-0001", "--write")), /移行候補なし/);
+    assert.deepEqual(snapshot(root), applied);
+
+    const rejected = migrate("B-0004", "--write");
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /B-9999/);
+    assert.deepEqual(snapshot(root), applied);
+
+    for (const id of ["B-0003", "B-0005"]) {
+      const ambiguous = migrate(id, "--write");
+      assert.doesNotMatch(ok(ambiguous), /blocked_by:/);
+      assert.match(ambiguous.stderr, /曖昧/);
+      const migrated = snapshot(root)[`docs/backlog/${id}.md`];
+      assert.match(migrated, /labels: \[agent, "team,ops"\]/);
+      assert.doesNotMatch(migrated, /^blocked_by:/m);
+    }
+    ok(run(root, ["backlog", "set", "B-0001", "--clear-blocked-by", "--clear-labels"], options));
+    const cleared = snapshot(root);
+    assert.match(ok(migrate("B-0001", "--write")), /移行候補なし/);
+    assert.deepEqual(snapshot(root), cleared);
+  }
+});
+
+test("project lint diagnoses independent Backlog dependency and parent cycles", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const options = { runtime };
+    put(root, "okf.yml", "bundle_root: docs\nbacklog:\n  labels: [agent]\n");
+    const make = (id, fields, state = "todo") =>
+      put(root, `docs/backlog/${id}.md`, `---\ntype: Backlog Item\nlayer: shared\nstate: ${state}\ntitle: ${id}\n${fields}\n---\n`);
+    make("B-0001", "blocked_by: [B-0002]");
+    make("B-0002", "blocked_by: [B-0001]\ndone_at: 2024-02-29", "done");
+    make("B-0003", "blocked_by: [B-0002]");
+    make("B-0004", "parent: B-0005\nlabels: [unknown]");
+    make("B-0005", "parent: B-0004");
+    make("B-0006", "blocked_by: [B-9999]");
+    make("B-0007", "blocked_by: []");
+    make("B-0008", "");
+    make("B-0008-duplicate", "");
+    const verifyLint = (args) => {
+      const result = run(root, args, options);
+      assert.equal(result.status, 1, result.stderr);
+      const output = result.stdout + result.stderr;
+      for (const [id, message] of [
+        ["B-0001", /blocked_by.*循環/], ["B-0002", /blocked_by.*循環/],
+        ["B-0004", /parent.*循環/], ["B-0005", /parent.*循環/],
+        ["B-0004", /labels.*unknown/], ["B-0006", /B-9999/], ["B-0008", /重複/],
+      ]) {
+        assert.ok(output.split("\n").some((line) => line.includes(id) && line.includes("L16") && message.test(line)), output);
+      }
+    };
+    ok(run(root, ["index", "--write"], options));
+    verifyLint(["lint"]);
+    const ready = run(root, ["status", "--ready", "--format", "json"], options);
+    assert.deepEqual(JSON.parse(ok(ready)).ready.map(({ id }) => id), ["B-0004", "B-0005", "B-0007"]);
+    assert.match(ready.stderr, /B-0003.*B-0002/);
+    assert.doesNotMatch(ready.stderr, /parent|unknown/);
+    const invalidParent = run(root, ["backlog", "set", "B-0007", "--parent", "B-0008"], options);
+    assert.equal(invalidParent.status, 1);
+    assert.match(invalidParent.stderr, /B-0008/);
+
+    put(root, "docs/index.md", "---\nokf_version: '0.3'\n---\n# Docs\n");
+    const core = run(root, ["lint"], options);
+    assert.doesNotMatch(core.stdout + core.stderr, /L16/);
+    verifyLint(["lint", "--project"]);
+  }
+});
+
+test("Backlog metadata resolves the same eligible files for edits and readiness", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const options = { runtime };
+    put(root, "okf.yml", "bundle_root: docs\nexclude: ['backlog/*-ignored.md']\n");
+    const item = "---\ntype: Backlog Item\nstate: todo\n";
+    put(root, "docs/backlog/B-0001.md", item + "title: Review\n---\n");
+    put(root, "docs/backlog/B-0001-ignored.md", item + "---\n");
+    put(root, "docs/backlog/B-0002.md", item + "description: |\n  ---\nblocked_by: [B-0001]\n---\n");
+    put(root, "docs/backlog/B-0003.md", item + "blocked_by: [B-0001]\nblocked_by: []\n---\n");
+    const ready = run(root, ["status", "--ready", "--format", "json"], options);
+    assert.deepEqual(JSON.parse(ok(ready)), { total: 1, ready: [
+      { id: "B-0001", path: "docs/backlog/B-0001.md", title: "Review" },
+    ]});
+    assert.match(ready.stderr, /B-0003.*frontmatter/);
+    ok(run(root, ["backlog", "set", "B-0001", "--label", "team,ops", "--label", "line\nbreak"], options));
+    assert.match(snapshot(root)["docs/backlog/B-0001.md"], /^labels: \["team,ops", "line\\nbreak"\]$/m);
+    assert.doesNotMatch(snapshot(root)["docs/backlog/B-0001-ignored.md"], /^labels:/m);
+    const existing = run(root, ["backlog", "set", "B-0001", "--state", "doing"], options);
+    assert.equal(existing.status, 1);
+    assert.match(existing.stderr, /重複/);
+  }
+});
+
+test("concurrent Backlog edits cannot introduce a cross-runtime dependency cycle", async (t) => {
+  const root = temp(t);
+  put(root, "okf.yml", "bundle_root: docs\n");
+  const item = "---\ntype: Backlog Item\nstate: todo\n---\n";
+  const first = "docs/backlog/B-0001.md";
+  const second = "docs/backlog/B-0002.md";
+  put(root, first, item);
+  put(root, second, item);
+  const execute = (command, prefix, id, blocker) => new Promise((resolve, reject) => {
+    const child = spawn(command, [...prefix, "--root", root, "backlog", "set", id, "--blocked-by", blocker], {
+      cwd: root,
+      env: { ...process.env, PYTHONIOENCODING: "utf-8" },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, stderr }));
+  });
+  const results = await Promise.all([
+    execute(process.execPath, [cli], "B-0001", "B-0002"),
+    execute(python, ["-m", "okf_devkit.cli"], "B-0002", "B-0001"),
+  ]);
+  assert.deepEqual(results.map(({ status }) => status).sort(), [0, 1], JSON.stringify(results));
+  assert.match(results.find(({ status }) => status !== 0).stderr, /競合|循環/);
+  const files = snapshot(root);
+  assert.equal([files[first], files[second]].filter((content) => /^blocked_by:/m.test(content)).length, 1);
+  assert.ok(!fs.existsSync(path.join(root, "docs/backlog/.okf-backlog.lock")));
 });

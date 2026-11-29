@@ -15,6 +15,17 @@ except Exception:  # pragma: no cover - environment dependent
 _DEFAULT_BACKEND = object()
 
 if _pyyaml is not None:
+    class _UniqueLoader(_pyyaml.SafeLoader):
+        def construct_mapping(self, node, deep=False):
+            seen = set()
+            for key_node, _ in node.value:
+                if isinstance(key_node, _pyyaml.ScalarNode):
+                    key = key_node.tag, key_node.value
+                    if key in seen:
+                        raise ValueError(f"duplicate YAML key: {key_node.value!r}")
+                    seen.add(key)
+            return super().construct_mapping(node, deep=deep)
+
     class _CoreLoader(_pyyaml.SafeLoader):
         yaml_implicit_resolvers = {}
 
@@ -64,7 +75,7 @@ def _normalize(value):
     return value
 
 
-def parse_yaml(text: str, source: str = "<yaml>", *, backend=_DEFAULT_BACKEND, core=False):
+def parse_yaml(text: str, source: str = "<yaml>", *, backend=_DEFAULT_BACKEND, core=False, unique_keys=False):
     """YAML を dict / list に変換する。PyYAML 優先、無ければ内蔵パーサ。"""
     if core:
         if _pyyaml is None:
@@ -76,6 +87,8 @@ def parse_yaml(text: str, source: str = "<yaml>", *, backend=_DEFAULT_BACKEND, c
     selected = _pyyaml if backend is _DEFAULT_BACKEND else backend
     if selected is not None:
         try:
+            if unique_keys and selected is _pyyaml:
+                return _normalize(selected.load(text, Loader=_UniqueLoader))
             return _normalize(selected.safe_load(text))
         except Exception as exc:  # YAMLError 以外も握る
             raise OkfError(f"{source}: YAML のパースに失敗しました: {exc}") from exc

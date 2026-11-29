@@ -36,6 +36,7 @@ code_globs:
   - tests/test_doc.py
   - src/okf_devkit/config.py
   - src/okf_devkit/commands/backlog.py
+  - src/okf_devkit/commands/backlog_metadata.py
   - src/okf_devkit/doc.py
   - src/okf_devkit/cli.py
   - src/okf_devkit/yamlio.py
@@ -70,8 +71,9 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 | mark-synced | `mark-synced <source> <SHA>` で文書への反映を確認した外部コミットを指定 | 文書プロジェクトの `.okf/source-sync.json` に記録 |
 | new doc | layer/type/title とテンプレートから文書を作る。`--code-globs` は複数指定可 | 新規 Markdown。`--index` を指定した場合は索引も更新 |
 | new backlog | タイトルと優先度等から backlog 文書を作る | 新規 Markdown。`--index` を指定した場合は索引も更新 |
-| backlog set | ID で指定した Backlog Item の進捗と完了日を更新 | 対象の Markdown。明示的な `--index` で索引も更新 |
-| status | backlog の state を集計 | なし。text/json 出力 |
+| backlog set | ID で指定した Backlog Item の進捗・依存・親・ラベルを更新 | 対象の Markdown。明示的な `--index` で索引も更新 |
+| backlog migrate | ID 一件の既存表記から移行候補を表示 | `--write` のときだけ対象の Markdown に追記 |
+| status | Backlog の進捗集計、または `--ready` で着手可能一覧 | なし。text/json 出力 |
 | render | Markdown とアセットから HTML を作る。`--open` は生成先のトップページを開く | 既定は `_site/`。`--output docs` で従来の隣接配置を指定。`--check` / hook 時はブラウザを起動しない |
 | sync | index → log → lint → stale をまとめて実行 | index/log 更新。log失敗は警告で継続し得る。`--gate` は差戻し判定で状態を書き込む |
 
@@ -197,10 +199,43 @@ okf backlog set B-0001 --state doing --index
 Python 版と Node.js 版で同じコマンドを使える。ID には `okf.yml` の `backlog.prefix` に従う接頭辞と番号を指定する。`backlog.dir` の直下に `B-0001.md` と `B-0001-follow-up.md` の両方がある場合は、同じ ID が複数あるためエラーになる。状態は `backlog.states` から選ぶ。
 
 - `done` にすると、実行環境のローカル日付を `done_at` に記録する。すでに `done` で有効な完了日があれば保持し、欠落・不正な日付は補正する。ほかの状態を指定すると `done_at` を取り除く。
-- 更新対象は一件の Backlog Item の `state` と `done_at`。本文、他の frontmatter、改行形式を保持する。ID、状態、対象ファイルに問題があれば保存前にエラーを返す。
+- `--state` では一件の Backlog Item の `state` と `done_at` を更新する。本文、他の frontmatter、改行形式を保持する。ID、状態、対象ファイルに問題があれば保存前にエラーを返す。
 - 索引は `--index` を指定したときに更新する。Markdown に差分がない再試行でも索引を生成する。索引だけ失敗した場合は Markdown の状態を保持し、終了値 1 を返す。原因を直して `okf index --write` を実行する。
 
-パッケージスクリプトが `--` を渡す場合は `backlog set` の直後に置ける。同じプロジェクトの状態と既存の集計は `okf status` で確認できる。
+パッケージスクリプトが `--` を渡す場合は `backlog set` または `backlog migrate` の直後に置ける。同じプロジェクトの状態と既存の集計は `okf status` で確認できる。
+
+## Backlog の依存・親・ラベルを編集する
+
+```sh
+okf backlog set B-0003 --blocked-by B-0001 --blocked-by B-0002 --parent B-0004 --label ready-for-agent
+okf backlog set B-0003 --clear-blocked-by --clear-parent --clear-labels
+```
+
+`--blocked-by` と `--label` を繰り返すと、それぞれの一覧を置き換える。解除オプションは依存先とラベルを空リスト、親を null にする。同じフィールドの指定と解除は併用できない。任意で `--state` を同時に指定できる。変更するフィールドを一つ以上選ぶ。
+
+`okf.yml` の `backlog.labels` が設定されていれば、完全一致するラベルだけ指定できる。依存先や親の欠落・重複・自己参照・循環などは、OKF 0.2 の `lint` と OKF 0.3 の `lint --project` で L16 として報告する。編集時に指定した変更が検証を通らなければ、保存前にコマンドが失敗する。メタデータの編集・移行・着手可能一覧は、設定された除外パターンを適用して同じ Backlog ID を解決する。
+
+同じ Backlog で CLI の更新が重なった場合は競合を報告する。並行したコマンドが終了してから再実行する。プロセスが中断して `.okf-backlog.lock` ディレクトリが残った場合は、更新が走っていないことを確認してから空のロックディレクトリを取り除く。
+
+## 着手可能な Backlog Item を一覧する
+
+```sh
+okf status --ready
+okf status --ready --format json
+```
+
+`todo` の項目のうち、直接の依存先がすべて有効な完了日を持つ `done` なら着手可能。`dropped` の項目は依存先の完了に含めない。不正な依存は標準エラーに報告し、正常な着手可能項目を ID 順に返す。JSON の `total` は着手可能件数、`ready` の各要素は `id`、`path`、`title` を持つ。
+
+## 既存の Backlog 表記を移行する
+
+```sh
+okf backlog migrate B-0003
+okf backlog migrate B-0003 --write
+```
+
+プレビューは書き込まない。コード例の外にある単独の `Blocked by: B-0001, B-0002` 行と、設定された `backlog.labels` に一致する既存の `tags` が候補になる。依存行が複数あるか書式が曖昧なら、理由を表示して依存の移行を見送る。
+
+`--write` は指定した一件の未設定フィールドだけに追記する。本文、タグ、既存フィールドは保持する。明示的な空リストも設定済みとして扱う。移行候補の参照が不正な場合は書き込まずエラーを返す。
 
 ## 出力先と旧生成物の整理
 

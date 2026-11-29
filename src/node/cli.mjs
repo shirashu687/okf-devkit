@@ -20,7 +20,7 @@ import {
   runStale,
 } from "./checks.mjs";
 import { cmdInit, cmdNew, cmdStatus } from "./scaffold.mjs";
-import { cmdBacklogSet } from "./backlog.mjs";
+import { cmdBacklog } from "./backlog.mjs";
 import { cmdRender } from "./renderer.mjs";
 
 const commands = {
@@ -34,10 +34,14 @@ const commands = {
   new: "title layer type dir slug priority effort code-globs+ index!",
   doctor: "",
   upgrade: "check! agent runner",
-  backlog: "state index!",
-  status: "format",
+  backlog: "",
+  status: "format ready!",
   render: "output cleanup-from check! hook! open!",
   sync: "gate! session-id",
+};
+const backlogCommands = {
+  set: "state index! blocked-by* parent label* clear-blocked-by! clear-parent! clear-labels!",
+  migrate: "write!",
 };
 // Command help mirrors the Python CLI; runtime parsing remains independent.
 const helpPages = {
@@ -161,27 +165,44 @@ const helpPages = {
   "backlog": {
     purpose: "Backlog Item を操作する",
     options: [["-h, --help", "show this help message and exit", false]],
-    epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf backlog set --help",
-    kinds: ["set"],
+    epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf backlog set --help / okf backlog migrate --help",
+    kinds: ["set", "migrate"],
   },
   "backlog set": {
-    purpose: "Backlog Item の進捗を更新する",
+    purpose: "Backlog Item の進捗とメタデータを更新する",
     options: [
       ["-h, --help", "show this help message and exit", false],
-      ["--state STATE", "設定済みの進捗状態", true],
+      ["--state STATE", "設定済みの進捗状態", false],
+      ["--blocked-by ID", "依存先 ID を指定する（複数可、一覧を置換）", false],
+      ["--parent ID", "親の Backlog ID を指定する", false],
+      ["--label LABEL", "ラベルを指定する（複数可、一覧を置換）", false],
+      ["--clear-blocked-by", "依存先を空にする", false],
+      ["--clear-parent", "親を解除する", false],
+      ["--clear-labels", "ラベルを空にする", false],
       ["--index", "状態の保存後に索引も更新する", false],
     ],
     positionals: [["ID", "設定された接頭辞を含む Backlog ID"]],
     epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf backlog set B-0001 --state done --index",
     kinds: [],
   },
+  "backlog migrate": {
+    purpose: "既存の表記を Backlog メタデータへ移行する",
+    options: [
+      ["-h, --help", "show this help message and exit", false],
+      ["--write", "移行候補を保存する（既定はプレビュー）", false],
+    ],
+    positionals: [["ID", "設定された接頭辞を含む Backlog ID"]],
+    epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf backlog migrate B-0001",
+    kinds: [],
+  },
   "status": {
     purpose: "backlog の集計",
     options: [
       ["-h, --help", "show this help message and exit", false],
+      ["--ready", "着手可能な Backlog Item を一覧する", false],
       ["--format {text,json}", "出力形式: text / json（既定: text）", false],
     ],
-    epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf status --format json",
+    epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf status --format json / okf status --ready",
     kinds: [],
   },
   "render": {
@@ -266,7 +287,7 @@ function parse(argv) {
   while (/^--(?:root|config)(?:=|$)/.test(rest[commandAt] ?? ""))
     commandAt += rest[commandAt].includes("=") ? 1 : 2;
   const kindAt = commandAt + 1;
-  const backlogSet = rest[commandAt] === "backlog" && rest[kindAt] === "set";
+  const backlogSet = rest[commandAt] === "backlog" && Object.hasOwn(backlogCommands, rest[kindAt]);
   const nested = backlogSet || (rest[commandAt] === "new" && ["doc", "backlog"].includes(rest[kindAt]));
   const boundary = nested ? kindAt + 1 : kindAt;
   if (Object.hasOwn(commands, rest[commandAt]) && rest[boundary] === "--" &&
@@ -309,11 +330,12 @@ function parse(argv) {
   }
   if (args.command === "backlog") {
     if (["--help", "-h"].includes(rest[0])) return { ...args, help: true };
-    if (rest.shift() !== "set") throw new OkfError("backlog set を指定してください");
-    args.kind = "set";
+    args.kind = rest.shift();
+    if (!Object.hasOwn(backlogCommands, args.kind))
+      throw new OkfError("backlog set / backlog migrate を指定してください");
   }
   const spec = new Map(
-    commands[args.command]
+    (args.command === "backlog" ? backlogCommands[args.kind] : commands[args.command])
       .split(" ")
       .filter(Boolean)
       .map((s) => [s.replace(/[!*+]$/, ""), s.at(-1)]),
@@ -366,8 +388,8 @@ function parse(argv) {
     args.priority ??= "medium";
     args.effort ??= "M";
   }
-  if (args.command === "backlog" && (!args.id || !args.state))
-    throw new OkfError("backlog set には ID と --state が必要です");
+  if (args.command === "backlog" && !args.id)
+    throw new OkfError("backlog コマンドには ID が必要です");
   if (args.command === "upgrade" && !args.check)
     throw new OkfError("upgrade には --check を指定してください");
   return args;
@@ -547,7 +569,7 @@ export async function main(argv = process.argv.slice(2)) {
       affected: cmdAffected,
       "mark-synced": cmdMarkSynced,
       new: cmdNew,
-      backlog: cmdBacklogSet,
+      backlog: cmdBacklog,
       upgrade: cmdUpgrade,
       status: cmdStatus,
       render: cmdRender,
