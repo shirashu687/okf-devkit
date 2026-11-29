@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from argparse import Namespace
 from contextlib import contextmanager
+import json
 import os
 import re
 import stat
@@ -11,7 +12,7 @@ from typing import NamedTuple
 
 from ..errors import OkfError
 from ..fsutil import atomic_write_bytes, is_iso_date, today
-from ..yamlio import _pyyaml as yaml, parse_yaml, yaml_flow_list, yaml_scalar
+from ..yamlio import _pyyaml as yaml, parse_yaml, yaml_scalar
 from .backlog_metadata import (
     BacklogMetadata,
     frontmatter_bounds,
@@ -182,7 +183,13 @@ def _migration_fields(bundle, original: dict, body: str):
 
 
 def _serialize_field(value) -> str:
-    return yaml_flow_list(value) if isinstance(value, list) else yaml_scalar(value)
+    if isinstance(value, list):
+        def element(text):
+            if re.fullmatch(r"[A-Za-z][A-Za-z0-9_ -]*", text):
+                return yaml_scalar(text)
+            return json.dumps(text, ensure_ascii=False)
+        return "[" + ", ".join(element(text) for text in value) + "]"
+    return yaml_scalar(value)
 
 
 def _updated_item(text, state, fields, migrate, bundle, source_name):

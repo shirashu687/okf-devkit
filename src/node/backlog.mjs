@@ -3,7 +3,7 @@ import path from "node:path";
 import { TextDecoder, isDeepStrictEqual } from "node:util";
 import MarkdownIt from "markdown-it";
 import { isMap, isScalar, parseDocument } from "yaml";
-import { OkfError, dateOnly, flow, parseYaml, rel, scalar, today, write } from "./core.mjs";
+import { OkfError, dateOnly, parseYaml, rel, scalar, today, write } from "./core.mjs";
 import { BacklogMetadata, backlogIdPattern, frontmatterBounds, labelVocabulary, metadataFile } from "./backlog-metadata.mjs";
 import { cmdIndex } from "./index.mjs";
 
@@ -129,7 +129,12 @@ function migrationFields(bundle, original, body) {
   return { fields: updates, note };
 }
 
-const serializeField = (value) => Array.isArray(value) ? flow(value) : scalar(value);
+function serializeField(value) {
+  if (!Array.isArray(value)) return scalar(value);
+  const elements = value.map((text) =>
+    /^[A-Za-z][A-Za-z0-9_ -]*$/.test(text) ? scalar(text) : JSON.stringify(text));
+  return "[" + elements.join(", ") + "]";
+}
 
 function updatedItem(text, state, fields, migrate, bundle, name) {
   const [start, end, newline] = frontmatterBounds(text, bundle.okf03);

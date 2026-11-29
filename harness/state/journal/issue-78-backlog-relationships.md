@@ -55,3 +55,4 @@ Git 作業ツリーはクリーン。PR #108 は open で CI 成功。状態更�
 ## 完了要約
 
 後続ブランチを push し、PR #108 のブランチを base とする [PR #109](https://github.com/shirashu687/okf-devkit/pull/109) を作成した。Python、Node.js、両版比較、OKF 検査はローカルで成功した。後続 PR の CI は GitHub で結果を確認する。
+PR #109 のレビューで、カンマや改行を含む自由ラベルの保存を修正し、両実装の公開 CLI 比較に追加。依頼に基づきこの PR へ push し、#108 統合後の main を対象に検証して merge する。

@@ -1622,9 +1622,9 @@ test("backlog migrate previews one item and preserves existing metadata, tags, a
   for (const runtime of ["node", "python"]) {
     const root = temp(t);
     const options = { runtime };
-    put(root, "okf.yml", "bundle_root: docs\nbacklog:\n  labels: [agent, human]\n");
+    put(root, "okf.yml", "bundle_root: docs\nbacklog:\n  labels: [agent, 'team,ops']\n");
     const item = "docs/backlog/B-0001.md";
-    const head = "---\ntype: Backlog Item\nstate: todo\ntags: [agent, topic, human]\n";
+    const head = "---\ntype: Backlog Item\nstate: todo\ntags: [agent, topic, 'team,ops']\n";
     const body = "---\n# Original\n\n```text\nBlocked by: B-9998\n```\n\nBlocked by: B-0002\n";
     put(root, item, head + body);
     put(root, "docs/backlog/B-0002.md", "---\ntype: Backlog Item\nstate: todo\n---\n");
@@ -1635,11 +1635,11 @@ test("backlog migrate previews one item and preserves existing metadata, tags, a
     const before = snapshot(root);
     const preview = ok(migrate("B-0001"));
     assert.match(preview, /blocked_by: \[B-0002\]/);
-    assert.match(preview, /labels: \[agent, human\]/);
+    assert.match(preview, /labels: \[agent, "team,ops"\]/);
     assert.deepEqual(snapshot(root), before);
     ok(migrate("B-0001", "--write"));
     const applied = snapshot(root);
-    assert.deepEqual(applied, { ...before, [item]: head + "blocked_by: [B-0002]\nlabels: [agent, human]\n" + body });
+    assert.deepEqual(applied, { ...before, [item]: head + "blocked_by: [B-0002]\nlabels: [agent, \"team,ops\"]\n" + body });
     assert.match(ok(migrate("B-0001", "--write")), /移行候補なし/);
     assert.deepEqual(snapshot(root), applied);
 
@@ -1653,7 +1653,7 @@ test("backlog migrate previews one item and preserves existing metadata, tags, a
       assert.doesNotMatch(ok(ambiguous), /blocked_by:/);
       assert.match(ambiguous.stderr, /曖昧/);
       const migrated = snapshot(root)[`docs/backlog/${id}.md`];
-      assert.match(migrated, /labels: \[agent, human\]/);
+      assert.match(migrated, /labels: \[agent, "team,ops"\]/);
       assert.doesNotMatch(migrated, /^blocked_by:/m);
     }
     ok(run(root, ["backlog", "set", "B-0001", "--clear-blocked-by", "--clear-labels"], options));
@@ -1723,8 +1723,8 @@ test("Backlog metadata resolves the same eligible files for edits and readiness"
       { id: "B-0001", path: "docs/backlog/B-0001.md", title: "Review" },
     ]});
     assert.match(ready.stderr, /B-0003.*frontmatter/);
-    ok(run(root, ["backlog", "set", "B-0001", "--label", "review"], options));
-    assert.match(snapshot(root)["docs/backlog/B-0001.md"], /^labels: \[review\]$/m);
+    ok(run(root, ["backlog", "set", "B-0001", "--label", "team,ops", "--label", "line\nbreak"], options));
+    assert.match(snapshot(root)["docs/backlog/B-0001.md"], /^labels: \["team,ops", "line\\nbreak"\]$/m);
     assert.doesNotMatch(snapshot(root)["docs/backlog/B-0001-ignored.md"], /^labels:/m);
     const existing = run(root, ["backlog", "set", "B-0001", "--state", "doing"], options);
     assert.equal(existing.status, 1);
