@@ -23,7 +23,7 @@ def read_text(path: Path) -> str:
     return data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
-def atomic_write_bytes(path: Path, data: bytes, retries: int = 5) -> None:
+def atomic_write_bytes(path: Path, data: bytes, retries: int = 5, *, mode: int | None = None) -> None:
     """同一ディレクトリの一時ファイル経由で原子的に書き込む。
 
     flush + fsync の後に ``os.replace()`` するため、途中で落ちても対象ファイルは
@@ -39,6 +39,8 @@ def atomic_write_bytes(path: Path, data: bytes, retries: int = 5) -> None:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
             fh.flush()
+            if mode is not None:
+                os.fchmod(fh.fileno(), mode)
             os.fsync(fh.fileno())
         last: Exception | None = None
         for attempt in range(max(1, retries)):

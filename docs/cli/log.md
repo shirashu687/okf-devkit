@@ -3,6 +3,7 @@
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
 ## 2026-11-29
+- **Creation** Python・Node.js の `backlog set` で進捗と完了日を変更し、明示的な `--index` で索引も更新できるようにした。 ([Issue #78](https://github.com/shirashu687/okf-devkit/issues/78), `75ec18c`)
 - **Update** 外部コードソースの Git 履歴を stale と log で使う。 (`907277f`)
 
 ## 2026-10-29

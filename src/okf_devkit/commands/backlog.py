@@ -2,15 +2,15 @@
 from __future__ import annotations
 
 from argparse import Namespace
+import os
 import re
+import stat
 import sys
 from typing import NamedTuple
 
-import yaml
-
 from ..errors import OkfError
 from ..fsutil import atomic_write_bytes, is_iso_date, today
-from ..yamlio import parse_yaml, yaml_scalar
+from ..yamlio import _pyyaml as yaml, parse_yaml, yaml_scalar
 from .index import cmd_index
 from .new import ensure_inside_bundle
 
@@ -21,20 +21,20 @@ class _Span(NamedTuple):
     scalar: str | None
 
 
-_COLLECTION_START = (yaml.MappingStartEvent, yaml.SequenceStartEvent)
-_COLLECTION_END = (yaml.MappingEndEvent, yaml.SequenceEndEvent)
-
-
 def _node_span(first, events) -> _Span:
     """Find a YAML node's source range, including when it is an alias."""
+    collection_start = (yaml.MappingStartEvent, yaml.SequenceStartEvent)
+    collection_end = (yaml.MappingEndEvent, yaml.SequenceEndEvent)
     last = first
-    if isinstance(first, _COLLECTION_START):
+    if isinstance(first, collection_start):
         depth = 1
         while depth:
-            last = next(events)
-            if isinstance(last, _COLLECTION_START):
+            event = next(events)
+            if event.end_mark.index > event.start_mark.index:
+                last = event
+            if isinstance(event, collection_start):
                 depth += 1
-            elif isinstance(last, _COLLECTION_END):
+            elif isinstance(event, collection_end):
                 depth -= 1
     scalar = first.value if isinstance(first, yaml.ScalarEvent) else None
     return _Span(first.start_mark.index, last.end_mark.index, scalar)
@@ -53,7 +53,7 @@ def _field_ranges(source):
         if isinstance(event, yaml.MappingEndEvent):
             return entries, root.flow_style, event.end_mark.index
         key = _node_span(event, events)
-        if key.scalar in ("type", "state", "done_at") and key.scalar in seen:
+        if key.scalar is not None and key.scalar in seen:
             raise OkfError(f"frontmatter の `{key.scalar}` が重複しています")
         seen.add(key.scalar)
         entries.append((key, _node_span(next(events), events)))
@@ -85,6 +85,12 @@ def _patch_field(source, field, replacement, newline):
             if source[value_end:value_end + 1] == "#":
                 replacement += " "
         else:
+            key_line = _line_start(source, key_start)
+            value_line = _line_start(source, value_start)
+            if not flow and key_line != value_line:
+                # A block sequence can start at the key's indent, but a scalar cannot.
+                padding = (key_start - key_line) - (value_start - value_line) + 1
+                replacement = " " * max(0, padding) + replacement
             # Collection and block-scalar ranges can include the following line break.
             trimmed = len(source[value_start:value_end].rstrip(" \t\r\n"))
             value_end = value_start + trimmed
@@ -126,9 +132,11 @@ def _frontmatter(text: str, strict: bool):
     if (opening if strict else opening.strip()) == "---":
         start = first.end()
         newline = first[0][len(first[0].rstrip("\r\n")):]
+        indent = opening[:len(opening) - len(opening.lstrip())]
         for line in lines:
             marker = line[0].rstrip("\r\n")
-            if (marker == "---" if strict else marker.strip() in ("---", "...")):
+            # An indented marker within a YAML block scalar is data.
+            if (marker == "---" if strict else marker.rstrip() in ("---", "...", indent + "---", indent + "...")):
                 return start, line.start(), newline
     raise OkfError("frontmatter の開始または終端がありません")
 
@@ -139,7 +147,8 @@ def _updated_item(text, state, bundle, source_name):
 
     def parse(content):
         mapping = parse_yaml(content, source_name, core=bundle.okf03)
-        if not isinstance(mapping, dict) or mapping.get("type") != "Backlog Item":
+        kind = mapping.get("type") if isinstance(mapping, dict) else None
+        if not isinstance(kind, str) or kind.strip() != "Backlog Item":
             raise OkfError("対象の type は Backlog Item である必要があります")
         return mapping
 
@@ -151,12 +160,13 @@ def _updated_item(text, state, bundle, source_name):
             # YAML 1.1 may reject an invalid unquoted date before we can repair it.
             original = parse(_patch_field(source, "done_at", "null", newline))
         original_state = original.get("state")
+        was_done = isinstance(original_state, str) and original_state.strip() == "done"
         expected = original.copy()
         if original_state != state:
             source = _patch_field(source, "state", yaml_scalar(state), newline)
         expected["state"] = state
         if state == "done":
-            if original_state != "done" or not is_iso_date(original.get("done_at")):
+            if not was_done or not is_iso_date(original.get("done_at")):
                 date = today().isoformat()
                 source = _patch_field(source, "done_at", date, newline)
                 expected["done_at"] = date
@@ -171,6 +181,8 @@ def _updated_item(text, state, bundle, source_name):
 
 
 def cmd_backlog_set(bundle, args) -> int:
+    if yaml is None:
+        raise OkfError("Backlog Item の更新には PyYAML が必要です")
     state = args.state
     prefix = str(bundle.backlog_cfg.get("prefix", "B"))
     if state not in (bundle.backlog_cfg.get("states") or []):
@@ -180,6 +192,8 @@ def cmd_backlog_set(bundle, args) -> int:
 
     try:
         directory = ensure_inside_bundle(bundle, bundle.backlog_dir())
+        if not directory.is_relative_to(bundle.repo_root):
+            raise OkfError("Backlog ディレクトリはプロジェクトルートの配下に指定してください")
         paths = [
             path for path in directory.iterdir()
             if path.suffix == ".md" and not bundle.is_reserved(path.name)
@@ -197,7 +211,8 @@ def cmd_backlog_set(bundle, args) -> int:
         if updated != original:
             if path.read_bytes() != original:
                 raise OkfError(f"編集中にファイルが変更されました: {path.name}")
-            atomic_write_bytes(path, updated)
+            mode = stat.S_IMODE(path.stat().st_mode) if os.name != "nt" else None
+            atomic_write_bytes(path, updated, mode=mode)
     except (OSError, UnicodeError) as exc:
         raise OkfError(f"Backlog Item を更新できません: {args.id} ({exc})") from exc
 

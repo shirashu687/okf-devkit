@@ -161,7 +161,7 @@ export function scalar(value) {
     : value;
 }
 export const flow = (values) => `[${values.map(scalar).join(", ")}]`;
-export function write(file, content) {
+export function write(file, content, { mode } = {}) {
   const data = Buffer.isBuffer(content) ? content : Buffer.from(content.replaceAll("\r\n", "\n"));
   if (fs.existsSync(file) && fs.readFileSync(file).equals(data)) return false;
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -173,6 +173,7 @@ export function write(file, content) {
   try {
     fd = fs.openSync(tmp, "wx");
     fs.writeFileSync(fd, data);
+    if (mode !== undefined) fs.fchmodSync(fd, mode);
     fs.fsyncSync(fd);
     fs.closeSync(fd);
     fd = undefined;

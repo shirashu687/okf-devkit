@@ -14,8 +14,11 @@ function commaIn(gap) {
   return match ? match[0].length - 1 : -1;
 }
 
+// Normalize lone CR only in the parser input so source offsets still match.
+const yamlText = (source) => source.replace(/\r(?!\n)/g, "\n");
+
 function patchField(source, field, replacement, newline) {
-  const { contents, errors } = parseDocument(source, { schema: "failsafe" });
+  const { contents, errors } = parseDocument(yamlText(source), { schema: "failsafe", keepSourceTokens: true });
   if (errors.length) throw new OkfError(`frontmatter を解釈できません: ${errors[0].message}`);
   if (!isMap(contents)) throw new OkfError("frontmatter がマップではありません");
   const { items, flow, range } = contents;
@@ -34,17 +37,26 @@ function patchField(source, field, replacement, newline) {
     return source + indent + entry + newline;
   }
 
-  const { key, value } = items[index];
-  const keyStart = key.range[0], valueStart = value?.range[0] ?? key.range[1];
+  const { key, value, srcToken } = items[index];
+  const valueProperty = srcToken.sep?.find((token) => token.type === "tag" || token.type === "anchor");
+  const colon = srcToken.sep?.find((token) => token.type === "map-value-ind");
+  const keyStart = key.range[0];
+  let valueStart = valueProperty?.offset ?? value?.range[0] ?? key.range[1];
   let valueEnd = value?.range[1] ?? valueStart;
+  if (valueStart === valueEnd && colon) valueStart = valueEnd = colon.offset + 1;
   if (replacement !== null) {
     if (valueStart === valueEnd && source[valueStart - 1] === ":") {
       replacement = " " + replacement + (source[valueEnd] === "#" ? " " : "");
     } else if (valueStart === valueEnd && source[valueEnd] === "#") {
       replacement += " ";
     } else {
+      const keyLine = lineStart(source, keyStart), valueLine = lineStart(source, valueStart);
+      if (!flow && keyLine !== valueLine) {
+        const padding = (keyStart - keyLine) - (valueStart - valueLine) + 1;
+        replacement = " ".repeat(Math.max(0, padding)) + replacement;
+      }
       // Collection and block-scalar ranges can include the following line break.
-      valueEnd = valueStart + source.slice(valueStart, valueEnd).trimEnd().length;
+      valueEnd = valueStart + source.slice(valueStart, valueEnd).replace(/[ \t\r\n]+$/, "").length;
     }
     return source.slice(0, valueStart) + replacement + source.slice(valueEnd);
   }
@@ -65,7 +77,7 @@ function patchField(source, field, replacement, newline) {
     return source.slice(0, keyStart) + source.slice(valueEnd);
   }
 
-  const terminal = valueStart + source.slice(valueStart, valueEnd).trimEnd().length;
+  const terminal = valueStart + source.slice(valueStart, valueEnd).replace(/[ \t\r\n]+$/, "").length;
   const boundary = /\r\n|\r|\n/.exec(source.slice(terminal));
   const end = boundary ? terminal + boundary.index + boundary[0].length : source.length;
   return source.slice(0, lineStart(source, keyStart)) + source.slice(end);
@@ -77,9 +89,11 @@ function frontmatter(text, strict) {
   const newline = opening.match(/(?:\r\n|\r|\n)$/)?.[0];
   const marker = opening.replace(/^\uFEFF/, "").replace(/[\r\n]+$/, "");
   if ((strict ? marker : marker.trim()) === "---") {
+    const indent = marker.match(/^\s*/)[0];
     for (const line of lines) {
       const closer = line[0].replace(/[\r\n]+$/, "");
-      if (strict ? closer === "---" : ["---", "..."].includes(closer.trim()))
+      // An indented marker within a YAML block scalar is data.
+      if (strict ? closer === "---" : ["---", "...", indent + "---", indent + "..."].includes(closer.trimEnd()))
         return [opening.length, line.index, newline];
     }
   }
@@ -91,8 +105,8 @@ function updatedItem(text, state, bundle, name) {
   let source = text.slice(start, end);
 
   function parse(content) {
-    const mapping = parseYaml(content, name, bundle.okf03);
-    if (mapping?.type !== "Backlog Item")
+    const mapping = parseYaml(yamlText(content), name, bundle.okf03);
+    if (typeof mapping?.type !== "string" || mapping.type.trim() !== "Backlog Item")
       throw new OkfError("対象の type は Backlog Item である必要があります");
     return mapping;
   }
@@ -108,7 +122,9 @@ function updatedItem(text, state, bundle, name) {
   const expected = { ...original, state };
   if (original.state !== state) source = patchField(source, "state", scalar(state), newline);
   if (state === "done") {
-    if (original.state !== "done" || !dateOnly(original.done_at)) {
+    const wasDone = typeof original.state === "string" && original.state.trim() === "done";
+    const validDate = dateOnly(original.done_at) && !original.done_at.startsWith("0000-");
+    if (!wasDone || !validDate) {
       expected.done_at = today();
       source = patchField(source, "done_at", expected.done_at, newline);
     }
@@ -150,7 +166,8 @@ export function cmdBacklogSet(bundle, args) {
   if (!updated.equals(original)) {
     if (!fs.readFileSync(target).equals(original))
       throw new OkfError(`編集中にファイルが変更されました: ${entry.name}`);
-    write(target, updated);
+    const mode = process.platform !== "win32" ? fs.statSync(target).mode & 0o7777 : undefined;
+    write(target, updated, { mode });
   }
 
   console.log(rel(target, bundle.repo));

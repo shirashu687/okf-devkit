@@ -1392,14 +1392,17 @@ test("backlog set records the local completion date and preserves a recorded dat
     put(root, "okf.yml", "bundle_root: docs\nbacklog:\n  dir: work\n  prefix: T\n");
     const item = "docs/work/T-0001-follow-up.md";
     const original = "\uFEFF---\r\ntype: Backlog Item\r\nstate: todo # progress\r\n" +
-      "title: Follow-up\r\nnotes: |\r\n  state: nested\r\n\r\n---\r\n# 本文\r\n";
+      "title: Follow-up\r\nnotes: |\r\n  ---\r\n  state: nested\r\n\r\n---\r\n# 本文\r\n";
     put(root, item, original);
-    const readItem = () => fs.readFileSync(path.join(root, item), "utf8");
+    const itemPath = path.join(root, item);
+    if (process.platform !== "win32") fs.chmodSync(itemPath, 0o664);
+    const readItem = () => fs.readFileSync(itemPath, "utf8");
     const args = ["backlog", "set", "T-0001", "--state", "done"];
     const localDate = () => new Date().toLocaleDateString("sv-SE");
     const before = localDate();
     ok(run(root, args, options));
     const updated = readItem();
+    if (process.platform !== "win32") assert.equal(fs.statSync(itemPath).mode & 0o777, 0o664);
     const date = updated.match(/^done_at: ["']?(\d{4}-\d{2}-\d{2})/m)?.[1];
     assert.ok([before, localDate()].includes(date), updated);
     assert.equal(updated.replace(/^done_at: [^\r\n]+\r\n/m, "").replace("state: done", "state: todo"), original);
@@ -1438,6 +1441,7 @@ test("backlog set refuses ambiguous IDs and invalid targets without writing", (t
     put(root, "docs/backlog/B-0003.md", "---\ntype: Backlog Item\ntags: [\n---\n");
     put(root, "docs/backlog/B-0004.md", initial);
     put(root, "docs/backlog/B-0006.md", initial.replace("state: todo", "state: doing\nstate: todo"));
+    put(root, "docs/backlog/B-0007.md", initial.replace("state: todo", "state: todo\nfoo: one\nfoo: two"));
     const original = snapshot(root, "docs");
     const invalid = [
       ["B-0001", "done", /重複/],
@@ -1447,6 +1451,7 @@ test("backlog set refuses ambiguous IDs and invalid targets without writing", (t
       ["B-0005", "done", /見つかりません/],
       ["../B-0004", "done", /不正/],
       ["B-0006", "todo", /重複|unique|YAML/],
+      ["B-0007", "todo", /重複|unique|YAML/],
     ];
     for (const [id, state, message] of invalid) {
       const result = run(root, ["backlog", "set", id, "--state", state, "--index"], { runtime });
@@ -1505,5 +1510,34 @@ test("backlog set preserves flow frontmatter in an OKF 0.3 bundle", (t) => {
     assert.doesNotMatch(readItem(), /done_at/);
     ok(run(root, ["backlog", "set", "B-0001", "--state", "done"], options));
     assert.match(readItem(), /nested: \{state: done\}, done_at: \d{4}-\d{2}-\d{2}\}/);
+  }
+});
+
+test("backlog set preserves CR-only Markdown and repairs legacy progress values", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const options = { runtime };
+    put(root, "okf.yml", "bundle_root: docs\n");
+    const item = "docs/backlog/B-0001.md";
+    const before = '---\rtype: " Backlog Item "\rstate: " done "\r';
+    const body = "---\r# Example\r";
+    const read = () => fs.readFileSync(path.join(root, item), "utf8");
+    const args = ["backlog", "set", "B-0001", "--state", "done"];
+
+    put(root, item, before + "done_at: 2024-02-29\r" + body);
+    ok(run(root, args, options));
+    assert.equal(read(), before.replace('" done "', "done") + "done_at: 2024-02-29\r" + body);
+
+    for (const badDate of ["!!int 20250501", "0000-01-01"]) {
+      put(root, item, before + `done_at: ${badDate}\r` + body);
+      ok(run(root, args, options));
+      assert.match(read(), /\rdone_at: [1-9]\d{3}-\d{2}-\d{2}\r---\r/);
+    }
+
+    for (const invalidState of ["  old: todo", "- todo"]) {
+      put(root, item, `---\rtype: Backlog Item\rstate:\r${invalidState}\r# keep\rtitle: Example\r` + body);
+      ok(run(root, [...args.slice(0, -1), "todo"], options));
+      assert.match(read(), /\r# keep\rtitle: Example\r---\r/);
+    }
   }
 });
