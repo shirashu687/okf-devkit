@@ -31,3 +31,6 @@ _site/**/.*.okftmp
 .idea/
 /.obsidian/
 .DS_Store
+
+# 作業中に見つけた課題のローカル原稿
+/harness/state/issue-drafts/

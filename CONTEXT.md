@@ -10,6 +10,7 @@ okf-devkit は、ソースコードと OKF 0.2 / 0.3 ドキュメントの対応
 - docs/ は OKF バンドルで、docs/CONVENTIONS.md が frontmatter、リンク、文書書式（Backlog Item 型を含む）を定める。
 - Backlog ID は、ファイル型 Backlog の Markdown ファイル名にある、設定済み接頭辞と4桁の連番の組（例: `B-0001`）。
 - このリポジトリの課題は GitHub Issues で管理する。triage ラベルは Issue のラベルであり、進捗は open / closed で表す。
+- **Issue 原稿**は、作業中に見つけた課題を後で確認・起票できるように残した投稿前の内容。課題の進捗は起票後の GitHub Issue で管理する。
 - Obsidian はリポジトリルートの同じ Markdown を読むUIであり、別の正本や専用コピーを作らない。個人状態の `.obsidian/` はGit管理外とする。
 - 生成 index.md のリンク形式は対象の `okf.yml` の `index.link_style` が決める。`Doc.bundle_rel` はバンドルルート起点の識別子。ルート索引の `okf_version` が 0.3 なら OKF の相対パスと信頼の規則を使う。
 - 上流スキルは .agents/skills/ と .claude/skills/ にインストーラーがコピーした直接依存で、自前実装とは別に更新する。

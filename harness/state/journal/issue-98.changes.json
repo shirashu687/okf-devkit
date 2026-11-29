@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "c3d85046ec7f8965b404af3a8371ad0978b47cee",
+  "worklog": "harness/state/journal/issue-98.md",
+  "changes": [
+    {
+      "path": ".agents/skills/capture-improvements/SKILL.md",
+      "reason": "Issue #98 で合意したリポジトリ独自スキルを Codex の明示起動入口に追加する"
+    },
+    {
+      "path": ".agents/skills/capture-improvements/agents/openai.yaml",
+      "reason": "Codex でリポジトリ独自スキルの暗黙起動を無効にする"
+    },
+    {
+      "path": ".claude/skills/capture-improvements/SKILL.md",
+      "reason": "同じリポジトリ独自スキルを Claude Code の明示起動入口に追加する"
+    }
+  ]
+}
