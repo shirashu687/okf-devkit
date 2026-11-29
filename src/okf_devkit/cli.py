@@ -11,6 +11,7 @@ from pathlib import Path
 from . import compat, parser, config as _config, yamlio as _yamlio
 from .doc import Doc as _Doc
 from .source_sync import cmd_mark_synced
+from .commands.backlog import cmd_backlog_set
 from .commands.setup_checks import cmd_doctor, cmd_upgrade
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -77,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
             "affected": cmd_affected,
             "mark-synced": cmd_mark_synced,
             "new": cmd_new,
+            "backlog": cmd_backlog_set,
             "upgrade": cmd_upgrade,
             "status": cmd_status,
             "render": cmd_render,

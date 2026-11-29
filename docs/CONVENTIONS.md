@@ -186,6 +186,8 @@ OKF v0.2 §6 に従い、**バンドルルート起点の絶対パス**を推奨
 | `created` | `YYYY-MM-DD` | 起票日 |
 | `done_at` | `YYYY-MM-DD` / `null` | 完了日。`state: done` なら必須 |
 
+ファイル型 Backlog の進捗は `okf backlog set <ID> --state <state>` で更新できる。ID は設定済みの接頭辞と4桁の連番を含むファイル名の先頭部分を使う（例: `T-0001`）。`done` にすると完了日を記録し、`done` 以外を指定すると `done_at` を除去する。手順と索引更新は [コマンド仕様](/cli/commands.md#backlog-item-の進捗を更新する) を参照。
+
 **ユーザーが書くのは本文の `## やりたいこと` の1〜3行だけ**。ID 採番・frontmatter はスクリプトが、背景・進め方・完了条件は LLM が埋める。
 
 ---

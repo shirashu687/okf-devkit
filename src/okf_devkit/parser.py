@@ -14,8 +14,14 @@ def forwarded_args(argv: list[str]) -> list[str]:
         command += 1 if "=" in argv[command] else 2
     if command >= len(argv) or argv[command].startswith("-"):
         return argv
-    boundary = command + (2 if argv[command:command + 2] in (["new", "doc"], ["new", "backlog"]) else 1)
-    if boundary + 1 >= len(argv) or argv[boundary] != "--" or not argv[boundary + 1].startswith("-") or argv[boundary + 1] == "--":
+    pair = argv[command:command + 2]
+    backlog_set = pair == ["backlog", "set"]
+    nested = backlog_set or pair in (["new", "doc"], ["new", "backlog"])
+    boundary = command + (2 if nested else 1)
+    if boundary + 1 >= len(argv) or argv[boundary] != "--":
+        return argv
+    following = argv[boundary + 1]
+    if following == "--" or (not backlog_set and not following.startswith("-")):
         return argv
     common = argv[:command]
     options = []
@@ -120,6 +126,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_new_doc.add_argument("--slug", help="ファイル名の slug")
     p_new_doc.add_argument("--index", action="store_true", help="作成後に索引も更新する")
 
+    p_backlog = sub.add_parser("backlog", help="Backlog Item を操作する")
+    backlog_sub = p_backlog.add_subparsers(dest="kind", required=True)
+    p_backlog_set = backlog_sub.add_parser("set", help="Backlog Item の進捗を更新する")
+    p_backlog_set.add_argument("id", metavar="ID", help="設定された接頭辞を含む Backlog ID")
+    p_backlog_set.add_argument("--state", required=True, help="設定済みの進捗状態")
+    p_backlog_set.add_argument("--index", action="store_true", help="状態の保存後に索引も更新する")
+
     sub.add_parser("doctor", help="導入状態を読み取り専用で診断する")
     p_upgrade = sub.add_parser("upgrade", help="インストール済み版の scaffold と比較する")
     p_upgrade.add_argument("--check", action="store_true", required=True, help="差分を表示する（書き込みなし）")
@@ -151,6 +164,8 @@ def build_parser() -> argparse.ArgumentParser:
         "new": "okf new doc --help / okf new backlog --help",
         "new doc": 'okf new doc --layer shared --type "Reference" --title "Guide" --code-globs "src/**"',
         "new backlog": 'okf new backlog --title "Follow-up"',
+        "backlog": "okf backlog set --help",
+        "backlog set": "okf backlog set B-0001 --state done --index",
         "status": "okf status --format json",
         "doctor": "okf doctor",
         "upgrade": "okf upgrade --check",

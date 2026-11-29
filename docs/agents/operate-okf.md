@@ -36,7 +36,7 @@ related:
 | HTMLで読む | `render`（既定 `_site/`）、必要時 `--open` | コマンド仕様の出力先節 |
 | 初めて導入する | 環境を確認 → CLI を導入 → バンドルを初期化 | [導入ガイド](/agents/install-okf.md) |
 | 導入済みの環境を更新する | 実際の設定を確認 → `upgrade --check` で比較 → 必要な差分を反映 | [更新ガイド](/agents/upgrade-existing-okf.md) |
-| backlogを使う | 利用先の課題管理規約を確認 → 採用していれば `new backlog` / `status` | [読み取り専用の進捗表示](/render/backlog-progress.md) |
+| backlogを使う | 利用先の課題管理規約を確認 → 採用していれば `new backlog` で作成、`backlog set` で進捗更新、`status` で集計 | [進捗更新の手順](/cli/commands.md#backlog-item-の進捗を更新する)、[閲覧](/render/backlog-progress.md) |
 
 ## コード変更後
 

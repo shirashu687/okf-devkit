@@ -35,6 +35,7 @@ code_globs:
   - tests/test_config.py
   - tests/test_doc.py
   - src/okf_devkit/config.py
+  - src/okf_devkit/commands/backlog.py
   - src/okf_devkit/doc.py
   - src/okf_devkit/cli.py
   - src/okf_devkit/yamlio.py
@@ -69,6 +70,7 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 | mark-synced | `mark-synced <source> <SHA>` で文書への反映を確認した外部コミットを指定 | 文書プロジェクトの `.okf/source-sync.json` に記録 |
 | new doc | layer/type/title とテンプレートから文書を作る。`--code-globs` は複数指定可 | 新規 Markdown。`--index` を指定した場合は索引も更新 |
 | new backlog | タイトルと優先度等から backlog 文書を作る | 新規 Markdown。`--index` を指定した場合は索引も更新 |
+| backlog set | ID で指定した Backlog Item の進捗と完了日を更新 | 対象の Markdown。明示的な `--index` で索引も更新 |
 | status | backlog の state を集計 | なし。text/json 出力 |
 | render | Markdown とアセットから HTML を作る。`--open` は生成先のトップページを開く | 既定は `_site/`。`--output docs` で従来の隣接配置を指定。`--check` / hook 時はブラウザを起動しない |
 | sync | index → log → lint → stale をまとめて実行 | index/log 更新。log失敗は警告で継続し得る。`--gate` は差戻し判定で状態を書き込む |
@@ -184,6 +186,21 @@ OKF 0.3 では、予約ファイル以外の Markdown に空でない `type` が
 日本語タイトルでは `--slug` でファイル名を指定できる。`new --index` の索引更新に失敗した場合は、作成済みの Markdown を使い、原因を修正して `index --write` を実行する。既存バンドルに `Project Overview` の雛形がなければ、インストール済みパッケージの `scaffold/templates/project-overview.md` を、バンドルの `_templates/project-overview.md` へコピーする。別の空ディレクトリで `init` して生成した同名の雛形も使える。既に配置済みの雛形はそのまま使う。
 
 パッケージスクリプトが引数列の先頭で渡す区切り `--` は1個まで受け取る。`new doc` / `new backlog` では種類名の直後に置く。オプション列の途中にある区切りや追加の区切りは受け付けない。
+
+## Backlog Item の進捗を更新する
+
+```sh
+okf backlog set B-0001 --state done
+okf backlog set B-0001 --state doing --index
+```
+
+Python 版と Node.js 版で同じコマンドを使える。ID には `okf.yml` の `backlog.prefix` に従う接頭辞と番号を指定する。`backlog.dir` の直下に `B-0001.md` と `B-0001-follow-up.md` の両方がある場合は、同じ ID が複数あるためエラーになる。状態は `backlog.states` から選ぶ。
+
+- `done` にすると、実行環境のローカル日付を `done_at` に記録する。すでに `done` で有効な完了日があれば保持し、欠落・不正な日付は補正する。ほかの状態を指定すると `done_at` を取り除く。
+- 更新対象は一件の Backlog Item の `state` と `done_at`。本文、他の frontmatter、改行形式を保持する。ID、状態、対象ファイルに問題があれば保存前にエラーを返す。
+- 索引は `--index` を指定したときに更新する。Markdown に差分がない再試行でも索引を生成する。索引だけ失敗した場合は Markdown の状態を保持し、終了値 1 を返す。原因を直して `okf index --write` を実行する。
+
+パッケージスクリプトが `--` を渡す場合は `backlog set` の直後に置ける。同じプロジェクトの状態と既存の集計は `okf status` で確認できる。
 
 ## 出力先と旧生成物の整理
 

@@ -1110,7 +1110,7 @@ test("command help has Python/Node option and purpose parity without writes", (t
   };
   const before = capture();
   const commands = [[], ["init"], ["index"], ["log"], ["lint"], ["stale"],
-    ["affected"], ["mark-synced"], ["new"], ["new", "doc"], ["new", "backlog"], ["status"], ["render"], ["sync"]];
+    ["affected"], ["mark-synced"], ["new"], ["new", "doc"], ["new", "backlog"], ["backlog"], ["backlog", "set"], ["status"], ["render"], ["sync"]];
   const flags = text => [...new Set(text.match(/--[a-z][a-z-]*/g))].sort();
   for (const command of commands) {
     const args = ["--config", path.join(root, "does-not-exist.yml"), ...command, "--help"];
@@ -1382,5 +1382,164 @@ test("scaffold suppression follows original guide content across runtimes", (t) 
       assert.doesNotMatch(result.stdout, /knowledge\/CONVENTIONS\.md info unverified/);
     }
     assert.equal(fs.readFileSync(path.join(root, guides[0]), "utf8"), ag + "\nUser edit.\n");
+  }
+});
+
+test("backlog set records the local completion date and preserves a recorded date", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const options = { runtime };
+    put(root, "okf.yml", "bundle_root: docs\nbacklog:\n  dir: work\n  prefix: T\n");
+    const item = "docs/work/T-0001-follow-up.md";
+    const original = "\uFEFF---\r\ntype: Backlog Item\r\nstate: todo # progress\r\n" +
+      "title: Follow-up\r\nnotes: |\r\n  ---\r\n  state: nested\r\n\r\n---\r\n# 本文\r\n";
+    put(root, item, original);
+    const itemPath = path.join(root, item);
+    if (process.platform !== "win32") fs.chmodSync(itemPath, 0o664);
+    const readItem = () => fs.readFileSync(itemPath, "utf8");
+    const args = ["backlog", "set", "T-0001", "--state", "done"];
+    const localDate = () => new Date().toLocaleDateString("sv-SE");
+    const before = localDate();
+    ok(run(root, args, options));
+    const updated = readItem();
+    if (process.platform !== "win32") assert.equal(fs.statSync(itemPath).mode & 0o777, 0o664);
+    const date = updated.match(/^done_at: ["']?(\d{4}-\d{2}-\d{2})/m)?.[1];
+    assert.ok([before, localDate()].includes(date), updated);
+    assert.equal(updated.replace(/^done_at: [^\r\n]+\r\n/m, "").replace("state: done", "state: todo"), original);
+
+    const recorded = updated.replace(date, "2024-02-29");
+    put(root, item, recorded);
+    ok(run(root, ["backlog", "set", "--", ...args.slice(2)], options));
+    assert.equal(readItem(), recorded);
+  }
+});
+
+test("backlog set repairs an invalid completion date and removes it when reopening", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const options = { runtime };
+    put(root, "okf.yml", "bundle_root: docs\nbacklog:\n  states: [todo, review, done]\n");
+    const filename = "docs/backlog/B-0010.md";
+    put(root, filename, "---\ntype: Backlog Item\nstate: done\ndone_at: 2024-02-30\n# keep\n---\n");
+    const readItem = () => fs.readFileSync(path.join(root, filename), "utf8");
+    ok(run(root, ["backlog", "set", "B-0010", "--state", "done"], options));
+    assert.match(readItem(), /^done_at: \d{4}-\d{2}-\d{2}$/m);
+    assert.doesNotMatch(readItem(), /2024-02-30/);
+    ok(run(root, ["backlog", "set", "B-0010", "--state", "review"], options));
+    assert.equal(readItem(), "---\ntype: Backlog Item\nstate: review\n# keep\n---\n");
+  }
+});
+
+test("backlog set refuses ambiguous IDs and invalid targets without writing", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    put(root, "okf.yml", "bundle_root: docs\n");
+    const initial = "---\ntype: Backlog Item\nstate: todo\n---\n";
+    put(root, "docs/backlog/B-0001.md", initial);
+    put(root, "docs/backlog/B-0001-duplicate.md", initial);
+    put(root, "docs/backlog/B-0002.md", initial.replace("Backlog Item", "Reference"));
+    put(root, "docs/backlog/B-0003.md", "---\ntype: Backlog Item\ntags: [\n---\n");
+    put(root, "docs/backlog/B-0004.md", initial);
+    put(root, "docs/backlog/B-0006.md", initial.replace("state: todo", "state: doing\nstate: todo"));
+    put(root, "docs/backlog/B-0007.md", initial.replace("state: todo", "state: todo\nfoo: one\nfoo: two"));
+    const original = snapshot(root, "docs");
+    const invalid = [
+      ["B-0001", "done", /重複/],
+      ["B-0002", "done", /Backlog Item/],
+      ["B-0003", "done", /frontmatter|YAML/],
+      ["B-0004", "unknown", /状態語彙/],
+      ["B-0005", "done", /見つかりません/],
+      ["../B-0004", "done", /不正/],
+      ["B-0006", "todo", /重複|unique|YAML/],
+      ["B-0007", "todo", /重複|unique|YAML/],
+    ];
+    for (const [id, state, message] of invalid) {
+      const result = run(root, ["backlog", "set", id, "--state", state, "--index"], { runtime });
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, message);
+      assert.deepEqual(snapshot(root, "docs"), original);
+    }
+  }
+});
+
+test("backlog set runs optional indexing even on retry and reports partial failure", (t) => {
+  const finalIndexes = [];
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const options = { runtime };
+    put(root, "okf.yml", "bundle_root: docs\n");
+    const item = "docs/backlog/B-0001-example.md";
+    put(root, item, "---\ntype: Backlog Item\ntitle: Example\nstate: todo\n---\n");
+    const index = "docs/backlog/index.md";
+    const malformed = "# Work\n\n<!-- okf:auto:start -->\n";
+    put(root, index, malformed);
+    const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+    const args = ["backlog", "set", "B-0001", "--state"];
+    ok(run(root, [...args, "doing"], options));
+    assert.equal(read(index), malformed);
+
+    const failed = run(root, [...args, "done", "--index"], options);
+    assert.equal(failed.status, 1, failed.stderr);
+    assert.match(failed.stderr, /保存済み.*okf index --write/);
+    const done = read(item);
+    assert.match(done, /^state: done$/m);
+    assert.equal(read(index), malformed);
+
+    put(root, index, "# Work\n");
+    ok(run(root, [...args, "done", "--index"], options));
+    assert.equal(read(item), done);
+    assert.match(read(index), /Example/);
+    ok(run(root, ["index", "--check"], options));
+    finalIndexes.push(read(index));
+  }
+  assert.equal(finalIndexes[0], finalIndexes[1]);
+});
+
+test("backlog set preserves flow frontmatter in an OKF 0.3 bundle", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const options = { runtime };
+    put(root, "okf.yml", "bundle_root: docs\nindex:\n  okf_version: '0.3'\nbacklog:\n  states: [todo, done, 'qa,review']\n");
+    put(root, "docs/index.md", "---\nokf_version: '0.3'\n---\n# Docs\n");
+    const item = "docs/backlog/B-0001.md";
+    const original = '---\n{type: Backlog Item, state: "done", done_at: "2024-02-29", nested: {state: done}}\n---\n# Example\n';
+    put(root, item, original);
+    const readItem = () => fs.readFileSync(path.join(root, item), "utf8");
+    ok(run(root, ["backlog", "set", "B-0001", "--state", "todo"], options));
+    assert.match(readItem(), /state: todo, +nested: \{state: done\}/);
+    assert.doesNotMatch(readItem(), /done_at/);
+    ok(run(root, ["backlog", "set", "B-0001", "--state", "qa,review"], options));
+    assert.match(readItem(), /state: "qa,review"/);
+    ok(run(root, ["backlog", "set", "B-0001", "--state", "done"], options));
+    assert.match(readItem(), /nested: \{state: done\}, done_at: \d{4}-\d{2}-\d{2}\}/);
+  }
+});
+
+test("backlog set preserves CR-only Markdown and repairs legacy progress values", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const options = { runtime };
+    put(root, "okf.yml", "bundle_root: docs\n");
+    const item = "docs/backlog/B-0001.md";
+    const before = '---\rtype: " Backlog Item "\rstate: " done "\r';
+    const body = "---\r# Example\r";
+    const read = () => fs.readFileSync(path.join(root, item), "utf8");
+    const args = ["backlog", "set", "B-0001", "--state", "done"];
+
+    put(root, item, before + "done_at: 2024-02-29\r" + body);
+    ok(run(root, args, options));
+    assert.equal(read(), before.replace('" done "', "done") + "done_at: 2024-02-29\r" + body);
+
+    for (const badDate of ["!!int 20250501", "0000-01-01"]) {
+      put(root, item, before + `done_at: ${badDate}\r` + body);
+      ok(run(root, args, options));
+      assert.match(read(), /\rdone_at: [1-9]\d{3}-\d{2}-\d{2}\r---\r/);
+    }
+
+    for (const invalidState of ["  old: todo", "- todo"]) {
+      put(root, item, `---\rtype: Backlog Item\rstate:\r${invalidState}\r# keep\rtitle: Example\r` + body);
+      ok(run(root, [...args.slice(0, -1), "todo"], options));
+      assert.match(read(), /\r# keep\rtitle: Example\r---\r/);
+    }
   }
 });
