@@ -79,6 +79,8 @@ okf lint
 
 外部コードの反映を確認したら、`okf mark-synced <ソース名> <確認したSHA>` で基準を記録します。次回は `okf affected --source <ソース名>` で、記録した基準からの変更を調べられます。 [外部コードソースの利用方法](docs/cli/commands.md#反映済み-sha-から調べる)
 
+`okf stale` は外部コードのコミットも参照します。外部の変更を層別ログに取り込む場合は、`okf log --source <ソース名> --dry-run` で追記内容を確認できます。 [外部ソースのログ設定](docs/cli/commands.md#外部ソースのコミットを層別ログへ取り込む)
+
 読み取りだけの点検には `okf lint`、`okf index --check`、`okf stale`、`okf render --check` を使います。OKF 0.3 のバンドルでプロジェクト固有の規約も検査するには `okf lint --project` を使います。[日常操作ガイド](docs/agents/operate-okf.md) · [コマンド仕様](docs/cli/commands.md)
 
 ## エージェントと設定

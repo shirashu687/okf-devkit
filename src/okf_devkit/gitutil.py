@@ -122,7 +122,7 @@ def resolve_commit(root: Path, ref: str, *, runner: GitRunner | None = None) -> 
     return out.strip() or None
 
 
-def _parse_log_z(out: str, field_count: int) -> list[tuple[list[str], list[tuple[str, str]]]]:
+def _parse_log_z(out: str, field_count: int, *, literal_paths: bool = False) -> list[tuple[list[str], list[tuple[str, str]]]]:
     """`-z` + `--name-status` の出力を [(ヘッダ項目, [(status, path), ...])] にする。"""
     tokens = out.split("\0")
     records: list[tuple[list[str], list[tuple[str, str]]]] = []
@@ -148,22 +148,22 @@ def _parse_log_z(out: str, field_count: int) -> list[tuple[list[str], list[tuple
         if current is None:
             i += 1
             continue
-        i = _consume_change(tokens, i, current[1])
+        i = _consume_change(tokens, i, current[1], literal_paths=literal_paths)
     return records
 
 
-def _consume_change(tokens: list[str], i: int, out: list[tuple[str, str]]) -> int:
+def _consume_change(tokens: list[str], i: int, out: list[tuple[str, str]], *, literal_paths: bool) -> int:
     status = tokens[i]
     if status[:1] in ("R", "C"):
         old = tokens[i + 1] if i + 1 < len(tokens) else ""
         new = tokens[i + 2] if i + 2 < len(tokens) else ""
         for p in (old, new):
             if p:
-                out.append((status, p.replace("\\", "/")))
+                out.append((status, p if literal_paths else p.replace("\\", "/")))
         return i + 3
     path = tokens[i + 1] if i + 1 < len(tokens) else ""
     if path:
-        out.append((status, path.replace("\\", "/")))
+        out.append((status, path if literal_paths else path.replace("\\", "/")))
     return i + 2
 
 
@@ -190,7 +190,7 @@ def parse_porcelain_z(out: str) -> list[str]:
     return paths
 
 
-def path_commit_times(root: Path, cache: CommitTimesCache, *, runner: GitRunner | None = None) -> dict[str, str]:
+def path_commit_times(root: Path, cache: CommitTimesCache, *, runner: GitRunner | None = None, revision: str | None = None) -> dict[str, str]:
     """全履歴を 1 回だけ走査して path → 最終コミット日時（ISO 8601）を作る。
 
     `git log -1 -- <paths>` をパス集合ごとに呼ぶ方式だと、パス数が増えるほど
@@ -202,10 +202,15 @@ def path_commit_times(root: Path, cache: CommitTimesCache, *, runner: GitRunner 
     if cache.mapping is not None and cache.root == current_root:
         return cache.mapping
     mapping: dict[str, str] = {}
-    if has_commits(root, runner=run):
-        code, out = run("log", "-z", "--pretty=format:@@@%cI", "--name-status")
+    if revision is not None or has_commits(root, runner=run):
+        args = ["log", "-z", "--pretty=format:@@@%cI", "--name-status"]
+        if revision is not None:
+            args += ["--topo-order", "--diff-merges=first-parent", "--no-renames", revision, "--"]
+        code, out = run(*args)
+        if code != 0 and revision is not None:
+            raise OkfError("git log に失敗しました")
         if code == 0:
-            for fields, changes in _parse_log_z(out, 1):
+            for fields, changes in _parse_log_z(out, 1, literal_paths=revision is not None):
                 when = fields[0].strip()
                 if not when:
                     continue
@@ -240,6 +245,35 @@ def latest_commit_time(paths: list[str], mapping: dict[str, str]) -> str | None:
 
 _CODE_DIRS_TO_SKIP = {"node_modules", "dist", ".git"}
 _WILDCARDS = "*?["
+
+
+def require_full_source_history(run: GitRunner) -> None:
+    code, out = run("rev-parse", "--is-shallow-repository")
+    state = out.strip()
+    if code or state not in {"true", "false"}:
+        raise OkfError("Git 履歴の深さを確認できません")
+    if state == "true":
+        raise OkfError("shallow clone のため Git 履歴を確認できません")
+
+
+def source_head_files(run: GitRunner, head: str, exclusions: list[str]) -> list[str]:
+    code, out = run("ls-tree", "-rz", head, "--")
+    if code:
+        raise OkfError("HEAD のファイル一覧を取得できません")
+    paths = []
+    for entry in out.split("\0"):
+        metadata, _, path = entry.partition("\t")
+        if not path or " blob " not in metadata:
+            continue
+        parents = [path]
+        while "/" in parents[-1]:
+            parents.append(parents[-1].rsplit("/", 1)[0])
+        if not any(
+            path_matches(parent, rule) or path_matches(parent + "/", rule)
+            for parent in parents for rule in exclusions
+        ):
+            paths.append(path)
+    return paths
 
 
 def code_glob_no_match(pattern: str, exclusions=()) -> str:
@@ -340,7 +374,7 @@ class Commit:
         self.paths = paths
 
 
-def collect_commits(root: Path, rev_range: str | None, exclude: str | None = None, *, runner: GitRunner | None = None) -> list[Commit]:
+def collect_commits(root: Path, rev_range: str | None, exclude: str | None = None, *, runner: GitRunner | None = None, external: bool = False) -> list[Commit]:
     """git 履歴からコミットを収集する。
 
     既定では `--first-parent`。これは「マージコミットを 1 件に畳む」という意味で
@@ -350,7 +384,7 @@ def collect_commits(root: Path, rev_range: str | None, exclude: str | None = Non
     run = runner if runner is not None else partial(git, root)
     if not git_available(root, runner=run):
         raise OkfError("git リポジトリが見つかりません。リポジトリ内で実行してください。")
-    if not has_commits(root, runner=run):
+    if not external and not has_commits(root, runner=run):
         return []
     args = [
         "log",
@@ -361,9 +395,15 @@ def collect_commits(root: Path, rev_range: str | None, exclude: str | None = Non
     ]
     # 除外だけを渡すと git は「positive ref なし」とみなして何も返さないため、
     # 範囲未指定のときは明示的に HEAD を positive ref にする。
+    if external:
+        if rev_range and rev_range.startswith("-"):
+            raise OkfError("不正なリビジョン範囲です")
+        args.append("--no-renames")
     args.append(rev_range if rev_range else "HEAD")
     if exclude:
         args.append(f"^{exclude}")
+    if external:
+        args.append("--")
     code, out = run(*args)
     if code != 0:
         raise OkfError(
@@ -372,7 +412,7 @@ def collect_commits(root: Path, rev_range: str | None, exclude: str | None = Non
             + "。リビジョン指定と git リポジトリの状態を確認してください。"
         )
     commits: list[Commit] = []
-    for fields, changes in _parse_log_z(out, 4):
+    for fields, changes in _parse_log_z(out, 4, literal_paths=external):
         sha, short, date, subject = fields[0], fields[1], fields[2], fields[3]
         if not sha:
             continue

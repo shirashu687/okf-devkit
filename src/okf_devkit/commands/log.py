@@ -2,19 +2,22 @@
 from __future__ import annotations
 import re
 import sys
+from functools import partial
 from pathlib import Path
 from .. import gitutil
 from ..gitutil import Commit
+from ..code_sources import split_code_glob
 from ..config import Bundle
 from ..errors import OkfError
 from ..fsutil import path_matches, read_text, rel_posix, write_if_changed
 
-def layer_of(bundle: Bundle, path: str) -> str | None:
+def layer_of(bundle: Bundle, path: str, source: str | None = None) -> str | None:
     """変更パスから層を判定する。skip / 未マッチは None。"""
     for rule in bundle.cfg.get("layer_map") or []:
         if not isinstance(rule, dict):
             continue
-        if path_matches(path, str(rule.get("glob", ""))):
+        rule_source, pattern = split_code_glob(str(rule.get("glob", "")))
+        if rule_source == source and pattern is not None and path_matches(path, pattern):
             layer = str(rule.get("layer", ""))
             return None if layer == "skip" else layer
     return None
@@ -30,7 +33,7 @@ def kind_of(bundle: Bundle, subject: str) -> str:
     return "**Update**"
 
 
-def format_log_line(bundle: Bundle, commit: Commit, web_url: str | None) -> str:
+def format_log_line(bundle: Bundle, commit: Commit, web_url: str | None, source: str | None = None) -> str:
     """OKF v0.2 §9 準拠の 1 エントリを組み立てる。"""
     subject = commit.subject.strip()
     pr = None
@@ -45,12 +48,14 @@ def format_log_line(bundle: Bundle, commit: Commit, web_url: str | None) -> str:
         refs.append(f"[#{pr}]({web_url}/pull/{pr})")
     elif pr:
         refs.append(f"#{pr}")
-    refs.append(f"`{commit.short or commit.sha[:7]}`")
+    citation = f"{source}:{commit.sha}" if source is not None else commit.short or commit.sha[:7]
+    refs.append(f"`{citation}`")
     return f"- {kind_of(bundle, subject)} {subject} ({', '.join(refs)})"
 
 
 ENTRY_RE = re.compile(r"^\s*-\s+\S")
 HASH_RE = re.compile(r"`([0-9a-f]{7,40})`")
+SOURCE_HASH_RE = re.compile(r"^\s*-\s+.*`([A-Za-z][A-Za-z0-9_-]*:(?:[0-9a-f]{40}|[0-9a-f]{64}))`\)\s*$", re.MULTILINE)
 
 
 def recorded_hashes(text: str) -> set[str]:
@@ -61,7 +66,7 @@ def hashless_entries(text: str) -> list[str]:
     """コミットハッシュを持たない既存エントリ行を返す（移行済みの手書き分）。"""
     out = []
     for line in text.split("\n"):
-        if ENTRY_RE.match(line) and not HASH_RE.search(line):
+        if ENTRY_RE.match(line) and not (HASH_RE.search(line) or SOURCE_HASH_RE.search(line)):
             out.append(line.strip())
     return out
 
@@ -118,29 +123,39 @@ def log_baseline_sha(bundle: Bundle, *, repo_root: Path | None = None, runner=No
 
 def cmd_log(bundle: Bundle, args, *, repo_root: Path | None = None, runner=None, writer=None) -> int:
     repo_root = bundle.repo_root if repo_root is None else repo_root
-    if not gitutil.git_available(repo_root, runner=runner):
-        raise OkfError("git リポジトリが見つかりません。リポジトリ内で実行してください。")
-    if not gitutil.has_commits(repo_root, runner=runner):
-        print("コミットがまだありません（log.md には何も追記しません）。")
-        return 0
-    if gitutil.is_shallow(repo_root, runner=runner):
-        print(
-            "[okf log] 警告: shallow clone です。取得済みの範囲しか走査できないため、"
-            "古いコミットが log.md に反映されない可能性があります"
-            "（`git fetch --unshallow` を検討してください）。",
-            file=sys.stderr,
-        )
-
-    baseline = log_baseline_sha(bundle, repo_root=repo_root, runner=runner)
-    web_url = gitutil.repo_web_url(repo_root, runner=runner)
-    commits = gitutil.collect_commits(repo_root, args.range, exclude=baseline, runner=runner)
+    source = getattr(args, "source", None)
+    if source is not None:
+        try:
+            source_root = bundle.code_sources.root(source)
+            source_run = partial(gitutil.source_git, source_root, snapshot=True)
+            gitutil.require_full_source_history(source_run)
+            commits = gitutil.collect_commits(source_root, args.range, runner=source_run, external=True)
+        except OkfError as exc:
+            raise OkfError(f"ソース `{source}` の履歴を取得できません: {exc}") from exc
+        baseline, web_url = None, None
+    else:
+        if not gitutil.git_available(repo_root, runner=runner):
+            raise OkfError("git リポジトリが見つかりません。リポジトリ内で実行してください。")
+        if not gitutil.has_commits(repo_root, runner=runner):
+            print("コミットがまだありません（log.md には何も追記しません）。")
+            return 0
+        if gitutil.is_shallow(repo_root, runner=runner):
+            print(
+                "[okf log] 警告: shallow clone です。取得済みの範囲しか走査できないため、"
+                "古いコミットが log.md に反映されない可能性があります"
+                "（`git fetch --unshallow` を検討してください）。",
+                file=sys.stderr,
+            )
+        baseline = log_baseline_sha(bundle, repo_root=repo_root, runner=runner)
+        web_url = gitutil.repo_web_url(repo_root, runner=runner)
+        commits = gitutil.collect_commits(repo_root, args.range, exclude=baseline, runner=runner)
     target_layers = [args.layer] if args.layer else bundle.log_layers()
     if args.layer and args.layer not in bundle.layers:
         raise OkfError(f"`--layer {args.layer}` は語彙表にありません（{', '.join(bundle.layers)}）")
 
     # baseline 未設定でハッシュ無しの既存エントリがあると、移行済みの内容を
     # 二重に追記してしまう。--write は拒否し、まず --dry-run を促す。
-    if args.write and baseline is None:
+    if source is None and args.write and baseline is None:
         blockers: list[str] = []
         for layer in target_layers:
             log_path = bundle.log_path(layer)
@@ -163,21 +178,22 @@ def cmd_log(bundle: Bundle, args, *, repo_root: Path | None = None, runner=None,
     for layer in target_layers:
         log_path = bundle.log_path(layer)
         existing = read_text(log_path) if log_path.exists() else ""
-        recorded = recorded_hashes(existing)
+        recorded = recorded_hashes(existing) if source is None else set(SOURCE_HASH_RE.findall(existing))
 
         entries_by_date: dict[str, list[str]] = {}
         added = 0
         for commit in commits:
             # 記録済み判定は full SHA を正として prefix 照合する
             # （短縮ハッシュ同士の prefix 比較だと別コミットを既出扱いしうる）
-            if any(commit.sha.startswith(h) for h in recorded):
+            if source is None:
+                if any(commit.sha.startswith(h) for h in recorded):
+                    continue
+            elif f"{source}:{commit.sha}" in recorded:
                 continue
-            layers = {layer_of(bundle, p) for p in commit.paths}
-            layers.discard(None)
-            if layer not in layers:
+            if not any(layer_of(bundle, p, source) == layer for p in commit.paths):
                 continue
             entries_by_date.setdefault(commit.date, []).append(
-                format_log_line(bundle, commit, web_url)
+                format_log_line(bundle, commit, web_url, source)
             )
             added += 1
 

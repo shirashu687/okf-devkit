@@ -68,11 +68,11 @@ Python のエントリーポイントは `run()` → `main()`。`build_parser()`
 | 処理 | 入口と根拠 |
 |---|---|
 | index | `commands/index.py` の `_plan_index()` が生成内容を計画し `cmd_index()` が表示・書込・差分検査を選ぶ |
-| log | `commands/log.py` が明示project rootでGit履歴を集め、baselineと記録済みhashを照合する |
+| log | `commands/log.py` が文書リポジトリまたは選択された外部コードソースの Git 履歴を集め、層ごとの記録済みコミットと照合する |
 | lint | `commands/lint.py` の `run_lint()` が Finding を集め、`cmd_lint()` が終了値を決める |
 | affected | Git で取得した変更パスまたは明示パスを `compute_affected()` へ渡し、ソース名が一致する `code_globs` と照合する |
 | mark-synced | 外部ソースのコミットを解決し、ソースごとの反映済み SHA を共有状態へ記録する |
-| stale | `run_stale()` が期日、検証情報、ローカルコードの最終更新時刻を調べ、外部コードの更新時刻を未検証と表示する |
+| stale | `run_stale()` が期日、検証情報、ローカルと外部のコードの最終コミット日時を調べる。外部ソースの Git 履歴は実行ごとに読み込み、文書間で共有する |
 | render | `commands/render.py` が renderer/cleanup を遅延 import し、同じ project root に束縛した Doc factory を渡す |
 
 ローカルの `affected` は `layer_map` で変更パスを絞り、接頭辞なしの `code_globs` と照合する。`--source` と `--base` を選ぶと、そのソースの共通祖先からの変更と作業ツリーの変更を集める。`--source` だけの場合は、反映済み SHA と固定した外部 HEAD を直接比較する。前者の比較不能は警告を表示し、後者の比較不能は非ゼロで終了する。Git 履歴を参照する `log` とローカルコードの `stale` 判定も履歴の深さに依存する。 [外部コードソースの利用方法](/cli/commands.md)

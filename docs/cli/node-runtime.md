@@ -51,9 +51,9 @@ node node/cli.mjs --root "C:/path/to/project" lint
 | doctor | CLI の実体、設定、層、hook 登録、Git 除外、旧 HTML の候補を表示 |
 | upgrade --check | 導入先のファイルを配布時の雛形と比較し、差分を表示 |
 | index | relative / bundle-absolute形式、backlog集計、write / check、全マーカーの事前検証 |
-| log | Gitのfirst-parent履歴、baseline、層振り分け、ハッシュによる重複防止 |
+| log | Gitの第1親の履歴、層振り分け、コミットによる重複防止。外部コードソースを `--source` で選択 |
 | lint | OKF の書式を検査。0.3 でプロジェクト固有の規約も検査するには `--project`、警告で失敗させるには `--strict` を指定 |
-| stale | expired / orphan / outdated / unverified / draft-stale / external-unverified、JSON出力 |
+| stale | ローカルと外部コードの最終コミット日時を検査。expired / orphan / outdated / unverified / draft-stale / external-unverified、JSON出力 |
 | affected | ローカル変更または `--source` で選んだ外部 Git の変更から文書と未カバーパスを出力。外部ソースは反映済み SHA または `--base` を使用 |
 | mark-synced | 確認した外部コミットを反映済み SHA として記録 |
 | new | backlog / docの雛形、語彙検査、採番、出力先の検証 |

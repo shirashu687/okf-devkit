@@ -365,6 +365,136 @@ test("lint and stale distinguish unavailable code sources and unmatched patterns
   }
 });
 
+test("stale compares external HEAD files and diagnoses unavailable history", (t) => {
+  const { root, app, env } = sourceSyncProject(t);
+  const shallow = temp(t);
+  git(app, "init", "-qb", "main");
+  put(app, "src/committed.ts", "committed");
+  put(app, "src/deleted.ts", "old file");
+  git(app, "add", ".");
+  git(app, "commit", "-qm", "initial source");
+  git(app, "rm", "src/deleted.ts");
+  git(app, "commit", "-qm", "remove old file");
+  fs.unlinkSync(path.join(app, "src/committed.ts"));
+  put(app, "src/untracked.ts", "untracked");
+  git(shallow, "clone", "--depth=1", "--no-local", app, ".");
+  put(root, "docs/api/external.md", document("stale_after: 2020-01-01\n")
+    .replace("[src/**]", '["app:src/committed.ts", "app:src/deleted.ts", "app:src/untracked.ts"]'));
+  put(root, "docs/api/same-day.md", document()
+    .replace("2026-01-01T00:00:00Z", "2026-01-02")
+    .replace("[src/**]", '["app:src/**"]'));
+
+  let expected;
+  for (const runtime of ["node", "python"]) {
+    const reports = (env) => JSON.parse(ok(run(root, ["stale", "--format", "json"], { runtime, env })));
+    const fresh = reports(env);
+    if (expected) assert.deepEqual(fresh, expected);
+    expected = fresh;
+    assert.deepEqual(fresh.filter(({ kind }) => kind === "outdated").map(({ message }) => message), [
+      "app:src/committed.ts の最終コミット 2026-01-02T12:00:00Z > generated.at 2026-01-01T00:00:00Z",
+    ]);
+    const unmatched = fresh.filter(({ kind }) => kind === "orphan").map(({ message }) => message);
+    assert.equal(unmatched.length, 2);
+    assert.match(unmatched.join("\n"), /app:src\/deleted\.ts.*\n.*app:src\/untracked\.ts/);
+    assert.equal(fresh.filter(({ kind }) => kind === "external-unverified").length, 0);
+    for (const [checkout, reason] of [[shallow, /shallow/], [path.join(root, "missing"), /チェックアウト/]]) {
+      const unavailable = reports({ OKF_TEST_APP_REPO: checkout });
+      assert.equal(unavailable.filter(({ kind }) => kind === "external-unverified").length, 2);
+      assert.ok(unavailable.filter(({ kind }) => kind === "external-unverified")
+        .every(({ message }) => reason.test(message)));
+      assert.ok(unavailable.some(({ kind }) => kind === "expired"));
+      assert.ok(!unavailable.some(({ kind }) => kind === "outdated" || kind === "orphan"));
+    }
+  }
+});
+
+test("external log selects its own history and records one entry per source and layer", (t) => {
+  const { root, app, env } = sourceSyncProject(t, ["app", "api"]);
+  const shallow = temp(t);
+  const configPath = path.join(root, "okf.yml");
+  const config = YAML.parse(fs.readFileSync(configPath, "utf8"));
+  config.layers = ["api", "shared"];
+  config.log.layers = ["api", "shared"];
+  config.log.baseline = "document-only-baseline";
+  config.layer_map = [
+    { glob: "app:src/private/**", layer: "skip" },
+    { glob: "app:src/**", layer: "api" },
+    { glob: "app:README.md", layer: "shared" },
+    { glob: "api:src/**", layer: "api" },
+    { glob: "src/**", layer: "shared" },
+  ];
+  fs.writeFileSync(configPath, YAML.stringify(config));
+  git(app, "init", "-qb", "main");
+  put(app, "src/first.ts", "first file");
+  git(app, "add", ".");
+  git(app, "commit", "-qm", "first external");
+  git(app, "tag", "before");
+  put(app, "src/current.ts", "current file");
+  put(app, "README.md", "external readme");
+  git(app, "add", ".");
+  git(app, "commit", "-qm", "second external");
+  const second = git(app, "rev-parse", "HEAD");
+  put(app, "src/private/skip.ts", "excluded file");
+  git(app, "add", ".");
+  git(app, "commit", "-qm", "private external");
+  git(shallow, "clone", "--depth=1", "--no-local", app, ".");
+  const apiLog = put(root, "docs/api/log.md", `# API\n\n## 2026-01-01\n- **Update** Local history. (\`${second.slice(0, 7)}\`)\n`);
+  const baseline = snapshot(root);
+  const runLog = (runtime, args, checkout = env.OKF_TEST_APP_REPO) =>
+    run(root, ["log", ...args], { runtime, env: { OKF_TEST_APP_REPO: checkout } });
+  const range = ["--range", `before..${second}`];
+
+  for (const runtime of ["node", "python"]) {
+    const all = ok(runLog(runtime, ["--source", "app", "--dry-run"]));
+    assert.match(all, /first external/);
+    assert.match(all, /second external/);
+    assert.doesNotMatch(all, /private external/);
+    const selected = ok(runLog(runtime, ["--source", "app", ...range, "--layer", "shared", "--dry-run"]));
+    assert.match(selected, /docs\/log\.md.*\n[\s\S]*second external/);
+    assert.doesNotMatch(selected, /first external|docs\/api\/log\.md/);
+    for (const [checkout, args, reason] of [
+      [app, ["--range", "no-such-ref"], /git log/],
+      [shallow, [], /shallow/],
+      [path.join(root, "missing"), [], /チェックアウト/],
+    ]) {
+      const failed = runLog(runtime, ["--source", "app", "--write", ...args], checkout);
+      assert.equal(failed.status, 1);
+      assert.match(failed.stderr, reason);
+    }
+    assert.deepEqual(snapshot(root), baseline);
+  }
+
+  ok(runLog("python", ["--source", "app", ...range, "--write"]));
+  const afterApp = snapshot(root);
+  assert.match(afterApp["docs/api/log.md"], new RegExp(`app:${second}`));
+  assert.match(afterApp["docs/log.md"], new RegExp(`app:${second}`));
+  assert.doesNotMatch(afterApp["docs/api/log.md"], /first external/);
+  ok(runLog("node", ["--source", "app", ...range, "--write"]));
+  assert.deepEqual(snapshot(root), afterApp);
+  ok(runLog("node", ["--source", "api", ...range, "--write"]));
+  assert.match(fs.readFileSync(apiLog, "utf8"), new RegExp(`api:${second}`));
+  const afterApi = snapshot(root);
+  ok(runLog("python", ["--source", "api", ...range, "--write"]));
+  assert.deepEqual(snapshot(root), afterApi);
+  assert.equal(fs.existsSync(path.join(root, ".okf/source-sync.json")), false);
+
+  delete config.log.baseline;
+  fs.writeFileSync(configPath, YAML.stringify(config));
+  put(root, "src/local.ts", "local");
+  git(root, "add", "src/local.ts");
+  git(root, "commit", "-qm", "local change");
+  for (const runtime of ["node", "python"]) {
+    const local = ok(runLog(runtime, ["--dry-run"]));
+    assert.match(local, /local change/);
+    assert.doesNotMatch(local, /first external|second external/);
+  }
+  ok(runLog("node", ["--write"]));
+  ok(runLog("python", ["--write"]));
+  const sharedLog = fs.readFileSync(path.join(root, "docs/log.md"), "utf8");
+  assert.equal(sharedLog.match(/local change/g)?.length, 1);
+  assert.equal(sharedLog.match(/second external/g)?.length, 1);
+});
+
 test("sync reports a missing local code glob once and standalone checks keep their diagnostics", async (t) => {
   for (const runtime of ["node", "python"]) {
     for (const version of ["0.2", "0.3"]) {

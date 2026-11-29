@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "cee6f0558aa4a3cfb07857f0351def80ab1496a4",
+  "worklog": "harness/state/journal/issue-102-external-history.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "Issue #102 の合意済み CLI 契約を実 Git リポジトリと両ランタイムで検証するテストの追加"
+    }
+  ]
+}
