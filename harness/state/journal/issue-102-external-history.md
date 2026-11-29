@@ -2,10 +2,11 @@
 
 ## メタデータ
 
-- 状態: 進行中（仕様確定・実装検証）
+- 状態: 実装・ローカル検証完了（PR作成前）
 - 作業場所: /workspace/okf-devkit-issue-102
 - ブランチ: codex/issue-102-external-history
-- 開始SHA / 最新HEAD: cee6f0558aa4a3cfb07857f0351def80ab1496a4
+- 開始SHA: cee6f0558aa4a3cfb07857f0351def80ab1496a4
+- 検証対象の製品・文書コミット: 0b62e5978839fbf217c24d73eba1099845360e96
 - 開始・更新日: 2026-11-29 (JST)
 - 作業者: Codex
 - 証拠: [Issue #102 の合意済み仕様](https://github.com/shirashu687/okf-devkit/issues/102#issuecomment-7249396345) と上記SHAの実装・設計文書
@@ -32,14 +33,29 @@
 
 ## 検証・review
 
-- 追加した2つの CLI 互換テストは TDD の未実装時にそれぞれ失敗を確認。
-- 必須既存テスト、CLI互換テスト全体、仕様軸・標準軸の review は実行予定。
+- 開始SHA `cee6f05` を固定比較点にした。最終ローカル検証の対象は作業ツリーがクリーンな `0b62e59`。Linux の既存 Python 3.12 仮想環境と Node.js 24 を使用した。
+
+| 検証 | 対象 | 結果 | 根拠 |
+| --- | --- | --- | --- |
+| 既存 Python テスト | 0b62e59 | 成功 | `tests/run_all.py` は exit 0、273件、失敗0、エラー0、スキップ5 |
+| Node 依存の準備 | 作業ブランチのロックファイル | 成功 | `npm ci --cache /tmp/okf-issue-102-npm-cache` は exit 0。初回 `npm ci` は既定キャッシュを作れず失敗し、キャッシュの場所を変えて再実行 |
+| 既存 Node テスト | 0b62e59 | 成功 | `npm test` は exit 0、成功30、失敗0、スキップ2 |
+| Python / Node CLI 互換 | 907277f | 失敗 | `npm run test:compat` は Python の `mdit-py-plugins` 不足で既存のHTMLテスト3件が失敗 |
+| Python / Node CLI 互換の再実行 | 0b62e59 | 成功 | プロジェクトの依存範囲内の `mdit-py-plugins` 0.7.0 を一時ディレクトリへ追加し、既存の Python を `OKF_TEST_PYTHON` で指定。exit 0、42件成功 |
+| OKF 文書 | 0b62e59 | 成功 | `index --write`、`lint`（error 0 / warn 0）、`index --check` はすべて exit 0 |
+| 影響文書、変更検査 | 0b62e59 | 成功 | `affected --base` と task / pull-request の変更宣言検査、`git diff --check` は exit 0。コマンド仕様、操作ガイド、構成、README、層ログを更新。過去のリリース記録・ADR は当時の記述であり、その他の候補は関連CLIの配置またはテストファイル全体を参照するため本文変更なし |
+| GitHub CI / 独立 smoke | PR対象 | 未実行 | PR作成前のローカル記録。GitHub 側で確認する |
+
+- TDD では3つの追加CLIテストについて、実装または修正の前に期待した失敗を確認し、修正後に成功を確認した。
+- 仕様軸の独立 review は、取り込まれなかった side-parent の変更による誤判定、ソースの出典とローカルの既出判定の混同、および Unicode 区切りを含む件名の既出判定漏れを検出した。第1親の履歴とソース名付き出典の照合へ修正した。修正差分の再レビューで追加指摘なし。
+- 標準軸の独立 review は、コミット済みファイルに対するワイルドカード除外、`doctor` のソース名付きルールの案内、Gitの初回コミット差分とキャッシュの比較キーを確認した。修正差分の再レビューで追加指摘なし。
 
 ## 摩擦観測とretroゲート
 
 - 開始時に台帳を確認。評価中10件、試行中0件、採用0件。期限・見直し日の到来による処理対象なし。
-- Issue・設計資料・作業ツリーを照合。元checkoutとの版差は新規cloneで解消。実装と検証は今後照合する。現段階で既存台帳の更新なし。
+- Issue、設計資料、作業差分、初回失敗と再試行、独立 review を照合。元checkoutとの版差は新規cloneで解消し、依存の不足は一時ディレクトリで補った。
+- 初回レビューで既存契約との不一致を確認したため full retrospective を実施した。既存の照合候補に該当する事象を [IMP-0009](../../ledger.md) へ追加。回帰テストと再レビューで今回の変更を確認した。恒久ルールの判断待ちはなし。
 
 ## 残作業・妨げ・次の一手
 
-- 実装差分を固定し、既存の全件検証と2軸の review を行う。結果を記録して PR を作成する。
+- 上記作業ブランチを GitHub へ push し、Issue #102 に対応する main 向けの PR を作成する。GitHub CI の状態は PR で確認する。
