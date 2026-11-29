@@ -4,13 +4,13 @@
 
 | 項目 | 値 |
 | --- | --- |
-| 状態 | 進行中（実装・検証済み、PR 作成前） |
+| 状態 | 完了（後続 PR 作成済み） |
 | 作業場所 | okf-devkit |
 | ブランチ | `codex/issue-78-backlog-relationships` |
 | 開始日時 | 2026-11-29 18:31 JST |
 | 実装比較点 | `41fba365526d2aa2284a87c86ec2a73797f8d43c` |
 | 作業者 / 製品 | Codex |
-| 証拠の保存先 | [Issue #78](https://github.com/shirashu687/okf-devkit/issues/78)、[PR #108](https://github.com/shirashu687/okf-devkit/pull/108) |
+| 証拠の保存先 | [Issue #78](https://github.com/shirashu687/okf-devkit/issues/78)、[PR #108](https://github.com/shirashu687/okf-devkit/pull/108)、[PR #109](https://github.com/shirashu687/okf-devkit/pull/109) |
 
 ## 目的・範囲
 
@@ -52,6 +52,6 @@ Git 作業ツリーはクリーン。PR #108 は open で CI 成功。状態更�
 - 仕様軸: `41fba36` と合意した後続仕様を比較し、複数行の移行候補から依存先の一部を保存するケースを修正した。依存・親・ラベル、着手可能一覧と旧出力、移行範囲を CLI から再確認した。
 - 標準軸: 同じ比較点で、YAML の境界・重複キー、除外、並行編集の差を確認した。参照解決を読み取りとメタデータ編集でそろえ、保存を直列化し、状態更新のみの既存 ID 選定は維持した。
 
-## 次の一手
+## 完了要約
 
-後続ブランチを push し、PR #108 のブランチへの後続 PR を作成する。
+後続ブランチを push し、PR #108 のブランチを base とする [PR #109](https://github.com/shirashu687/okf-devkit/pull/109) を作成した。Python、Node.js、両版比較、OKF 検査はローカルで成功した。後続 PR の CI は GitHub で結果を確認する。
