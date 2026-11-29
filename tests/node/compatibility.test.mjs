@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import YAML from "yaml";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import {
   document,
   git,
@@ -408,6 +409,44 @@ test("stale compares external HEAD files and diagnoses unavailable history", (t)
   }
 });
 
+test("external stale follows effective HEAD changes and preserves code glob exclusions", (t) => {
+  const { root, app, env } = sourceSyncProject(t);
+  git(app, "init", "-qb", "main");
+  git(app, "config", "log.showRoot", "false");
+  put(app, "src/unchanged.ts", "original content");
+  put(app, "src/dist/generated.js", "generated content");
+  git(app, "add", ".");
+  const initial = spawnSync("git", ["commit", "-qm", "initial source"], {
+    cwd: app,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "OKF Test",
+      GIT_AUTHOR_EMAIL: "test@example.invalid",
+      GIT_COMMITTER_NAME: "OKF Test",
+      GIT_COMMITTER_EMAIL: "test@example.invalid",
+      GIT_AUTHOR_DATE: "2025-12-31T00:00:00+00:00",
+      GIT_COMMITTER_DATE: "2025-12-31T00:00:00+00:00",
+    },
+  });
+  assert.equal(initial.status, 0, initial.stderr);
+  git(app, "checkout", "-qb", "discarded");
+  put(app, "src/unchanged.ts", "discarded content");
+  git(app, "commit", "-qam", "discarded change");
+  git(app, "checkout", "-q", "main");
+  git(app, "merge", "-q", "-s", "ours", "--no-ff", "discarded");
+  put(root, "docs/api/external.md", document().replace(
+    "[src/**]", '["app:src/unchanged.ts", "app:src/**/*.js", "app:src/dist/**"]',
+  ));
+  for (const runtime of ["node", "python"]) {
+    const reports = JSON.parse(ok(run(root, ["stale", "--format", "json"], { runtime, env })));
+    assert.deepEqual(reports.filter(({ kind }) => kind === "orphan").map(({ message }) => message), [
+      "code_globs: app:src/**/*.js にマッチするファイルがありません（走査除外と code_glob_exclude を確認してください）",
+    ]);
+    assert.ok(!reports.some(({ kind }) => kind === "outdated" || kind === "external-unverified"));
+  }
+});
+
 test("external log selects its own history and records one entry per source and layer", (t) => {
   const { root, app, env } = sourceSyncProject(t, ["app", "api"]);
   const shallow = temp(t);
@@ -424,7 +463,12 @@ test("external log selects its own history and records one entry per source and 
     { glob: "src/**", layer: "shared" },
   ];
   fs.writeFileSync(configPath, YAML.stringify(config));
+  put(root, "src/local.ts", "local");
+  git(root, "add", "src/local.ts");
+  git(root, "commit", "-qm", "local change");
+  const localShort = git(root, "rev-parse", "HEAD").slice(0, 7);
   git(app, "init", "-qb", "main");
+  git(app, "config", "log.showRoot", "false");
   put(app, "src/first.ts", "first file");
   git(app, "add", ".");
   git(app, "commit", "-qm", "first external");
@@ -432,7 +476,7 @@ test("external log selects its own history and records one entry per source and 
   put(app, "src/current.ts", "current file");
   put(app, "README.md", "external readme");
   git(app, "add", ".");
-  git(app, "commit", "-qm", "second external");
+  git(app, "commit", "-qm", `second external\u2028 refers to \`${localShort}\``);
   const second = git(app, "rev-parse", "HEAD");
   put(app, "src/private/skip.ts", "excluded file");
   git(app, "add", ".");
@@ -445,6 +489,8 @@ test("external log selects its own history and records one entry per source and 
   const range = ["--range", `before..${second}`];
 
   for (const runtime of ["node", "python"]) {
+    const doctor = ok(run(root, ["doctor"], { runtime, env }));
+    assert.match(doctor, /layer_map api \(app:src\/\*\*\): 外部履歴は log --source app --dry-run で確認/);
     const all = ok(runLog(runtime, ["--source", "app", "--dry-run"]));
     assert.match(all, /first external/);
     assert.match(all, /second external/);
@@ -480,9 +526,6 @@ test("external log selects its own history and records one entry per source and 
 
   delete config.log.baseline;
   fs.writeFileSync(configPath, YAML.stringify(config));
-  put(root, "src/local.ts", "local");
-  git(root, "add", "src/local.ts");
-  git(root, "commit", "-qm", "local change");
   for (const runtime of ["node", "python"]) {
     const local = ok(runLog(runtime, ["--dry-run"]));
     assert.match(local, /local change/);

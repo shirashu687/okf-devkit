@@ -8,7 +8,7 @@ from ..code_sources import split_code_glob
 from ..config import Bundle
 from .. import gitutil
 from ..errors import OkfError
-from ..fsutil import today, extract_date, parse_datetime, path_matches
+from ..fsutil import today, extract_date, parse_datetime
 from .lint import trust_level
 
 
@@ -18,6 +18,18 @@ class _Orphan(dict):
     def __init__(self, path: str, pattern: str, message: str):
         super().__init__(path=path, kind="orphan", level="warn", message=message)
         self.missing_local_glob = pattern
+
+
+def _source_head_history(bundle: Bundle, source: str) -> tuple[list[str], dict[str, str]]:
+    root = bundle.code_sources.root(source)
+    run = partial(gitutil.source_git, root, snapshot=True)
+    gitutil.require_full_source_history(run)
+    head = gitutil.resolve_commit(root, "HEAD", runner=run)
+    if head is None:
+        raise OkfError("HEAD をコミットとして解決できません")
+    files = gitutil.source_head_files(run, head, bundle.code_glob_exclude)
+    times = gitutil.path_commit_times(root, gitutil.CommitTimesCache(), runner=run, revision=head)
+    return files, times
 
 
 def run_stale(bundle: Bundle, *, runner=None, resource_resolver=None, commit_time=None) -> list[dict]:
@@ -62,15 +74,7 @@ def run_stale(bundle: Bundle, *, runner=None, resource_resolver=None, commit_tim
                     continue
                 if source not in source_history:
                     try:
-                        root = bundle.code_sources.root(source)
-                        run = partial(gitutil.source_git, root, snapshot=True)
-                        gitutil.require_full_source_history(run)
-                        head = gitutil.resolve_commit(root, "HEAD", runner=run)
-                        if head is None:
-                            raise OkfError("HEAD をコミットとして解決できません")
-                        files = gitutil.source_head_files(run, head, bundle.code_glob_exclude)
-                        times = gitutil.path_commit_times(root, gitutil.CommitTimesCache(), runner=run, revision=head)
-                        source_history[source] = (files, times)
+                        source_history[source] = _source_head_history(bundle, source)
                     except OkfError as exc:
                         source_history[source] = str(exc)
                 history = source_history[source]
@@ -81,7 +85,7 @@ def run_stale(bundle: Bundle, *, runner=None, resource_resolver=None, commit_tim
                                         "message": f"ソース `{source}` のコード更新時刻は未検証です: {history}"})
                     continue
                 files, times = history
-                matched = [file for file in files if path_matches(file, pattern)]
+                matched = [file for file in files if gitutil.matches_code_path(file, pattern)]
             else:
                 matched = (gitutil.resolve_resource(bundle.repo_root, resource, exclude=bundle.code_glob_exclude) if resource_resolver is None else resource_resolver(resource))
             if not matched:

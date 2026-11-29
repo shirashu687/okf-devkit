@@ -7,6 +7,7 @@ from argparse import Namespace
 from pathlib import Path
 
 from .. import __version__, gitutil
+from ..code_sources import split_code_glob
 from ..config import Bundle
 from ..errors import OkfError
 from ..fsutil import read_text, rel_posix
@@ -81,8 +82,13 @@ def cmd_doctor(root: Path, config: Path | None) -> int:
             glob, layer = entry["glob"], entry["layer"]
             if layer == "skip":
                 continue
-            count = len(gitutil.resolve_resource(root, glob, exclude=bundle.code_glob_exclude))
-            result = f"{count} 件一致" if count else "要確認（一致なし）"
+            source, pattern = split_code_glob(glob)
+            if source is not None:
+                result = (f"外部履歴は log --source {source} --dry-run で確認"
+                          if pattern is not None else "要確認（無効なソース相対 glob）")
+            else:
+                count = len(gitutil.resolve_resource(root, glob, exclude=bundle.code_glob_exclude))
+                result = f"{count} 件一致" if count else "要確認（一致なし）"
             print(f"layer_map {layer} ({glob}): {result}")
     except (OkfError, TypeError, ValueError, OSError) as exc:
         failed = True

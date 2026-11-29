@@ -55,11 +55,11 @@ def format_log_line(bundle: Bundle, commit: Commit, web_url: str | None, source:
 
 ENTRY_RE = re.compile(r"^\s*-\s+\S")
 HASH_RE = re.compile(r"`([0-9a-f]{7,40})`")
-SOURCE_HASH_RE = re.compile(r"^\s*-\s+.*`([A-Za-z][A-Za-z0-9_-]*:(?:[0-9a-f]{40}|[0-9a-f]{64}))`\)\s*$", re.MULTILINE)
+SOURCE_HASH_RE = re.compile(r"^[ \t]*-[ \t]+[^\n]*`([A-Za-z][A-Za-z0-9_-]*:(?:[0-9a-f]{40}|[0-9a-f]{64}))`\)[ \t\r]*$", re.MULTILINE)
 
 
 def recorded_hashes(text: str) -> set[str]:
-    return set(HASH_RE.findall(text))
+    return set(HASH_RE.findall(SOURCE_HASH_RE.sub("", text)))
 
 
 def hashless_entries(text: str) -> list[str]:

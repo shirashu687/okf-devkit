@@ -13,7 +13,7 @@ import {
   inside,
   isMap,
   localReference,
-  matches,
+  matchesCodePath,
   parseYaml,
   read,
   rel,
@@ -545,6 +545,18 @@ export function cmdLint(b, args = {}) {
   console.log(`\nlint: error ${errors} 件 / warn ${warns} 件`);
   return errors || (warns && args.strict) ? 1 : 0;
 }
+
+function sourceHeadHistory(bundle, source) {
+  const root = bundle.codeSourceRoot(source);
+  requireFullSourceHistory(root);
+  const head = resolveCommit(root, "HEAD", sourceSnapshotGit);
+  if (!head) throw new OkfError("HEAD をコミットとして解決できません");
+  return {
+    files: sourceHeadFiles(root, head, bundle.codeGlobExclude),
+    times: pathTimes(root, head),
+  };
+}
+
 export function runStale(b) {
   const results = [],
     times = pathTimes(b.repo),
@@ -576,14 +588,7 @@ export function runStale(b) {
         }
         if (!sourceHistory.has(source)) {
           try {
-            const root = b.codeSourceRoot(source);
-            requireFullSourceHistory(root);
-            const head = resolveCommit(root, "HEAD", sourceSnapshotGit);
-            if (!head) throw new OkfError("HEAD をコミットとして解決できません");
-            sourceHistory.set(source, {
-              files: sourceHeadFiles(root, head, b.codeGlobExclude),
-              times: pathTimes(root, head),
-            });
+            sourceHistory.set(source, sourceHeadHistory(b, source));
           } catch (error) {
             if (!(error instanceof OkfError)) throw error;
             sourceHistory.set(source, error.message);
@@ -597,7 +602,7 @@ export function runStale(b) {
           }
           continue;
         }
-        files = history.files.filter((file) => matches(file, pattern));
+        files = history.files.filter((file) => matchesCodePath(file, pattern));
         commitTimes = history.times;
       } else {
         files = b.resources(g);

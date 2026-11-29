@@ -221,7 +221,7 @@ export function pathTimes(root, revision = null) {
     "-z",
     "--pretty=format:@@@%cI",
     "--name-status",
-    ...(revision === null ? [] : ["--topo-order", "--diff-merges=first-parent", "--no-renames", revision, "--"]),
+    ...(revision === null ? [] : ["--first-parent", "--diff-merges=first-parent", "--root", "--no-renames", revision, "--"]),
   );
   if (rc) throw new OkfError("git log に失敗しました");
   for (const rec of parseLog(out, 1, revision !== null))
@@ -247,7 +247,7 @@ export function insertLog(text, entries) {
   }
   return lines.join("\n").replace(/\n+$/, "") + "\n";
 }
-const sourceCitation = /^\s*-\s+.*`([A-Za-z][A-Za-z0-9_-]*:(?:[0-9a-f]{40}|[0-9a-f]{64}))`\)\s*$/;
+const sourceCitation = /^[ \t]*-[ \t]+[^\n]*`([A-Za-z][A-Za-z0-9_-]*:(?:[0-9a-f]{40}|[0-9a-f]{64}))`\)[ \t\r]*$/;
 
 export function cmdLog(b, args = {}) {
   const source = args.source ?? null;
@@ -306,7 +306,7 @@ export function cmdLog(b, args = {}) {
     "-z",
     "--pretty=format:@@@%H\t%h\t%cs\t%s",
     "--name-status",
-    ...(source === null ? [] : ["--no-renames"]),
+    ...(source === null ? [] : ["--root", "--diff-merges=first-parent", "--no-renames"]),
     range,
     ...(baseline ? [`^${baseline}`] : []),
     "--",
@@ -321,10 +321,12 @@ export function cmdLog(b, args = {}) {
   for (const layer of layers) {
     const file = b.logPath(layer);
     let existing = fs.existsSync(file) ? read(file) : "";
+    const lines = existing.split("\n");
     const localHashes = source === null
-        ? [...existing.matchAll(/`([0-9a-f]{7,40})`/g)].map((m) => m[1]) : [],
+        ? lines.filter((line) => !sourceCitation.test(line))
+          .flatMap((line) => [...line.matchAll(/`([0-9a-f]{7,40})`/g)].map((m) => m[1])) : [],
       sourceHashes = new Set(source === null ? [] :
-        existing.split("\n").flatMap((line) => line.match(sourceCitation)?.[1] ?? [])),
+        lines.flatMap((line) => line.match(sourceCitation)?.[1] ?? [])),
       entries = new Map();
     let added = 0;
     for (const {

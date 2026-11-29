@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Callable
 
@@ -33,6 +33,7 @@ _LOCAL_GIT_ENV = frozenset({
 class CommitTimesCache:
     root: Path | None = None
     mapping: dict[str, str] | None = None
+    revision: str | None = None
 
 
 def git(
@@ -199,13 +200,13 @@ def path_commit_times(root: Path, cache: CommitTimesCache, *, runner: GitRunner 
     """
     run = runner if runner is not None else partial(git, root)
     current_root = root.resolve()
-    if cache.mapping is not None and cache.root == current_root:
+    if cache.mapping is not None and cache.root == current_root and cache.revision == revision:
         return cache.mapping
     mapping: dict[str, str] = {}
     if revision is not None or has_commits(root, runner=run):
         args = ["log", "-z", "--pretty=format:@@@%cI", "--name-status"]
         if revision is not None:
-            args += ["--topo-order", "--diff-merges=first-parent", "--no-renames", revision, "--"]
+            args += ["--first-parent", "--diff-merges=first-parent", "--root", "--no-renames", revision, "--"]
         code, out = run(*args)
         if code != 0 and revision is not None:
             raise OkfError("git log に失敗しました")
@@ -218,6 +219,7 @@ def path_commit_times(root: Path, cache: CommitTimesCache, *, runner: GitRunner 
                     mapping.setdefault(path, when)  # 新しい順なので最初の 1 件が最新
     cache.mapping = mapping
     cache.root = current_root
+    cache.revision = revision
     return mapping
 
 
@@ -245,6 +247,36 @@ def latest_commit_time(paths: list[str], mapping: dict[str, str]) -> str | None:
 
 _CODE_DIRS_TO_SKIP = {"node_modules", "dist", ".git"}
 _WILDCARDS = "*?["
+
+
+def matches_code_path(path: str, pattern: str) -> bool:
+    """Apply code_globs traversal rules to a file from a Git tree."""
+    if not path_matches(path, pattern):
+        return False
+    if not any(char in pattern for char in _WILDCARDS):
+        return True
+    parts, segments = path.split("/"), pattern.split("/")
+
+    @lru_cache(maxsize=None)
+    def visit(part_index: int, segment_index: int) -> bool:
+        if segment_index == len(segments):
+            return part_index == len(parts)
+        segment = segments[segment_index]
+        if segment == "**" and visit(part_index, segment_index + 1):
+            return True
+        if part_index == len(parts):
+            return False
+        part = parts[part_index]
+        is_dir = part_index < len(parts) - 1
+        if not any(char in segment for char in _WILDCARDS):
+            return part == segment and visit(part_index + 1, segment_index + 1)
+        if (part.startswith(".") and not segment.startswith(".")) or (is_dir and part in _CODE_DIRS_TO_SKIP):
+            return False
+        if segment == "**" and is_dir:
+            return visit(part_index + 1, segment_index)
+        return path_matches(part, segment) and visit(part_index + 1, segment_index + 1)
+
+    return visit(0, 0)
 
 
 def require_full_source_history(run: GitRunner) -> None:
@@ -398,7 +430,7 @@ def collect_commits(root: Path, rev_range: str | None, exclude: str | None = Non
     if external:
         if rev_range and rev_range.startswith("-"):
             raise OkfError("不正なリビジョン範囲です")
-        args.append("--no-renames")
+        args += ["--root", "--diff-merges=first-parent", "--no-renames"]
     args.append(rev_range if rev_range else "HEAD")
     if exclude:
         args.append(f"^{exclude}")

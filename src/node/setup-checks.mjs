@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Bundle, OkfError, git, inside, isMap, read, rel } from "./core.mjs";
+import { Bundle, OkfError, git, inside, isMap, read, rel, splitCodeGlob } from "./core.mjs";
 import { agentSettings, scaffoldPlan } from "./scaffold.mjs";
 
 const packageManifest = new URL("../../package.json", import.meta.url);
@@ -59,9 +59,16 @@ export function cmdDoctor(root, config) {
     console.log("設定: 読み込み成功");
     for (const entry of maps) {
       if (entry.layer === "skip") continue;
-      const count = bundle.resources(entry.glob).length;
-      console.log("layer_map " + entry.layer + " (" + entry.glob + "): " +
-        (count ? count + " 件一致" : "要確認（一致なし）"));
+      const [source, pattern] = splitCodeGlob(entry.glob);
+      let result;
+      if (source !== null) {
+        result = pattern === null ? "要確認（無効なソース相対 glob）"
+          : `外部履歴は log --source ${source} --dry-run で確認`;
+      } else {
+        const count = bundle.resources(entry.glob).length;
+        result = count ? count + " 件一致" : "要確認（一致なし）";
+      }
+      console.log("layer_map " + entry.layer + " (" + entry.glob + "): " + result);
     }
   } catch (error) {
     failed = true;
