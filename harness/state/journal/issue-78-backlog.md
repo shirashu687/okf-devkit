@@ -5,13 +5,13 @@
 | 項目 | 値 |
 | --- | --- |
 | 課題ID / 作業名 | Issue #78 / ファイル型 Backlog の操作とフィールド |
-| 状態 | 進行中（実装・検証済み、PR 作成前） |
+| 状態 | 完了（PR 作成済み） |
 | 作業場所 | okf-devkit |
 | ブランチ | `codex/issue-78-backlog-state`（調査開始時は `work`） |
-| 開始日時 / 最終更新日時 | 2026-11-29 08:02 UTC / 2026-11-29 08:21 UTC |
+| 開始日時 / 最終更新日時 | 2026-11-29 08:02 UTC / 2026-11-29 08:22 UTC |
 | 調査開始SHA | `7d5b1d8cd015f3b823ce19526dfb23a82e0ce34b` |
 | 実装比較点 | `c3d85046ec7f8965b404af3a8371ad0978b47cee`（最新 main） |
-| 検証対象 | `75ec18c` とレビュー指摘を反映した作業ツリー |
+| 検証対象 | `75ec18c` にレビュー指摘を反映した `50070a5` |
 | 作業者 / 製品 | Codex |
 | 証拠の保存先 | [Issue #78](https://github.com/shirashu687/okf-devkit/issues/78)、[トリアージ](https://github.com/shirashu687/okf-devkit/issues/78#issuecomment-7215179751) |
 
@@ -53,7 +53,7 @@
 | OKF 影響確認 | はい | 成功 | `c3d8504` からの差分 | `affected --base c3d8504` | コマンド仕様、構造、日常操作、Node 対応表と CLI 履歴を更新。ほかの候補の導入・閲覧・配布契約は差分と照合 |
 | 変更宣言 | はい | 成功 | `c3d8504` からの差分 | `check_changes.py` の task / pull-request scope | 終了0、互換テストの保護対象パスを宣言 |
 | パッケージ内容 | はい | 成功 | レビュー反映後 | `npm pack --dry-run --json --cache /tmp/okf-78-npm-cache` | 既定キャッシュでは書き込み不可。再試行で Node.js の新モジュールを確認 |
-| CI test / smoke | はい | 未実行 | PR の CI | GitHub Actions | PR の作成後に CI 側で判定 |
+| CI test / smoke | はい | 未実行 | PR の CI | GitHub Actions | PR 作成時点で CI は待機中。実行結果は GitHub 側で判定 |
 
 ## review
 
@@ -61,6 +61,6 @@
 - 標準軸: 同じ比較点で PyYAML 不在時の起動、プロジェクト内への書き込み、lint と整合する型・状態の正規化、重複キー、POSIX モードの保持を確認した。CLI 層の履歴を追記し、保護対象変更を両 scope で宣言した。
 - GitHub の main は push 前に確認した。保護・ruleset の GitHub API は Forbidden を返し、設定の詳細は未確認。
 
-## 残作業・次の一手
+## 完了要約
 
-検証済み差分をコミットし、`codex/issue-78-backlog-state` を push して main への PR を作成する。
+検証済みの `codex/issue-78-backlog-state` を push し、[PR #108](https://github.com/shirashu687/okf-devkit/pull/108) を作成した。#78 は後続要望のため open。
