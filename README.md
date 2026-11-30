@@ -24,7 +24,12 @@ https://raw.githubusercontent.com/shirashu687/okf-devkit/main/docs/agents/instal
 
 ## はじめる
 
-okf-devkit v0.2.0 以降の Node.js 版には Node.js 24 以上、npm、Git が必要です。v0.2.0 の公開後はその固定 tgz を取得します。Node.js 22 を使う場合は v0.1.0 プレリリースの固定 tgz を取得し、下のコマンドのファイル名を `okf-devkit-0.1.0.tgz` に置き換えます。導入先で `node_modules/` が Git の除外対象であることを確認します。tgz と SHA-256 を照合し、`vendor/` に置いてから実行します。[配布ファイルの確認手順](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#公開済み-tgz)
+Node.js 版の導入には npm と Git が必要です。`node --version` で実行環境の版を確認し、GitHub のプレリリースから使う版を選びます。
+
+- **Node.js 24 以上**。`v0.2.0` の Release に Assets が表示されたら、`okf-devkit-0.2.0.tgz` を取得します。公開前に試す場合は、導入ガイドに沿ってレビュー済みの完全な Git コミット SHA を指定します。[v0.2.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.2.0) · [リリースノート](https://github.com/shirashu687/okf-devkit/blob/main/docs/project/releases/v0.2.0.md) · [開発版の取得](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#開発版の-git-sha-と-python-版)
+- **Node.js 22 を継続する場合**。対応する最後の公開配布物は v0.1.0 です。`okf-devkit-0.1.0.tgz` を取得し、下のコマンドのファイル名を置き換えます。v0.2.0 に更新する場合は、開発環境・CI・終了 hook を先に Node.js 24 以上へ更新します。[v0.1.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.1.0) · [更新ガイド](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/upgrade-existing-okf.md#v020-へ更新する前に)
+
+Release の tgz を使う場合は、同じ Release から `release-manifest.json` と `SHA256SUMS` を取得し、SHA-256 を照合します。取得した tgz を `vendor/` に置き、導入先で `node_modules/` が Git の除外対象になっていることを確認してから実行します。[配布ファイルの確認手順](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#公開済み-tgz)
 
 ```bash
 npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.2.0.tgz"
@@ -34,12 +39,13 @@ npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.2.0.
 
 ```bash
 npm pkg set "scripts.okf=node node_modules/okf-devkit/node/cli.mjs"
+npm run okf -- --version
 npm run okf -- --help
 ```
 
 以降のコマンドでは `npm run okf --` に続けて引数を渡します。スクリプトは導入済みのローカル CLI を直接起動します。Windows の PowerShell で `npm` の実行が制限される場合は `npm.cmd` を使えます。
 
-チームで同じ構成を使うには lockfile を管理します。Node.js 22 で OKF 0.3 や `doctor`、`upgrade --check` が必要な場合は、導入ガイドに記載した切り替え前の完全 Git SHA を使用してください。[導入ガイド](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#node-の版を選ぶ) · [v0.2.0 リリースノート](https://github.com/shirashu687/okf-devkit/blob/main/docs/project/releases/v0.2.0.md)
+`--version` の結果が導入した版と一致することを確認します。チームで同じ構成を使うには lockfile を管理します。Node.js 22 で OKF 0.3 や `doctor`、`upgrade --check` が必要な場合は、導入ガイドに記載した切り替え前の完全 Git SHA を使用してください。[導入ガイド](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#node-の版を選ぶ)
 
 npm 以外の管理方式、manifest のないリポジトリ、更新・復旧の場合は、[導入ガイド](docs/agents/install-okf.md)で手順を確認してください。global インストールや未導入時の `npx` は上の手順では使いません。
 
@@ -60,10 +66,10 @@ npm run okf -- render --check
 
 ### Python 版
 
-Python 3.11 以上と Git を使う場合は、選んだ仮想環境に導入できます。依存の取得には通信が必要です。再現性が必要な場合は `main` の代わりに確認済みコミット SHA を指定してください。
+Python 3.11 以上と Git を使う場合は、仮想環境に Git ソースから導入できます。依存の取得には通信が必要です。以下は Git タグ `v0.2.0` を使う例です。タグ作成前に試す場合は、`@v0.2.0` を確認済みの完全な Git コミット SHA に置き換えます。
 
 ```bash
-python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@main"
+python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@v0.2.0"
 okf init
 okf index --write
 okf lint
