@@ -19,13 +19,14 @@ related:
   - /project/decisions/0002-github-node-distribution.md
   - /agents/install-okf.md
   - /project/releases/v0.1.0.md
+  - /project/releases/v0.2.0.md
 ---
 
 # Node.js配布物をDraft Releaseで検査して公開する
 
 配布担当者向けの手順。利用者repoへの導入・初期化・更新は [導入ガイド](/agents/install-okf.md) を使う。
 この手順は main に統合済みの配布 workflow を対象とする。v0.1.0 は公開済みプレリリースで、タグは `12cdb44c2876b50bd7337a5ea20f7744a27d7802`。タグ用 Actions 全10 job と3 asset の照合を完了している。収録内容は [v0.1.0 リリースノート](/project/releases/v0.1.0.md) を参照する。
-次回版 v0.2.0 の内容は [リリースノート](/project/releases/v0.2.0.md) を参照する。準備 PR のレビュー・main 統合・その最終 SHA の CI 成功を確認し、タグ作成と公開を別途承認された工程として進める。
+v0.2.0 は公開作業以外の対象 Issue の完了と、準備 PR の `main` への統合を確認する。その時点で配布対象の完全 SHA を確定し、その SHA の `main` CI が成功した後にタグ作成へ進む。Issue #106 は、公開済み Release からの取得と照合まで確認してから完了とする。[Issue #106](https://github.com/shirashu687/okf-devkit/issues/106) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md)
 
 ## 1. レビュー済みの版とコミットを選ぶ
 
@@ -81,7 +82,7 @@ workflow全体が完了し、必要な全jobが成功したことを対象タグ
 private repoの認証情報はURL・文書・ログへ埋め込まない。公開範囲を拡げない。
 内容を確認した人が明示的に公開を承認した後、**PreReleaseとして公開し、Latestには設定しない**。Draftは非公開の準備状態、公開済みPreReleaseは利用者が取得する試行版であり、同じ状態ではない。AIがこの手順を読んだことを公開の許可と扱わない。
 
-公開前に、レビュー済みの日本語ノートからRelease本文を準備する。OKF frontmatterは本文へ含めず、予定状態の注記は実際の公開状況と照合する。公開対象の完全SHA・版・検証結果を確認してから、承認された操作として既存Draftだけを変更する。次は未実行の例。承認済みの版で `VERSION` を置き換え、レビュー済み本文ファイルのパスを指定する。
+公開前に、レビュー済みの日本語ノートから Release 本文を準備する。OKF frontmatter を除き、公開状況と検証記述を実績に合わせる。バンドル内リンクは、公開タグで固定した GitHub 上の `docs/` 内の URL に直す。公開対象の完全 SHA・版・検証結果を確認してから、承認された操作として既存 Draft だけを変更する。以下の `VERSION` と本文ファイルのパスは承認済みの値へ置き換える。
 
 ```text
 gh release edit vVERSION --repo shirashu687/okf-devkit --verify-tag --draft=false --prerelease --latest=false --notes-file REVIEWED_RELEASE_NOTES
@@ -90,6 +91,16 @@ gh release edit vVERSION --repo shirashu687/okf-devkit --verify-tag --draft=fals
 この操作でタグ、target、assetを変更・再アップロードしない。直前にDraftのID・タグ・完全SHA・3asset・全job完了を再確認し、公開後は`draft=false`、`prerelease=true`、対象タグ・asset不変を読み取り確認して結果を記録する。承認前はこのコマンドを実行しない。
 
 upload helperは各upload直前にDraft状態・ID・タグ・対象コミット・asset・sourceを再確認する。ただしGitHub APIには「Draftの場合だけuploadする」原子的条件がなく、同時publishとの競合を完全に防止できない。人はworkflow全jobが終了してからassetを確認し、それまではPublishしない。
+
+### 公開後に利用者向けの取得経路を確認する
+
+公開したタグの Release ページを開き、Assets の `okf-devkit-<version>.tgz`、`release-manifest.json`、`SHA256SUMS` を空のディレクトリに取得する。公開リポジトリでは未認証の経路で確認する。v0.2.0 の tgz を取得する例は次のとおり。
+
+```sh
+curl --fail --location --remote-name https://github.com/shirashu687/okf-devkit/releases/download/v0.2.0/okf-devkit-0.2.0.tgz
+```
+
+取得した3ファイルで manifest のリポジトリ・版・タグ・完全 SHA・tgz 名とサイズを照合し、tgz と manifest の SHA-256 が `SHA256SUMS` および公開前に確認した値と一致することを確認する。Release URL、タグが指す完全 SHA、タグ用 Actions の実行 URL、公開 URL からの取得と照合結果を Issue に記録する。[配布ファイルの照合手順](/agents/install-okf.md#公開済み-tgz)
 
 ## 5. 失敗・再実行・既存Release
 
