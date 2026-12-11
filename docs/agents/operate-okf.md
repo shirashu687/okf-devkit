@@ -9,7 +9,12 @@ generated:
   by: codex/gpt-6
   at: 2026-10-04T09:04:08Z
 code_globs:
+  - tests/test_ai_operations.py
   - src/okf_devkit/cli.py
+  - src/okf_devkit/commands/check.py
+  - src/okf_devkit/commands/affected.py
+  - src/okf_devkit/commands/sync.py
+  - src/okf_devkit/commands/backlog*.py
   - src/node/*.mjs
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
 related:
@@ -30,17 +35,26 @@ related:
 
 | 目的 | 最小経路 | 次に読む |
 | --- | --- | --- |
-| コード変更後に文書を合わせる | `affected --base <固定SHA>` → 対象と未カバーを判断 → 本文更新 → `sync` の全診断を確認 | 下記「コード変更後」 |
+| コード変更後に文書を合わせる | `check --base <固定SHA>` → 対象と未カバーを判断 → 本文更新 → `sync` の全診断を確認 | 下記「コード変更後」 |
 | 新しい文書を作る | `new doc` → 本文補完 → `index --write` → 規約を検査 | コマンド仕様の根拠コード節 |
-| 読み取りだけで点検する | `lint`、`index --check`、`stale`、`render --check` | 下記「結果の判定」 |
+| 読み取りだけで点検する | `check`（旧版は個別検査） | 下記「結果の判定」 |
 | HTMLで読む | `render`（既定 `_site/`）、必要時 `--open` | コマンド仕様の出力先節 |
 | 初めて導入する | 環境を確認 → CLI を導入 → バンドルを初期化 | [導入ガイド](/agents/install-okf.md) |
 | 導入済みの環境を更新する | 実際の設定を確認 → `upgrade --check` で比較 → 必要な差分を反映 | [更新ガイド](/agents/upgrade-existing-okf.md) |
 | backlogを使う | 利用先の課題管理規約を確認 → 採用していれば `new backlog` で作成、`backlog set` で進捗とメタデータを更新、`status --ready` で着手可能項目を確認 | [進捗更新の手順](/cli/commands.md#backlog-item-の進捗を更新する)、[閲覧](/render/backlog-progress.md) |
 
+## ローカルのBacklog
+
+機能単位で未共有のタスクを扱う場合は、対象リポジトリの課題管理ルールを先に確認する。共有済みのファイルにはローカルの除外設定が効かない。共有用の索引やログに非公開の件名を混ぜないため、既存バンドルと分ける。
+
+1. モノレポ内で未追跡の専用ディレクトリ（例 `.local-okf/`）を選び、作成前にリポジトリの `.git/info/exclude` に `/.local-okf/` を追加する。Git worktree では `git rev-parse --git-path info/exclude` で場所を確認する。
+2. 空の専用ディレクトリを作り、モノレポのルートから `okf --root .local-okf init --agent none`。以降は同じ `--root .local-okf` を付ける。既存の Backlog は移動しない。
+3. `okf --root .local-okf new backlog --title "価格の表示を直す" --index` で作成。本文を補い、`status --ready` で確認し、完了したら `backlog set B-0001 --state done --index` に実際の ID を渡す。
+4. `git check-ignore .local-okf/docs/index.md` と `git status --short --untracked-files=all` で確認する。共有側の `sync` ではこのバンドルを扱わない。ローカルのファイルは Git から復元できないため、必要なバックアップは別途保存する。
+
 ## コード変更後
 
-`affected --base <固定SHA>` で変更したコードを調べ、`code_globs` が一致する文書の本文を実装と照合する。対応する文書がない変更パス、`code_globs` のない文書、README などバンドル外の文書も確認する。
+`check --base <固定SHA>`（旧版は `affected --base <固定SHA>`）で変更したコードを調べ、`code_globs` が一致する文書の本文を実装と照合する。対応する文書がない変更パス、`code_globs` のない文書、README などバンドル外の文書も確認する。
 
 外部コードは `okf.yml` の `code_sources` に登録する。反映済み SHA がある場合は `affected --source <ソース名>` で文書と未カバーパスを調べる。基準を明示して調べる場合は `affected --source <ソース名> --base <固定SHA>` を使う。「差分未確認」が出た場合は、対象のチェックアウトと比較対象が手元にあるか確認する。 [外部コードソースの設定](/cli/commands.md)
 

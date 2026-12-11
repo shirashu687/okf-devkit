@@ -8,6 +8,9 @@ layer: shared
 generated:
   by: devin/swe-2-max
   at: 2026-09-14T15:25:14Z
+code_globs:
+  - src/okf_devkit/defaults.yml
+  - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
 related:
   - /AGENTS.md
   - /agents/issue-tracker.md

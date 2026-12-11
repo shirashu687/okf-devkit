@@ -51,7 +51,7 @@ def _common_option_value(value: str) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="okf", description="OKF バンドルを開発リポジトリで運用する CLI"
+        prog="okf", description="日常操作: init で導入 → check で読み取り点検 → 本文を直して sync で目次・履歴を更新"
     )
     parser.add_argument(
         "--config", type=_common_option_value, help=f"設定ファイルのパス（既定: プロジェクトルートの {CONFIG_FILENAME}）"
@@ -62,6 +62,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"okf-devkit {__version__}", help="実行中の版を表示する")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    check = sub.add_parser("check", help="規約・目次・HTML・鮮度を読み取り点検する")
+    check.add_argument("--base", help="変更前のコミット。--paths と併用不可")
+    check.add_argument("--paths", nargs="+", help="確認する変更パス。--base と併用不可")
+
     p_init = sub.add_parser("init", help="OKF バンドルと設定一式を生成する")
     p_init.add_argument("--bundle-root", default="docs", help="バンドルのルート（既定: docs）")
     p_init.add_argument("--site-name", help="ドキュメントの表示名（既定: ルートのディレクトリ名）")
@@ -69,7 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--layer", action="append", metavar="NAME=GLOB[:DIR]",
         help="層とコード配置の対応（例: appclient=src/appClient/**:appClient）。層名は英小文字・数字で始まり - _ も使用可。shared は予約名、重複不可",
     )
-    p_init.add_argument("--agent", metavar="AGENTS", help="hook の対象（claude,codex,copilot / all / none。既定: all）")
+    p_init.add_argument("--agent", metavar="AGENTS", help="hook の対象（claude,codex,copilot / all / none。既定: none）")
     p_init.add_argument("--runner", metavar="COMMAND", help="生成する案内で使う CLI の起動表記（既定: okf）")
     p_init.add_argument("--force", action="store_true", help="既存ファイルを上書きする（エージェント設定と .gitignore は保持）")
 
@@ -146,7 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("doctor", help="導入状態を読み取り専用で診断する")
     p_upgrade = sub.add_parser("upgrade", help="インストール済み版の scaffold と比較する")
     p_upgrade.add_argument("--check", action="store_true", required=True, help="差分を表示する（書き込みなし）")
-    p_upgrade.add_argument("--agent", metavar="AGENTS", help="hook の対象（claude,codex,copilot / all / none。既定: all）")
+    p_upgrade.add_argument("--agent", metavar="AGENTS", help="hook の対象（claude,codex,copilot / all / none。既定: none）")
     p_upgrade.add_argument("--runner", metavar="COMMAND", help="生成する案内で使う CLI の起動表記（既定: okf）")
 
     p_status = sub.add_parser("status", help="backlog の集計")
@@ -179,6 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
         "backlog set": "okf backlog set B-0001 --state done --index",
         "backlog migrate": "okf backlog migrate B-0001",
         "status": "okf status --format json / okf status --ready",
+        "check": "okf check --paths src/main.js",
         "doctor": "okf doctor",
         "upgrade": "okf upgrade --check",
         "render": "okf render --check",
@@ -188,6 +193,7 @@ def build_parser() -> argparse.ArgumentParser:
               "  --root DIR     プロジェクトルート\n"
               "  --config FILE  設定ファイルのパス")
     notes = {
+        "check": "要確認なら終了値1。変更対象は任意指定。",
         "affected": "ローカルの初回コミット前は作業ツリーだけを調べます。main がなければ実在する基準または変更パスを指定します。",
         "log": "初回コミット前は履歴の追記をスキップします。",
     }

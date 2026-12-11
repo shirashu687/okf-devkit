@@ -9,9 +9,10 @@ generated:
   by: codex/gpt-6
   at: 2026-10-04T07:26:56Z
 code_globs:
-  - src/node/*.mjs
   - package.json
-  - tests/node/*.mjs
+  - node/cli.mjs
+  - src/node/runtime.mjs
+  - tests/node/compatibility.test.mjs
 related:
   - /cli/node-runtime.md
 ---

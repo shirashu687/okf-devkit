@@ -87,7 +87,7 @@ class InitTests(OkfTestCase):
 
     def test_generated_agent_settings_launch_advisory_hook_and_ignore_output(self) -> None:
         self.git_init()
-        run_init()
+        run_init(agent="all")
         claude = json.loads(self.read(".claude/settings.json"))["hooks"]["Stop"][0]["hooks"][0]
         codex = json.loads(self.read(".codex/hooks.json"))
         copilot = json.loads(self.read(".github/hooks/okf-render.json"))
@@ -121,7 +121,7 @@ class InitTests(OkfTestCase):
         for rel in files:
             self.write(rel, "user content\n")
         for force in (False, True):
-            out = run_init(force=force)
+            out = run_init(agent="all", force=force)
             for rel in files:
                 self.assertEqual("user content\n", self.read(rel), rel)
             self.assertIn("既存のエージェント設定は保持", out)
@@ -130,7 +130,7 @@ class InitTests(OkfTestCase):
     @unittest.skipIf(os.name == "nt", "POSIX launcher test")
     def test_generated_launchers_fail_open_before_adapter_starts(self) -> None:
         self.git_init()
-        run_init()
+        run_init(agent="all")
         settings = [json.loads(self.read(".claude/settings.json"))["hooks"]["Stop"][0]["hooks"][0]["command"],
                     json.loads(self.read(".codex/hooks.json"))["hooks"]["Stop"][0]["hooks"][0]["command"],
                     json.loads(self.read(".github/hooks/okf-render.json"))["hooks"]["agentStop"][0]["bash"]]
@@ -160,7 +160,7 @@ class InitTests(OkfTestCase):
     @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "Windows PowerShell unavailable")
     def test_generated_windows_launchers_launch_advisory_hook_and_report_unavailable_adapter(self) -> None:
         self.git_init()
-        run_init()
+        run_init(agent="all")
         claude = json.loads(self.read(".claude/settings.json"))["hooks"]["Stop"][0]["hooks"][0]
         copilot = json.loads(self.read(".github/hooks/okf-render.json"))["hooks"]["agentStop"][0]["powershell"]
         codex = json.loads(self.read(".codex/hooks.json"))["hooks"]["Stop"][0]["hooks"][0]["commandWindows"]
@@ -197,7 +197,7 @@ class InitTests(OkfTestCase):
             except OSError as exc:
                 self.skipTest(f"symlink creation unavailable: {exc}")
             with self.assertRaises(okf.OkfError):
-                run_init()
+                run_init(agent="all")
             self.assertFalse((Path(outside) / "settings.json").exists())
 
     def test_shared_log_matches_config_and_write_does_not_create_another(self) -> None:

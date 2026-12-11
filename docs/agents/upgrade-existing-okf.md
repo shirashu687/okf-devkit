@@ -10,6 +10,10 @@ generated:
   at: "2026-11-27T00:00:00Z"
 code_globs:
   - src/node/scaffold.mjs
+  - src/node/runtime.mjs
+  - src/node/setup-checks.mjs
+  - src/okf_devkit/commands/setup_checks.py
+  - package.json
   - src/okf_devkit/commands/init.py
   - src/okf_devkit/scaffold/**
 related:
@@ -23,6 +27,14 @@ related:
 # 既存リポジトリの okf-devkit を更新する
 
 導入先の設定を読み、更新する箇所を確認する。CLI の配布版は okf-devkit v0.2.0 のように表し、バンドルが使う仕様はルートの `index.md` に OKF 0.3 のように記録する。CLI を更新した後も、バンドルの版は別途変更を指定するまで維持する。配布前に試す場合は対象機能を含むレビュー済みの完全 SHA を選ぶ。[公開版の取得手順](/agents/install-okf.md)
+
+## v0.2.0 から check 対応版へ
+
+1. 作業ツリーとローカル専用のファイルを別々に退避する。今の CLI の固定版、ファイル型 Backlog の件数・状態（`status --format json`）と `status --ready` を控える。未追跡のタスクは Git の履歴から戻せない。
+2. 導入先の管理方式で対象の固定版へ更新し、`check --help` で機能の有無を確認する。未公開の変更を試す場合はレビュー済みの完全なコミット SHA を使う。新しい設定キーや Backlog のデータ変換は不要。既存の登録やファイルはそのまま使える。
+3. 旧版で引数なしの初期化をした場合は `upgrade --check --agent all` で従来の構成と比較する。新規の既定は `none`。今後も全登録するスクリプトには `--agent all`、Codex だけなら `--agent codex` を指定する。登録先を減らしても既存設定は自動削除されない。再初期化や `--force` は不要。
+4. 作業ガイドの読み取り手順を `check` にまとめ、実コードを `check --paths` に渡して対応文書と指摘を確認する。過去の `Project Overview` の状態は自動変更されない。記入例が残るものは本文を補う。Backlog の状態と着手可能な項目を更新前と比較する。
+5. 戻す場合は固定版と lockfile、変更した案内・設定を退避時の内容に戻す。追加したタスクや並行編集は保持する。旧版では `affected`、`lint`、`index --check`、`stale`、`render --check` で個別に確認する。
 
 ## v0.2.0 へ更新する前に
 

@@ -3,7 +3,7 @@ type: Project Overview
 title: <プロジェクトの名前>
 description: <プロジェクトの目的を一文で説明する。>
 tags: [<layer>, overview]
-status: stable
+status: draft
 layer: <client | server | batch | shared>
 generated:
   by: process:okf-cli

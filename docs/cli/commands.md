@@ -16,6 +16,7 @@ code_globs:
   - src/okf_devkit/source_sync.py
   - tests/test_cli_facade.py
   - src/okf_devkit/commands/stale.py
+  - src/okf_devkit/commands/check.py
   - src/okf_devkit/diagnostics.py
   - src/node/diagnostics.mjs
   - src/okf_devkit/commands/affected.py
@@ -59,6 +60,7 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 
 | コマンド | 入力・結果 | 書き込み条件 |
 |---|---|---|
+| check | 規約・目次・HTML生成可否・鮮度を点検。`--base` または `--paths` でローカルの変更を逆引き | 読み取り専用。要確認または検査失敗で exit 1 |
 | init | バンドル、設定、テンプレートを初期配置。`--agent` で hook を選び、`--runner` で案内の起動表記を選ぶ | 既存ファイルは通常スキップ。エージェント設定と `.gitignore` は `--force` でも保持 |
 | --version | 実行中のパッケージの版を表示 | なし。プロジェクト設定は不要 |
 | doctor | CLI の実体と版、設定、層の glob、hook 登録、Git 除外、旧 HTML 候補を表示 | なし。設定や層の定義を読めなければ exit 1 |
@@ -91,6 +93,14 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 `init --force` は既存の OKF 設定、文書やhookスクリプトを置換する。エージェント設定と `.gitignore` は例外で、常に保持する。設定の部分更新や新しい案内の移行に使わず、既存ファイルとの必要な差分だけを確認して更新する。初回導入時の登録と既存設定への追加は [終了hookの手順](/agents/completion-hooks.md) を参照する。
 
 `upgrade --check` は、生成ガイドの frontmatter の生成時刻と、その時刻を含む初期化時のハッシュ値を比較から除く。来歴が分からない差分はファイル単位で手動確認として表示する。必要な変更は配布 scaffold と照合する。hook と Git 除外の追記箇所は [終了hookの手順](/agents/completion-hooks.md) を参照する。既存の初期化で `--runner` や `--agent` を指定した場合は、比較時にも同じ値を渡せる。`doctor` の hook 診断は設定の読み取り結果で、実行環境の確認には製品側のイベント検証を使う。
+
+## まとめて点検する
+
+`okf check` はプロジェクト規約を含む厳格な lint（目次の検査 L13 を含む）、HTML の生成検査、鮮度の検査を実行する。OKF 0.3 でもプロジェクト規約を検査する。ファイルの生成・更新やブラウザの起動は行わない。既知の警告も含めた全体点検であり、ベースラインによる差分比較は下記の個別コマンドを使う。
+
+- 差分の調査は任意。`okf check --base <変更前のSHA>` または `okf check --paths src/main.js` で `affected` と同じ候補と未カバーを確認できる。指定は片方だけ。パスはリポジトリ相対で、削除済みパスも照合できる。層の skip 設定を適用する。外部ソースの差分には `affected --source` を使う。
+- lint のエラー・警告、HTML の警告、鮮度の警告、外部履歴の未確認、未カバーのいずれかがあれば終了値1。実行エラーも失敗として扱う。更新時期の警告は同じ文書ごとにまとめ、その他の情報通知は件数で表示する。個別の根拠は `okf stale` で確認する。
+- 候補があるだけでは失敗しない。終了値0でも本文の内容や人による検証は保証しない。AI は候補と実装を照合し、本文を修正してから `sync` で目次と設定済み履歴を更新し、再点検する。
 
 ## 既知の警告を除いて検査する
 

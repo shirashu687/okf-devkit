@@ -11,7 +11,7 @@ generated:
 code_globs:
   - package.json
   - package-lock.json
-  - src/node/*.mjs
+  - node/cli.mjs
   - .github/workflows/release.yml
   - scripts/release-*.mjs
   - scripts/package-smoke.mjs

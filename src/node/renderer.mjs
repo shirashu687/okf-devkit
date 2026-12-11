@@ -509,5 +509,5 @@ export async function cmdRender(b, args, open = openBrowser) {
       catch { console.error(`warn: ブラウザを開けません: ${url}`); }
     }
   }
-  return 0;
+  return args.failWarnings && report.warnings.length ? 1 : 0;
 }

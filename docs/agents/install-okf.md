@@ -9,9 +9,15 @@ generated:
   by: codex/gpt-6
   at: 2026-10-29T15:09:10Z
 code_globs:
+  - README.md
   - package.json
   - package-lock.json
-  - src/node/*.mjs
+  - src/node/runtime.mjs
+  - src/node/scaffold.mjs
+  - src/node/setup-checks.mjs
+  - src/okf_devkit/commands/init.py
+  - src/okf_devkit/commands/check.py
+  - src/node/check.mjs
   - src/okf_devkit/scaffold/hooks/*
   - .github/workflows/release.yml
   - scripts/release-*.mjs
@@ -39,7 +45,7 @@ related:
 1. **対象repoを調べる。** 手順1で既存の指示・パッケージ管理・OKF導入状態を確認し、実在するソースディレクトリからレイヤーと `code_globs` の候補を決める。`app=src/**` を一律に使わない。
 2. **固定版をローカル導入する。** 手順2〜4に従い、既存の管理方式で導入してCLIの実体と由来を確認する。manifestがない場合は手順2の具体案を確認する。導入済みなら重ねて初期化せず、必要な差分を調べる。
 3. **設定と文書を初期配置する。** 手順5の `init` を対象repoに合わせて実行し、`okf.yml`、バンドルの `AGENTS.md`・`CONVENTIONS.md`・テンプレート・層別logを確認する。既存docsがある場合は配置と衝突を先に調べ、既存文書を一括変換しない。新規バンドルには、実コードを根拠に `code_globs` を持つ最小の概要文書を作り、雛形の本文を補完する。作成方法は [日常操作ガイド](/agents/operate-okf.md) を参照する。
-4. **利用中のAIの入口へつなぐ。** 対象repoのルート `AGENTS.md`、`CLAUDE.md` 等の既存の入口へ、バンドルの `AGENTS.md` を読む案内と実際のCLI呼び出し方を必要な範囲だけ追記する。入口がなければ利用中のAIに合うものを作る。次回のコード変更時に `affected --base <変更前の固定SHA>` から文書更新へ進めるよう案内する。パスは選んだバンドル配置へ合わせ、既存ルールを保持する。okf-devkit開発用の `harness/` やルートの指示全文をコピーしない。
+4. **利用中のAIの入口へつなぐ。** 対象repoのルート `AGENTS.md`、`CLAUDE.md` 等の既存の入口へ、バンドルの `AGENTS.md` を読む案内と実際のCLI呼び出し方を必要な範囲だけ追記する。入口がなければ利用中のAIに合うものを作る。次回のコード変更時に `check --base <変更前の固定SHA>`（旧版は `affected --base`） から文書更新へ進めるよう案内する。パスは選んだバンドル配置へ合わせ、既存ルールを保持する。okf-devkit開発用の `harness/` やルートの指示全文をコピーしない。
 5. **生成物と動作を確認する。** 手順5の索引生成・検査に加えて `index --check` と対象repoで必須の既存テストを実行する。HTMLの出力先とGit除外を確認して `render` を実行し、閲覧先を報告する。選んだ版のhook生成・登録状態を確認し、実AIイベントの検証とCLI単体の検証を区別する。人による信頼設定が必要なら、その操作を案内する。
 
 ### セットアップの完了条件
@@ -47,7 +53,7 @@ related:
 | 確認対象 | 完了の根拠 |
 | --- | --- |
 | CLI | 導入元の完全SHAまたは配布物、lockfile、実行したCLIの実体を確認し、`--help` が成功する |
-| 設定と文書 | 実ソースとレイヤーが対応し、新規バンドルには本文と `code_globs` を補完した文書がある。既存の利用者編集を保持している |
+| 設定と文書 | 実ソースとレイヤーが対応し、新規バンドルには本文と `code_globs` を補完した文書がある。実在するファイルを `check --paths`（旧版は `affected --paths`）に渡し、その文書が表示される。既存の利用者編集を保持している |
 | AI向け入口 | 利用中のAIの入口から、実在するバンドルの規約と実CLIの使い方を参照できる |
 | 検証 | `index --write`、`lint`、`index --check`、`render --check`、`render` と対象repoの必須テストの結果を個別に確認する。警告も対応または残件として報告する |
 | 引継ぎ | 変更ファイル、日常操作、HTML閲覧先、復旧方法、人の操作待ち・未検証範囲を報告する |
@@ -183,14 +189,14 @@ globalの場合もbin shim/対象packageを解決してNode版であることを
 
 ```powershell
 # app と src/** は対象repoへ合わせる
-node node_modules/okf-devkit/node/cli.mjs init --layer "app=src/**"
+node node_modules/okf-devkit/node/cli.mjs init --agent none --layer "app=src/**"
 node node_modules/okf-devkit/node/cli.mjs index --write
 node node_modules/okf-devkit/node/cli.mjs lint
 node node_modules/okf-devkit/node/cli.mjs index --check
 node node_modules/okf-devkit/node/cli.mjs render --check
 ```
 
-使えるオプションは導入した版の `init --help` で確認する。対応版では `--agent codex` のように選んだ製品の設定を新規作成する。既定は全対応製品で、`--agent none` は登録を省く。`--runner "node node_modules/okf-devkit/node/cli.mjs"` を渡すと、生成する案内の起動表記を揃えられる。
+使えるオプションは導入した版の `init --help` で確認する。対応版では `--agent codex` のように選んだ製品の設定を新規作成する。開発版の既定は登録なし。v0.2.0 では全製品が既定なので、登録しない場合は `--agent none` を明示する。`--runner "node node_modules/okf-devkit/node/cli.mjs"` を渡すと、生成する案内の起動表記を揃えられる。
 
 `init` は既存ファイルをスキップする。`--force` を指定すると既存の生成物を置き換えるが、エージェント設定と `.gitignore` は保持する。導入済みの `okf.yml` や文書、hook は、変更前との差分を見て管理元が分かる箇所だけを更新する。利用者の編集と競合したら、変更を止めて調整する。[既存リポジトリの更新ガイド](/agents/upgrade-existing-okf.md)
 AI設定・終了hookは [終了hook手順](/agents/completion-hooks.md) の製品別対応と信頼を確認し、repo内の承認済み箇所だけを扱う。global hookは変更しない。
@@ -208,8 +214,8 @@ AI設定・終了hookは [終了hook手順](/agents/completion-hooks.md) の製�
 - [日常操作ガイド](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/operate-okf.md) と導入済み CLI の help で手順を確認する。
 - リポジトリルートから `node node_modules/okf-devkit/node/cli.mjs` を実行する。
 - 文書や初期化の出力にある `okf ...` はこの起動表記に置き換える。CLI の自動取得を避けるため `npx okf` は使わない。
-- 変更の影響は `affected --paths <変更パス>`、HTML は `render --check` を起動表記の後に指定する。
-- 索引は `node node_modules/okf-devkit/node/cli.mjs index --write`、検査は `node node_modules/okf-devkit/node/cli.mjs lint` を実行する。
+- `check --paths <変更パス>` で点検し、実装に合わせて本文を更新する。目次と設定済み履歴の更新には `sync` を使う。
+- `check` のない旧版は `affected --paths <変更パス>`、`lint`、`index --check`、`stale`、`render --check` で確認する。
 ```
 
 バンドルの位置が異なる場合はリンクも合わせる。Yarn 4 Plug'n'Play では起動表記を `yarn run -B okf`、Python 版では `python -m okf_devkit.cli` に替える。

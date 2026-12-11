@@ -47,6 +47,7 @@ node node/cli.mjs --root "C:/path/to/project" lint
 | コマンド | 振る舞い |
 | --- | --- |
 | --version | 実行した CLI のバージョンを表示 |
+| check | 規約・目次・HTML・鮮度を点検し、任意の変更パスから本文の確認候補を表示 |
 | init | 設定、文書、hook を生成。`--agent` で登録先、`--runner` で案内の起動表記を指定 |
 | doctor | CLI の実体、設定、層、hook 登録、Git 除外、旧 HTML の候補を表示 |
 | upgrade --check | 導入先のファイルを配布時の雛形と比較し、差分を表示 |

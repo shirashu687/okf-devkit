@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "e746572adce24f3c9f252e9ecdfdd54dc6ba9b32",
+  "worklog": "harness/state/journal/issue-111.md",
+  "changes": [
+    {
+      "path": "tests/test_ai_operations.py",
+      "reason": "両CLIで読み取り専用、未カバー、引数競合、未完成の概要を検証"
+    },
+    {
+      "path": "tests/test_init.py",
+      "reason": "全製品設定の起動・保護テストで --agent all を明示"
+    },
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "新既定と全製品登録の互換性、実Git差分と更新警告の集約を検証"
+    }
+  ]
+}

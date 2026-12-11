@@ -18,9 +18,9 @@ AGENT_SETTINGS = {
 
 
 def _selected_agents(value: str | None) -> list[str]:
-    if value is None or value == "all":
+    if value == "all":
         return list(AGENT_SETTINGS)
-    if value == "none":
+    if value is None or value == "none":
         return []
     names = [name.strip() for name in value.split(",")]
     if any(name not in AGENT_SETTINGS for name in names) or len(set(names)) != len(names):
@@ -226,8 +226,8 @@ def cmd_init(repo_root: Path, args, *, scaffold_dir: Path | None = None, scaffol
     print()
     print("次の手順:")
     print(f"  1. {runner} index --write で目次を生成する")
-    print(f"  2. {runner} lint で規約を確認する")
-    print(f"  3. {runner} render で HTML を生成する")
+    print(f"  2. 実コードがあれば {runner} new doc --help を参照し、--code-globs で対応づけ、本文を補完して目次を再生成する")
+    print(f"  3. {runner} check で点検する。コードがあれば --paths に実際のパスを指定する")
     print(f"  必要な場合だけ {CONFIG_FILENAME} と {bundle_root}/CONVENTIONS.md を調整する")
     print("  エージェント設定と .gitignore の出力を確認する")
     return 0

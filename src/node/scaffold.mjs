@@ -27,8 +27,8 @@ export const agentSettings = new Map([
 ]);
 
 function selectedAgents(value) {
-  if (value === undefined || value === "all") return [...agentSettings.keys()];
-  if (value === "none") return [];
+  if (value === "all") return [...agentSettings.keys()];
+  if (value === undefined || value === "none") return [];
   const names = value.split(",").map((name) => name.trim());
   if (names.some((name) => !agentSettings.has(name)) ||
       new Set(names).size !== names.length)
@@ -250,7 +250,7 @@ export function cmdInit(repo, args) {
   if (agents.length)
     console.log("利用するエージェントで hook の信頼設定と実行権限を確認してください。");
   console.log(
-    `\n次の手順:\n  1. ${runner} index --write で目次を生成する\n  2. ${runner} lint で規約を確認する\n  3. ${runner} render で HTML を生成する\n  必要な場合だけ okf.yml と ${bundle}/CONVENTIONS.md を調整する\n  エージェント設定と .gitignore の出力を確認する`,
+    `\n次の手順:\n  1. ${runner} index --write で目次を生成する\n  2. 実コードがあれば ${runner} new doc --help を参照し、--code-globs で対応づけ、本文を補完して目次を再生成する\n  3. ${runner} check で点検する。コードがあれば --paths に実際のパスを指定する\n  必要な場合だけ okf.yml と ${bundle}/CONVENTIONS.md を調整する\n  エージェント設定と .gitignore の出力を確認する`,
   );
   return 0;
 }

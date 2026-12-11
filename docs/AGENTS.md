@@ -43,9 +43,9 @@ related:
 
 目的に合う操作を選び、コマンドの引数、書き込み先、終了コードを確認する。[AI の日常操作](/agents/operate-okf.md) · [コマンド仕様](/cli/commands.md)
 
-- コード変更後: `affected --base <固定SHA>` の対象と未カバーを確認し、code_globs未設定・バンドル外も照合する。本文を更新し、`sync` のindex/log/lint/staleを個別に確認する。
+- コード変更後: `check --base <固定SHA>`（影響のみ調べるなら `affected --base <固定SHA>`） の対象と未カバーを確認し、code_globs未設定・バンドル外も照合する。本文を更新し、`sync` のindex/log/lint/staleを個別に確認する。
 - 新規文書: `new doc` で根拠コードを指定し、本文を補完して `index --write` → `lint`。型とテンプレートは執筆規約を参照する。
-- 読み取り点検: `lint` / `index --check` / `stale` / `render --check`。syncは書き込むため使わない。
+- 読み取り点検: `check`。変更時は `--base <固定SHA>` または `--paths <パス>` を付ける。syncは書き込むため使わない。
 - 閲覧: `render`（既定 `_site/`）、必要時 `--open`。旧HTMLの整理は別の明示操作。
 - 初回導入はインストールと初期化を別々に確認する。[導入ガイド](/agents/install-okf.md)
 - 導入済みのリポジトリは設定を調べ、必要な差分を確認してから反映する。[更新ガイド](/agents/upgrade-existing-okf.md)
