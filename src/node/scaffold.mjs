@@ -123,9 +123,9 @@ function parseLayers(specs) {
   return layers;
 }
 
-export function scaffoldPlan(repo, args, layers = parseLayers(args.layer), { allowRepoRoot = false } = {}) {
+export function scaffoldPlan(repo, args, layers = parseLayers(args.layer), { comparing = false } = {}) {
   const rawBundle = slash(args.bundleRoot ?? "docs").trim().replace(/\/+$/, "");
-  const bundle = allowRepoRoot && rawBundle === "." ? "." : validDir(rawBundle);
+  const bundle = comparing && rawBundle === "." ? "." : validDir(rawBundle);
   const site = (args.siteName || path.basename(repo)).trim() || "Project";
   const agents = selectedAgents(args.agent);
   const runner = args.runner?.trim() ?? "okf";
@@ -186,8 +186,11 @@ export function scaffoldPlan(repo, args, layers = parseLayers(args.layer), { all
   ];
   for (const file of fs
     .readdirSync(path.join(dataDir, "scaffold/templates"))
-    .sort(compare))
+    .sort(compare)) {
+    if (file !== "backlog-item.md" && !args.templates &&
+        !(comparing && fs.lstatSync(path.join(repo, bundle, "_templates", file), { throwIfNoEntry: false }))) continue;
     plan.push([`${bundle}/_templates/${file}`, expand(scaffold(`templates/${file}`))]);
+  }
   for (const file of fs
     .readdirSync(path.join(dataDir, "scaffold/hooks"))
     .sort(compare))
@@ -271,7 +274,9 @@ export function cmdNew(b, args) {
   const template = b.cfg.templates[type];
   if (!template)
     throw new OkfError(`type '${type}' に対応するテンプレートがありません`);
-  const templatePath = path.resolve(b.root, template);
+  let templatePath = path.resolve(b.root, template);
+  if (b.builtinTemplates.has(type) && !fs.lstatSync(templatePath, { throwIfNoEntry: false }))
+    templatePath = path.join(dataDir, "scaffold/templates", b.builtinTemplates.get(type));
   if (!fs.existsSync(templatePath))
     throw new OkfError("テンプレートがありません: " + template + "。配布テンプレートをバンドルに追加してください");
   let text = read(templatePath);

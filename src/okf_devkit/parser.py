@@ -75,6 +75,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_init.add_argument("--agent", metavar="AGENTS", help="hook の対象（claude,codex,copilot / all / none。既定: none）")
     p_init.add_argument("--runner", metavar="COMMAND", help="生成する案内で使う CLI の起動表記（既定: okf）")
+    p_init.add_argument("--templates", action="store_true", help="全雛形を配置する（既定は Backlog のみ）")
     p_init.add_argument("--force", action="store_true", help="既存ファイルを上書きする（エージェント設定と .gitignore は保持）")
 
     p_index = sub.add_parser("index", help="index.md を再生成する")

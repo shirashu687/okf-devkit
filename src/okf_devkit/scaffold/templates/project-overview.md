@@ -4,7 +4,7 @@ title: <プロジェクトの名前>
 description: <プロジェクトの目的を一文で説明する。>
 tags: [<layer>, overview]
 status: draft
-layer: <client | server | batch | shared>
+layer: <{{LAYER_EXAMPLE}}>
 generated:
   by: process:okf-cli
   at: <YYYY-MM-DDTHH:MM:SSZ>

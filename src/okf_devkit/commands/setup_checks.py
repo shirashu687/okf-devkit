@@ -161,7 +161,7 @@ def cmd_upgrade(bundle: Bundle, args) -> int:
     plan, *_ = scaffold_plan(root, Namespace(
         bundle_root=bundle_root,
         site_name=bundle.site_name, agent=args.agent, runner=args.runner,
-    ), layers=layers, allow_repo_root=True)
+    ), layers=layers, comparing=True)
     counts = dict.fromkeys(("一致", "追加候補", "差分あり（手動確認）", "比較不能（手動確認）"), 0)
     for file, expected, _ in plan:
         timestamped = file in (f"{bundle_root}/AGENTS.md", f"{bundle_root}/CONVENTIONS.md")

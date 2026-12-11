@@ -71,7 +71,7 @@ class FindProjectRootTests(OkfTestCase):
 
 class InitTests(OkfTestCase):
     def test_creates_config_bundle_templates_and_hooks(self) -> None:
-        run_init(site_name="Demo", layer=["client=app/client/**"])
+        run_init(site_name="Demo", layer=["client=app/client/**"], templates=True)
 
         for rel in (
             "okf.yml",

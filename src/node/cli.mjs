@@ -25,7 +25,7 @@ import { cmdBacklog } from "./backlog.mjs";
 import { cmdRender } from "./renderer.mjs";
 
 const commands = {
-  init: "bundle-root site-name layer* force! agent runner",
+  init: "bundle-root site-name layer* force! templates! agent runner",
   check: "base paths+",
   index: "write! check! quiet!",
   log: "write! source range layer dry-run!",
@@ -56,6 +56,7 @@ const helpPages = {
       ["--layer NAME=GLOB[:DIR]", "層とコード配置の対応（例: appclient=src/appClient/**:appClient）。層名は英小文字・数字で始まり - _ も使用可。shared は予約名、重複不可", false],
       ["--agent AGENTS", "hook の対象（claude,codex,copilot / all / none。既定: none）", false],
       ["--runner COMMAND", "生成する案内で使う CLI の起動表記（既定: okf）", false],
+      ["--templates", "全雛形を配置する（既定は Backlog のみ）", false],
       ["--force", "既存ファイルを上書きする（エージェント設定と .gitignore は保持）", false],
     ],
     epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf init --site-name MyProject",
