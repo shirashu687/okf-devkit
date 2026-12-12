@@ -6,8 +6,8 @@ tags: [decision, node, distribution]
 status: stable
 layer: shared
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T09:15:06Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
   - package.json
   - package-lock.json
@@ -44,7 +44,7 @@ Python版は継続し、[0001](/project/decisions/0001-node-runtime.md)の独立
 ## 決定
 
 本体はnpmへ公開せず、GitHubの完全Git SHAまたは公開済みReleaseの固定tgzを使う。
-Node.js 22以上・npm・Gitを前提とし、欠けている場合は利用者に手動導入を依頼する。Node同梱exeは作らない。
+決定時は Node.js 22 以上・npm・Gitを前提とし、欠けている場合は利用者に手動導入を依頼する。Node同梱exeは作らない。
 v0.2.0 以降の最低要件は [0005](/project/decisions/0005-node24-minimum.md) で Node.js 24 に変更した。
 依存パッケージのnpmレジストリからの取得は認める。
 本体の `package.json` は `private: true` としてnpm publishを拒否する。`npm pack` とGit依存としての導入は許容し、GitHub配布という承認済み方針を保つ。
@@ -54,7 +54,7 @@ v0.2.0 以降の最低要件は [0005](/project/decisions/0005-node24-minimum.md
 AIは導入・更新を明示的に依頼された回だけ支援し、自動更新機構を置かない。
 
 タグを契機とするGitHub Actionsで一度作ったtgzを検査し、その同じバイト列とSHA-256をDraft Releaseへ添付する。
-Draftの内容とCIを人が確認して公開する。workflow追加だけではReleaseは存在せず、例示URLを実在する成果として扱わない。
+Draftの内容とCIを人が確認して公開する。公開済みの例は [v0.2.0 の配布記録](https://github.com/shirashu687/okf-devkit/issues/106)。同じ版番号でも未配布の機能が必要な場合は完全 SHA を指定し、固定 tgz と区別する。
 タグ・版番号の対応と重複時の拒否を検査し、既存配布物の上書きや自動publishは行わない。
 upload直前にDraft状態・ID・タグ・対象コミット・asset・取得元を再確認する。ただしGitHub upload APIには「Draftの場合だけuploadする」という原子的条件がなく、同時publishを完全に防ぐ保証はない。人はworkflowの全job完了とDraftのasset確認後にのみPublishする。既に公開済みのReleaseは読み取り照合だけに留める。
 

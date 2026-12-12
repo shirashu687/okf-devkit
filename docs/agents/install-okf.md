@@ -6,9 +6,10 @@ tags: [agents, node, distribution, how-to]
 status: draft
 layer: shared
 generated:
-  by: codex/gpt-6
-  at: 2026-10-29T15:09:10Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
+  - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - README.md
   - package.json
   - package-lock.json
@@ -62,11 +63,11 @@ related:
 
 ## 配布状況と導入経路
 
-公開済みの v0.1.0 プレリリースは、固定 URL から tgz を取得できる。同梱 README にある古い PyPI 例や公開状況の記述については、このガイドの手順を使う。収録機能はリリースノートで確認する。[GitHub Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.1.0) · [リリースノート](/project/releases/v0.1.0.md)
+[v0.2.0 プレリリース](https://github.com/shirashu687/okf-devkit/releases/tag/v0.2.0) から固定 tgz を取得できる。この版には `check` と `init --templates` は含まれない。配布済みの機能は [リリースノート](/project/releases/v0.2.0.md) で確認する。
 
 ### Node の版を選ぶ
 
-- **Node.js 24 以上に移行できる場合**。開発環境、CI、hook の実行環境を先に更新し、v0.2.0 の公開後はその固定 tgz を選ぶ。公開前に試す場合は、必要な機能を含むレビュー済みの完全 Git SHA を指定する。[更新手順](/agents/upgrade-existing-okf.md) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md)
+- **Node.js 24 以上に移行できる場合**。開発環境、CI、hook の実行環境を先に更新し、v0.2.0 の固定 tgz を選ぶ。開発版を試す場合は、必要な機能を含むレビュー済みの完全 Git SHA を指定する。[更新手順](/agents/upgrade-existing-okf.md) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md)
 - **Node.js 22 を継続する場合**。最後の公開配布物は v0.1.0 プレリリースの固定 tgz。OKF 0.3、`doctor`、`upgrade --check` が必要なら、切り替え前の完全 Git SHA `cee6f0558aa4a3cfb07857f0351def80ab1496a4` を「開発版の Git SHA」の手順に指定できる。この SHA は Linux の Node.js 22.23.5 で CLI 起動と既存 Node テストを確認した開発版。いずれの方法でも導入先の lockfile を保持する。
 
 Node.js 22 の公式サポート終了予定日は 2027年4月30日。タグ作成から公開までは配布担当者向けの手順に従う。[Node.js 公式日程](https://github.com/nodejs/Release#release-schedule) · [公開手順](/agents/release-node.md)
@@ -103,38 +104,38 @@ Python版やglobal版の `okf` がある場合、解決されたパス・起動�
 
 ### 公開済み tgz
 
-GitHub Release の版・asset 名・URL と SHA-256 を確認する。v0.1.0 では以下の3ファイルを取得できる。v0.2.0 の公開後は対象 Release から同じ3種類のファイルを取得し、その Release のタグが指すコミット、配布 manifest、SHA256SUMS を使って照合する。以下の取得 URL・コミット・チェックサムは v0.1.0 の例。
+GitHub Release から次の3ファイルを取得する。以下は v0.2.0 の例。別の版では取得 URL、タグが指すコミット、ファイル名、チェックサムもその版のものに切り替える。
 
 ```powershell
 # 新しい空の取得ディレクトリで実行
-$assetBase = "https://github.com/shirashu687/okf-devkit/releases/download/v0.1.0"
-foreach ($assetName in @("okf-devkit-0.1.0.tgz", "release-manifest.json", "SHA256SUMS")) {
+$assetBase = "https://github.com/shirashu687/okf-devkit/releases/download/v0.2.0"
+foreach ($assetName in @("okf-devkit-0.2.0.tgz", "release-manifest.json", "SHA256SUMS")) {
     Invoke-WebRequest "$assetBase/$assetName" -OutFile $assetName
 }
 $releaseManifest = Get-Content release-manifest.json -Raw | ConvertFrom-Json
-Get-FileHash okf-devkit-0.1.0.tgz,release-manifest.json -Algorithm SHA256
+Get-FileHash okf-devkit-0.2.0.tgz,release-manifest.json -Algorithm SHA256
 Get-Content SHA256SUMS
 $releaseManifest
 ```
 
-manifest の repository は `shirashu687/okf-devkit`、tag は `v0.1.0`、version は `0.1.0`、commit は `12cdb44c2876b50bd7337a5ea20f7744a27d7802`。tgz の名前・実ファイルサイズ・SHA-256 が manifest に一致することを確認する。v0.1.0 の tgz の SHA-256 は `b32e09ddacd885da8bf1e8c84d1fde5dd9411169b92c388f5271db5552ddf080`。tgz と manifest の両方を `SHA256SUMS` に照合する。POSIX では `sha256sum -c SHA256SUMS` が使える。3ファイルがそろい、チェックサムの2項目と manifest の内容がすべて一致した場合に先へ進む。
+manifest の repository は `shirashu687/okf-devkit`、tag は `v0.2.0`、version は `0.2.0`、commit は `e746572adce24f3c9f252e9ecdfdd54dc6ba9b32`。tgz の名前・実ファイルサイズ・SHA-256 が manifest に一致することを確認する。v0.2.0 の tgz の SHA-256 は `4fd544e0926cd22357a8a06e5334549dcc9d66bd9aaaddfe1c6ac16a1caed6dd`。tgz と manifest の両方を `SHA256SUMS` に照合する。POSIX では `sha256sum -c SHA256SUMS` が使える。3ファイルがそろい、チェックサムの2項目と manifest の内容がすべて一致した場合に先へ進む。
 
-照合した tgz を導入先からアクセスできる共有可能な位置に置く。次は導入先ルートの `vendor/okf-devkit-0.1.0.tgz` をそのまま使う例で、既存のパッケージマネージャーの行を実行する。
+照合した tgz を導入先からアクセスできる共有可能な位置に置く。次は導入先ルートの `vendor/okf-devkit-0.2.0.tgz` をそのまま使う例で、既存のパッケージマネージャーの行を実行する。
 
 ```bash
 # npm
-npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.1.0.tgz"
+npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.2.0.tgz"
 # pnpm
-pnpm add --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.1.0.tgz"
+pnpm add --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.2.0.tgz"
 # Yarn Classic (1.x)
-yarn add --dev --exact --ignore-scripts "./vendor/okf-devkit-0.1.0.tgz"
+yarn add --dev --exact --ignore-scripts "./vendor/okf-devkit-0.2.0.tgz"
 # Yarn 4
-yarn add --dev --exact --mode=skip-build "okf-devkit@file:./vendor/okf-devkit-0.1.0.tgz"
+yarn add --dev --exact --mode=skip-build "okf-devkit@file:./vendor/okf-devkit-0.2.0.tgz"
 ```
 
 既存の lockfile からの再導入には npm の `npm ci --ignore-scripts`、pnpm の `pnpm install --frozen-lockfile --ignore-scripts`、Yarn 1 の `yarn install --frozen-lockfile --ignore-scripts`、Yarn 4 の `yarn install --immutable --mode=skip-build` を使う。既存プロジェクトで別途必要な build は導入と分ける。Yarn 4 のオプションは [Yarn の CLI リファレンス](https://yarnpkg.com/cli/install) を参照する。
 
-固定 HTTPS URL を lockfile に記録する運用では同じ Release URL を引数にできる。Yarn 4 では `okf-devkit@https://…` の形にする。v0.1.0 の導入と再導入は Node.js 24 で npm 11.9、pnpm 11.25、Yarn 1.22、Yarn 4.9 を使って確認した。Node.js 22 系では npm 11.9 は 22.9 以上、pnpm 11.25 は 22.13 以上が必要。
+固定 HTTPS URL を lockfile に記録する運用では同じ Release URL を引数にできる。Yarn 4 では `okf-devkit@https://…` の形にする。
 
 ### 開発版の Git SHA と Python 版
 
@@ -196,7 +197,7 @@ node node_modules/okf-devkit/node/cli.mjs index --check
 node node_modules/okf-devkit/node/cli.mjs render --check
 ```
 
-使えるオプションは導入した版の `init --help` で確認する。対応版では `--agent codex` のように選んだ製品の設定を新規作成する。開発版の既定は登録なし。v0.2.0 では全製品が既定なので、登録しない場合は `--agent none` を明示する。`--runner "node node_modules/okf-devkit/node/cli.mjs"` を渡すと、生成する案内の起動表記を揃えられる。
+使えるオプションは導入した版の `init --help` で確認する。対応版では `--agent codex` のように選んだ製品の設定を新規作成する。開発版の既定は登録なしで、文書雛形は Backlog のみ配置する。すべての雛形を編集したい場合は `--templates` も指定する。v0.2.0 では全製品が既定なので、登録しない場合は `--agent none` を明示する。`--runner "node node_modules/okf-devkit/node/cli.mjs"` を渡すと、生成する案内の起動表記を揃えられる。
 
 `init` は既存ファイルをスキップする。`--force` を指定すると既存の生成物を置き換えるが、エージェント設定と `.gitignore` は保持する。導入済みの `okf.yml` や文書、hook は、変更前との差分を見て管理元が分かる箇所だけを更新する。利用者の編集と競合したら、変更を止めて調整する。[既存リポジトリの更新ガイド](/agents/upgrade-existing-okf.md)
 AI設定・終了hookは [終了hook手順](/agents/completion-hooks.md) の製品別対応と信頼を確認し、repo内の承認済み箇所だけを扱う。global hookは変更しない。

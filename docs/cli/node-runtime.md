@@ -6,9 +6,10 @@ tags: [cli, node, distribution]
 status: stable
 layer: cli
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T09:15:06Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
+  - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/node/*.mjs
   - package.json
   - package-lock.json
@@ -40,6 +41,8 @@ node node/cli.mjs --root "C:/path/to/project" lint
 
 ## 日常操作とhelp
 
+公開版 v0.2.0 と開発版の版表示が等しい場合もある。対象を固定した上で `check --help` と `init --help` を確認する。開発版の `check` は変更パスの逆引きと、プロジェクト規約を含む点検をまとめて実行できる。配布用ガイドの起動表記は導入先の npm スクリプトに合わせる。
+
 `<command> --help` でコマンドの用途、引数、実行例を確認する。新規作成の引数は `new doc --help` または `new backlog --help` で確認できる。初期化前でもヘルプを表示できる。`--root` と `--config` はサブコマンドの前に置くと Python 版でも同じ書き方を使える。[日常操作ガイド](/agents/operate-okf.md)
 
 ## 対応機能
@@ -48,7 +51,7 @@ node node/cli.mjs --root "C:/path/to/project" lint
 | --- | --- |
 | --version | 実行した CLI のバージョンを表示 |
 | check | 規約・目次・HTML・鮮度を点検し、任意の変更パスから本文の確認候補を表示 |
-| init | 設定、文書、hook を生成。`--agent` で登録先、`--runner` で案内の起動表記を指定 |
+| init | 設定、案内、Backlog 雛形と共通スクリプトを生成。`--templates` で全雛形、`--agent` で登録先、`--runner` で案内の起動表記を指定 |
 | doctor | CLI の実体、設定、層、hook 登録、Git 除外、旧 HTML の候補を表示 |
 | upgrade --check | 導入先のファイルを配布時の雛形と比較し、差分を表示 |
 | index | relative / bundle-absolute形式、backlog集計、write / check、全マーカーの事前検証 |

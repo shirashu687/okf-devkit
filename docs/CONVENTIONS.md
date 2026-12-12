@@ -6,9 +6,13 @@ tags: [docs, okf, convention]
 status: stable
 layer: shared
 generated:
-  by: devin/swe-2-max
-  at: 2026-09-14T15:25:14Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
+  - src/node/backlog*.mjs
+  - src/okf_devkit/commands/backlog*.py
+  - src/node/history.mjs
+  - src/okf_devkit/commands/log.py
   - src/okf_devkit/defaults.yml
   - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
 related:
@@ -138,7 +142,7 @@ code_globs:
 - **OKF 標準の `sources` と混同しないこと。** `sources` は出典（provenance）用で、`resource` には「実体を一意に指す URI」を書く仕様であり、glob パターンは書けない。監視用途を標準フィールドに載せると汎用 OKF ツールがリンクを解決できないため、独自キーに分離している（OKF v0.2 §5 は独自キーの追加を明示的に許可しており、consumer は未知キーを保持する）
 - **必須となる type**: `Project Overview` / `Architecture` / `Reference` / `How-To`。`Convention` / `Glossary` / `Decision Record` / `Backlog Item` は任意。`status: deprecated` の文書は必須要件から除外される
 
-これにより:
+ファイル型 Backlog の識別子・完了日・依存関係の規約は両実装の更新処理と照合する。層別履歴の書式はローカルと外部ソースの両方を確認する。過去のリリースノートでは配布条件を根拠にし、無関係な現在の実装全体を監視対象にしない。
 
 | できること | コマンド |
 |---|---|

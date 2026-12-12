@@ -6,8 +6,8 @@ tags: [scaffold, implementation]
 status: stable
 layer: scaffold
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T11:43:53Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
   - tests/test_init.py
   - src/okf_devkit/compat.py
@@ -47,7 +47,7 @@ Python の `cmd_init()` は `src/okf_devkit/scaffold/` の素材からプロジ�
 |---|---|
 | okf.yml.tmpl と設定生成処理 | ルートの `okf.yml` |
 | AGENTS.md.tmpl / CONVENTIONS.md.tmpl | バンドル内の作業入口と執筆規約 |
-| templates/*.md | バンドルの `_templates/` |
+| templates/*.md | 既定では `_templates/backlog-item.md` のみ。`init --templates` は全8種類を配置 |
 | hooks/*、agent-hooks/* | `.okf/hooks/` のラッパーとエージェント設定 |
 | 初期ignore設定 | `.gitignore` がない場合に生成HTMLと退避領域を除外。ルートに `package.json` と `node_modules/` が揃う場合は依存も除外 |
 | 層定義と empty_log | 各層の log と shared 用 log |
@@ -61,6 +61,12 @@ Python の `cmd_init()` は `src/okf_devkit/scaffold/` の素材からプロジ�
 初期化後は語彙と `layer_map` を確認する。`okf new doc` で作った文書の本文を補い、`okf index --write` と `okf lint` を実行する。初回の目次生成は既定で OKF 0.2。0.3 のバンドルを作る場合は初回生成前に版を指定し、プロジェクト固有の規約も検査する場合は `lint --project` を使う。[バンドルの版指定](/cli/commands.md)
 
 `--runner "npm run okf --"` のように生成ガイドと初期化後の案内で使う起動方法を指定できる。先に実際の起動方法を導入先で確認する。`upgrade --check` は生成設定・文書・hook などを現行 scaffold と読み取り専用で比較する。
+
+## 雛形を選ぶ
+
+空の Git リポジトリで追加の層を指定しなければ、標準の初期配置は8ファイル。設定、Git 除外、作業案内、規約、共有履歴、Backlog 雛形、HTML 生成スクリプト2本である。目次は別途生成する。
+
+通常文書6種類は、同梱の雛形を直接読める。既存のローカル雛形は編集内容を優先する。`upgrade --check` は配置済みの任意雛形を比較し、未配置のものを不足として扱わない。Backlog はローカルの雛形を使い、作成時の起動表記を保持する。全展開時は文書6種類に Backlog と履歴の雛形を加える。
 
 ## 配布する日常操作案内
 

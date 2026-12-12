@@ -6,8 +6,11 @@ tags: [docs, okf, guide]
 status: stable
 layer: shared
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T09:04:08Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
+code_globs:
+  - src/okf_devkit/scaffold/AGENTS.md.tmpl
+  - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
 related:
   - /CONVENTIONS.md
   - /agents/issue-tracker.md
@@ -44,7 +47,7 @@ related:
 目的に合う操作を選び、コマンドの引数、書き込み先、終了コードを確認する。[AI の日常操作](/agents/operate-okf.md) · [コマンド仕様](/cli/commands.md)
 
 - コード変更後: `check --base <固定SHA>`（影響のみ調べるなら `affected --base <固定SHA>`） の対象と未カバーを確認し、code_globs未設定・バンドル外も照合する。本文を更新し、`sync` のindex/log/lint/staleを個別に確認する。
-- 新規文書: `new doc` で根拠コードを指定し、本文を補完して `index --write` → `lint`。型とテンプレートは執筆規約を参照する。
+- 新規文書: `new doc` で根拠コードを指定し、本文を補完して `index --write` → `lint`。このバンドルでは `_templates/` の編集済み雛形を優先する。未配置の標準文書は同梱の雛形を読む。利用先向けの案内を変更する場合は配布用の AGENTS と執筆規約も照合する。
 - 読み取り点検: `check`。変更時は `--base <固定SHA>` または `--paths <パス>` を付ける。syncは書き込むため使わない。
 - 閲覧: `render`（既定 `_site/`）、必要時 `--open`。旧HTMLの整理は別の明示操作。
 - 初回導入はインストールと初期化を別々に確認する。[導入ガイド](/agents/install-okf.md)

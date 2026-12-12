@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-12-12
+- **Update** 初期配置を Backlog 用の雛形に絞り、通常文書には同梱雛形を使用。全展開は --templates で選択できる。 ([#113](https://github.com/shirashu687/okf-devkit/issues/113))
+
 ## 2026-12-11
 - **Update** エージェント登録を明示選択にし、概要の初期状態を draft に変更した。 ([#111](https://github.com/shirashu687/okf-devkit/issues/111))
 

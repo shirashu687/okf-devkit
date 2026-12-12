@@ -6,8 +6,8 @@ tags: [agents, node, distribution, release, how-to]
 status: draft
 layer: shared
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T14:53:26Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
   - .github/workflows/release.yml
   - scripts/release-*.mjs
@@ -26,7 +26,7 @@ related:
 
 配布担当者向けの手順。利用者repoへの導入・初期化・更新は [導入ガイド](/agents/install-okf.md) を使う。
 この手順は main に統合済みの配布 workflow を対象とする。v0.1.0 は公開済みプレリリースで、タグは `12cdb44c2876b50bd7337a5ea20f7744a27d7802`。タグ用 Actions 全10 job と3 asset の照合を完了している。収録内容は [v0.1.0 リリースノート](/project/releases/v0.1.0.md) を参照する。
-v0.2.0 は公開作業以外の対象 Issue の完了と、準備 PR の `main` への統合を確認する。その時点で配布対象の完全 SHA を確定し、その SHA の `main` CI が成功した後にタグ作成へ進む。Issue #106 は、公開済み Release からの取得と照合まで確認してから完了とする。[Issue #106](https://github.com/shirashu687/okf-devkit/issues/106) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md)
+v0.2.0 もプレリリースとして公開済み。タグの完全 SHA と3点の配布ファイルの照合結果は [Issue #106](https://github.com/shirashu687/okf-devkit/issues/106) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md) を参照する。次の版では対象の main CI、タグ用 workflow、公開後の再取得をそれぞれ確認する。
 
 ## 1. レビュー済みの版とコミットを選ぶ
 

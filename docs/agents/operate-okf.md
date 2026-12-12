@@ -6,8 +6,8 @@ tags: [agents, cli, how-to]
 status: stable
 layer: shared
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T09:04:08Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
   - tests/test_ai_operations.py
   - src/okf_devkit/cli.py
@@ -68,6 +68,8 @@ log失敗は警告で継続し得る。Git未導入・未コミット変更・�
 外部コードの対象コミットまで確認できたら、`mark-synced <ソース名> <確認した完全SHA>` で記録を進め、文書と `.okf/source-sync.json` を一緒にコミットする。未コミット変更も調査する場合は `affected --source <ソース名> --include-working-tree` を使う。
 
 ## 新規文書と既存ファイル
+
+通常文書では、標準の雛形を探して手動でコピーする必要はない。独自の `templates` 設定を使う場合は対象ファイルを先に確認する。ローカル Backlog の雛形は編集した内容が使われるため、更新時も保持する。
 
 `new doc --layer <layer> --type Reference --title "<title>" --code-globs "<実コードglob>"` で雛形を作る。本文を補い、必要な関連文書を `related` に記載する。目次を更新したら、OKF 0.2 では `lint`、OKF 0.3 でプロジェクト固有の規約も検査する場合は `lint --project` を実行する。
 `init` はバンドル設定・雛形・hookを作る初期化で、日常更新に使わない。既存ファイルはスキップし、`init --force` は多くの生成物を置換する。エージェント設定と `.gitignore` はforceでも保持する。既存利用先へ新しい案内を反映する場合は差分を確認して必要箇所だけを更新し、ユーザー編集との競合を止める。

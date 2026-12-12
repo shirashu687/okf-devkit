@@ -6,11 +6,13 @@ tags: [architecture, development]
 status: stable
 layer: shared
 generated:
-  by: codex/gpt-6
-  at: 2026-10-29T13:30:00Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
-  - src/node/*.mjs
-  - src/okf_devkit/**
+  - okf.yml
+  - src/node/cli.mjs
+  - src/okf_devkit/cli.py
+  - src/okf_devkit/defaults.yml
   - node/cli.mjs
   - scripts/*.mjs
   - tests/node/*.mjs
@@ -53,7 +55,9 @@ Node本体は `src/node/` に置く。npmのbinと既存README・hookが参照�
 | Pythonのcli.pyとcommands等の同名関数 | cli.pyは旧import・constructor・注入状態を維持する入口。compat.pyがadapterを登録し、実処理はcommands等が所有する。[CLI構造](/cli/architecture.md)を参照 |
 | ルート・docsの文書とscaffold内のAGENTS等 | 前者はこのプロジェクト用、scaffoldはinitで利用先へ渡す雛形。変更する利用者を確認して編集する |
 | render_hook.shとrender_hook.ps1 | POSIXとWindows用。配布元はscaffold/hooks、.okf/hooksはこのリポジトリへ導入したコピー。利用先の編集済みコピーを自動上書きしない |
-| docs/_templatesとscaffold/templates | このバンドルで使うテンプレートと、initで導入先へ配るテンプレート。導入先を変えるときはscaffoldを更新する |
+| docs/_templatesとscaffold/templates | このバンドルの編集済み雛形と、両CLIの同梱雛形。標準の初期配置はBacklog用のみで、通常文書では未配置なら同梱版を参照する |
+
+`okf.yml` の `layer_map` は履歴と変更パスの逆引きを制御する。作業記録だけを置く `harness/state/journal/` はどちらも対象外。保護対象の変更宣言は別の検査で照合する。製品コード、テスト、設定ファイルの変更は引き続き逆引きする。
 
 ## 共有資産と配布
 

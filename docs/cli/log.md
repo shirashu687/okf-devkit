@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-12-12
+- **Update** 開発版と公開版の区別、雛形の選択順と移行・復旧手順を明記した。 ([#113](https://github.com/shirashu687/okf-devkit/issues/113))
+
 ## 2026-12-11
 - **Update** 読み取り点検 check を追加し、変更候補・未カバー・規約・目次・HTML・鮮度をまとめて確認できるようにした。 ([#111](https://github.com/shirashu687/okf-devkit/issues/111))
 

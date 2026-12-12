@@ -6,8 +6,8 @@ tags: [agents, upgrade, migration]
 status: stable
 layer: shared
 generated:
-  by: codex/gpt-6
-  at: "2026-11-27T00:00:00Z"
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
   - src/node/scaffold.mjs
   - src/node/runtime.mjs
@@ -35,6 +35,16 @@ related:
 3. 旧版で引数なしの初期化をした場合は `upgrade --check --agent all` で従来の構成と比較する。新規の既定は `none`。今後も全登録するスクリプトには `--agent all`、Codex だけなら `--agent codex` を指定する。登録先を減らしても既存設定は自動削除されない。再初期化や `--force` は不要。
 4. 作業ガイドの読み取り手順を `check` にまとめ、実コードを `check --paths` に渡して対応文書と指摘を確認する。過去の `Project Overview` の状態は自動変更されない。記入例が残るものは本文を補う。Backlog の状態と着手可能な項目を更新前と比較する。
 5. 戻す場合は固定版と lockfile、変更した案内・設定を退避時の内容に戻す。追加したタスクや並行編集は保持する。旧版では `affected`、`lint`、`index --check`、`stale`、`render --check` で個別に確認する。
+
+### 雛形の移行と旧版に戻す場合
+
+既存の `_templates/` はそのまま維持できる。新規に全雛形を展開したい場合は `init --templates` を選ぶ。公開版 v0.2.0 の初期配置全体を再現する指定は `init --templates --agent all` である。
+
+最小構成で作成した環境を v0.2.0 に戻す場合は、切替前に同じレイヤーと起動表記で空の一時ディレクトリへ全展開し、必要な不足分だけを対象の `_templates/` にコピーする。旧版は未配置の文書雛形を自動で補わない。既存の編集やローカルタスクを上書きしない。
+
+### Python から Node.js に切り替える場合
+
+既存の仮想環境を残し、同じ作業ルートと設定で両方の CLI を明示して `status --format json`、`status --ready`、`render --check` を比較する。ローカル専用の Backlog なら両方に同じ `--root` を付ける。差があれば切替を保留し、起動元と設定を確認する。一致したら AI の案内、CI、終了 hook の起動先だけを順に切り替える。問題があれば退避した起動設定に戻す。
 
 ## v0.2.0 へ更新する前に
 

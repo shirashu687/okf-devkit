@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-12-12
+- **Update** 読み取り点検と出力の違い、ローカル Backlog の更新と閲覧を整理した。 ([#113](https://github.com/shirashu687/okf-devkit/issues/113))
+
 ## 2026-10-29
 - **Update** NodeのHTML生成実装をsrc/nodeへ移し、Pythonと共有するHTMLアセットと既存CLIの出力を維持した。 ([#58](https://github.com/shirashu687/okf-devkit/issues/58), `2e2fe55`)
 

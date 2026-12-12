@@ -6,9 +6,11 @@ tags: [cli, implementation]
 status: stable
 layer: cli
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T11:43:53Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
+  - src/okf_devkit/scaffold/AGENTS.md.tmpl
+  - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
   - src/node/cli.mjs
   - src/okf_devkit/compat.py
   - src/okf_devkit/parser.py
@@ -61,7 +63,7 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 | コマンド | 入力・結果 | 書き込み条件 |
 |---|---|---|
 | check | 規約・目次・HTML生成可否・鮮度を点検。`--base` または `--paths` でローカルの変更を逆引き | 読み取り専用。要確認または検査失敗で exit 1 |
-| init | バンドル、設定、テンプレートを初期配置。`--agent` で hook を選び、`--runner` で案内の起動表記を選ぶ | 既存ファイルは通常スキップ。エージェント設定と `.gitignore` は `--force` でも保持 |
+| init | バンドル、設定、Backlog 雛形を初期配置。`--templates` で全雛形を展開。`--agent` で hook を選び、`--runner` で案内の起動表記を選ぶ | 既存ファイルは通常スキップ。エージェント設定と `.gitignore` は `--force` でも保持 |
 | --version | 実行中のパッケージの版を表示 | なし。プロジェクト設定は不要 |
 | doctor | CLI の実体と版、設定、層の glob、hook 登録、Git 除外、旧 HTML 候補を表示 | なし。設定や層の定義を読めなければ exit 1 |
 | upgrade --check | 現行の層・サイト名・配置を使って、配布 scaffold に対する一致・追加候補・差分を表示 | なし。差分があっても exit 0、比較できない対象があれば exit 1 |
@@ -192,6 +194,8 @@ OKF 0.3 では、予約ファイル以外の Markdown に空でない `type` が
 0.3 の信頼ラベルは `generated.at` 以降の有効な `verified` から決める。同時刻の検証も含み、`generated` がなければ有効な検証をすべて評価する。`team:` は機械確認の扱い。以前の検証は原文に残る。鮮度は `stale_after` と現在時刻を比べ、日付のみの場合は UTC の 00:00 とする。不正な値は `lint`、`stale`、HTML で表示する。プロジェクト独自の `code_globs` の変更検知は別に報告する。`sync` は 0.3 でもプロジェクトの規約を検査する。
 
 ## 新規文書の根拠コードと検査
+
+`new doc` はバンドル内の雛形を優先する。標準の文書型で `templates` に明示指定がなく、ローカルに雛形がないときだけ同梱版を使う。独自設定で指定したファイルが欠けている場合はエラーになる。`new backlog` は初期配置時の起動表記を保持するためローカルの雛形を使う。詳しくは [初期配置](/scaffold/reference.md) を参照する。
 
 `new doc` の `Project Overview`、`Architecture`、`Reference`、`How-To` には `--code-globs` が必要。その他の型では省略できる。生成後は本文を補い、目次を更新してから規約を検査する。雛形の記入例が残ると警告が出る。警告も失敗として扱う場合は、OKF 0.2 なら `lint --strict`、OKF 0.3 なら `lint --project --strict` を使う。
 
