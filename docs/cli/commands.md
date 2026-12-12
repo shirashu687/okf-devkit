@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-12T00:04:37Z"
+  at: "2026-12-12T00:08:25Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
@@ -199,7 +199,7 @@ OKF 0.3 では、予約ファイル以外の Markdown に空でない `type` が
 
 `new doc` の `Project Overview`、`Architecture`、`Reference`、`How-To` には `--code-globs` が必要。その他の型では省略できる。生成後は本文を補い、目次を更新してから規約を検査する。雛形の記入例が残ると警告が出る。警告も失敗として扱う場合は、OKF 0.2 なら `lint --strict`、OKF 0.3 なら `lint --project --strict` を使う。
 
-日本語タイトルでは `--slug` でファイル名を指定できる。`new --index` の索引更新に失敗した場合は、作成済みの Markdown を使い、原因を修正して `index --write` を実行する。既存バンドルに `Project Overview` の雛形がなければ、インストール済みパッケージの `scaffold/templates/project-overview.md` を、バンドルの `_templates/project-overview.md` へコピーする。別の空ディレクトリで `init` して生成した同名の雛形も使える。既に配置済みの雛形はそのまま使う。
+日本語タイトルでは `--slug` でファイル名を指定できる。`new --index` の索引更新に失敗した場合は、作成済みの Markdown を使い、原因を修正して `index --write` を実行する。
 
 パッケージスクリプトが引数列の先頭で渡す区切り `--` は1個まで受け取る。`new doc` / `new backlog` では種類名の直後に置く。オプション列の途中にある区切りや追加の区切りは受け付けない。
 
