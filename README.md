@@ -31,7 +31,7 @@ https://raw.githubusercontent.com/shirashu687/okf-devkit/main/docs/agents/instal
 
 Node.js 版の導入には npm と Git が必要です。`node --version` で実行環境の版を確認し、GitHub のプレリリースから使う版を選びます。
 
-- **Node.js 24 以上**。`v0.2.0` の Release に Assets が表示されたら、`okf-devkit-0.2.0.tgz` を取得します。公開前に試す場合は、導入ガイドに沿ってレビュー済みの完全な Git コミット SHA を指定します。[v0.2.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.2.0) · [リリースノート](https://github.com/shirashu687/okf-devkit/blob/main/docs/project/releases/v0.2.0.md) · [開発版の取得](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#開発版の-git-sha-と-python-版)
+- **Node.js 24 以上**。`v0.2.0` のプレリリースから `okf-devkit-0.2.0.tgz` を取得します。開発版を試す場合は、導入ガイドに沿ってレビュー済みの完全な Git コミット SHA を指定します。[v0.2.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.2.0) · [リリースノート](https://github.com/shirashu687/okf-devkit/blob/main/docs/project/releases/v0.2.0.md) · [開発版の取得](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#開発版の-git-sha-と-python-版)
 - **Node.js 22 を継続する場合**。対応する最後の公開配布物は v0.1.0 です。`okf-devkit-0.1.0.tgz` を取得し、下のコマンドのファイル名を置き換えます。v0.2.0 に更新する場合は、開発環境・CI・終了 hook を先に Node.js 24 以上へ更新します。[v0.1.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.1.0) · [更新ガイド](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/upgrade-existing-okf.md#v020-へ更新する前に)
 
 Release の tgz を使う場合は、同じ Release から `release-manifest.json` と `SHA256SUMS` を取得し、SHA-256 を照合します。取得した tgz を `vendor/` に置き、導入先で `node_modules/` が Git の除外対象になっていることを確認してから実行します。[配布ファイルの確認手順](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#公開済み-tgz)
@@ -73,7 +73,7 @@ npm run okf -- render --check
 
 ### Python 版
 
-Python 3.11 以上と Git を使う場合は、仮想環境に Git ソースから導入できます。依存の取得には通信が必要です。以下は Git タグ `v0.2.0` を使う例です。タグ作成前に試す場合は、`@v0.2.0` を確認済みの完全な Git コミット SHA に置き換えます。
+Python 3.11 以上と Git を使う場合は、仮想環境に Git ソースから導入できます。依存の取得には通信が必要です。以下は Git タグ `v0.2.0` を使う例です。開発版を試す場合は、`@v0.2.0` を確認済みの完全な Git コミット SHA に置き換えます。
 
 ```bash
 python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@v0.2.0"
@@ -95,6 +95,8 @@ okf lint
 **モノレポでのローカルタスク管理**　`okf new backlog --title "価格の表示を直す" --index` で作成し、`okf status --ready` で着手可能な項目を確認します。完了後は実際の ID で `okf backlog set B-0001 --state done --index`。外部サービスへの登録は不要です。[ローカルだけに保存する場合](docs/agents/operate-okf.md#ローカルのbacklog)
 
 ## エージェントと設定
+
+開発版では標準の `init` で Backlog 用の雛形だけを配置します。通常文書は同梱の雛形で作成でき、既存のローカル雛形があれば優先します。v0.2.0 と同じ構成で新規作成するには `init --templates --agent all` を指定します。既存の文書は移動不要です。
 
 初期化で生成される hook ラッパーは、作業終了時の HTML 更新に利用できます。導入版の `init --help` に `--agent` がある場合、生成するエージェント設定を選べます。製品側の信頼設定や実行環境は [終了 hook の手順](docs/agents/completion-hooks.md) を参照してください。
 
