@@ -6,9 +6,11 @@ tags: [cli, implementation]
 status: stable
 layer: cli
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T11:43:53Z
+  by: process:codex
+  at: "2026-12-12T00:08:25Z"
 code_globs:
+  - src/okf_devkit/scaffold/AGENTS.md.tmpl
+  - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
   - src/node/cli.mjs
   - src/okf_devkit/compat.py
   - src/okf_devkit/parser.py
@@ -16,6 +18,7 @@ code_globs:
   - src/okf_devkit/source_sync.py
   - tests/test_cli_facade.py
   - src/okf_devkit/commands/stale.py
+  - src/okf_devkit/commands/check.py
   - src/okf_devkit/diagnostics.py
   - src/node/diagnostics.mjs
   - src/okf_devkit/commands/affected.py
@@ -59,7 +62,8 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 
 | コマンド | 入力・結果 | 書き込み条件 |
 |---|---|---|
-| init | バンドル、設定、テンプレートを初期配置。`--agent` で hook を選び、`--runner` で案内の起動表記を選ぶ | 既存ファイルは通常スキップ。エージェント設定と `.gitignore` は `--force` でも保持 |
+| check | 規約・目次・HTML生成可否・鮮度を点検。`--base` または `--paths` でローカルの変更を逆引き | 読み取り専用。要確認または検査失敗で exit 1 |
+| init | バンドル、設定、Backlog 雛形を初期配置。`--templates` で全雛形を展開。`--agent` で hook を選び、`--runner` で案内の起動表記を選ぶ | 既存ファイルは通常スキップ。エージェント設定と `.gitignore` は `--force` でも保持 |
 | --version | 実行中のパッケージの版を表示 | なし。プロジェクト設定は不要 |
 | doctor | CLI の実体と版、設定、層の glob、hook 登録、Git 除外、旧 HTML 候補を表示 | なし。設定や層の定義を読めなければ exit 1 |
 | upgrade --check | 現行の層・サイト名・配置を使って、配布 scaffold に対する一致・追加候補・差分を表示 | なし。差分があっても exit 0、比較できない対象があれば exit 1 |
@@ -91,6 +95,14 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 `init --force` は既存の OKF 設定、文書やhookスクリプトを置換する。エージェント設定と `.gitignore` は例外で、常に保持する。設定の部分更新や新しい案内の移行に使わず、既存ファイルとの必要な差分だけを確認して更新する。初回導入時の登録と既存設定への追加は [終了hookの手順](/agents/completion-hooks.md) を参照する。
 
 `upgrade --check` は、生成ガイドの frontmatter の生成時刻と、その時刻を含む初期化時のハッシュ値を比較から除く。来歴が分からない差分はファイル単位で手動確認として表示する。必要な変更は配布 scaffold と照合する。hook と Git 除外の追記箇所は [終了hookの手順](/agents/completion-hooks.md) を参照する。既存の初期化で `--runner` や `--agent` を指定した場合は、比較時にも同じ値を渡せる。`doctor` の hook 診断は設定の読み取り結果で、実行環境の確認には製品側のイベント検証を使う。
+
+## まとめて点検する
+
+`okf check` はプロジェクト規約を含む厳格な lint（目次の検査 L13 を含む）、HTML の生成検査、鮮度の検査を実行する。OKF 0.3 でもプロジェクト規約を検査する。ファイルの生成・更新やブラウザの起動は行わない。既知の警告も含めた全体点検であり、ベースラインによる差分比較は下記の個別コマンドを使う。
+
+- 差分の調査は任意。`okf check --base <変更前のSHA>` または `okf check --paths src/main.js` で `affected` と同じ候補と未カバーを確認できる。指定は片方だけ。パスはリポジトリ相対で、削除済みパスも照合できる。層の skip 設定を適用する。外部ソースの差分には `affected --source` を使う。
+- lint のエラー・警告、HTML の警告、鮮度の警告、外部履歴の未確認、未カバーのいずれかがあれば終了値1。実行エラーも失敗として扱う。更新時期の警告は同じ文書ごとにまとめ、その他の情報通知は件数で表示する。個別の根拠は `okf stale` で確認する。
+- 候補があるだけでは失敗しない。終了値0でも本文の内容や人による検証は保証しない。AI は候補と実装を照合し、本文を修正してから `sync` で目次と設定済み履歴を更新し、再点検する。
 
 ## 既知の警告を除いて検査する
 
@@ -183,9 +195,11 @@ OKF 0.3 では、予約ファイル以外の Markdown に空でない `type` が
 
 ## 新規文書の根拠コードと検査
 
+`new doc` はバンドル内の雛形を優先する。標準の文書型で `templates` に明示指定がなく、ローカルに雛形がないときだけ同梱版を使う。独自設定で指定したファイルが欠けている場合はエラーになる。`new backlog` は初期配置時の起動表記を保持するためローカルの雛形を使う。詳しくは [初期配置](/scaffold/reference.md) を参照する。
+
 `new doc` の `Project Overview`、`Architecture`、`Reference`、`How-To` には `--code-globs` が必要。その他の型では省略できる。生成後は本文を補い、目次を更新してから規約を検査する。雛形の記入例が残ると警告が出る。警告も失敗として扱う場合は、OKF 0.2 なら `lint --strict`、OKF 0.3 なら `lint --project --strict` を使う。
 
-日本語タイトルでは `--slug` でファイル名を指定できる。`new --index` の索引更新に失敗した場合は、作成済みの Markdown を使い、原因を修正して `index --write` を実行する。既存バンドルに `Project Overview` の雛形がなければ、インストール済みパッケージの `scaffold/templates/project-overview.md` を、バンドルの `_templates/project-overview.md` へコピーする。別の空ディレクトリで `init` して生成した同名の雛形も使える。既に配置済みの雛形はそのまま使う。
+日本語タイトルでは `--slug` でファイル名を指定できる。`new --index` の索引更新に失敗した場合は、作成済みの Markdown を使い、原因を修正して `index --write` を実行する。
 
 パッケージスクリプトが引数列の先頭で渡す区切り `--` は1個まで受け取る。`new doc` / `new backlog` では種類名の直後に置く。オプション列の途中にある区切りや追加の区切りは受け付けない。
 

@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { Bundle, OkfError, git, now, projectRoot, write } from "./core.mjs";
 import { cmdDoctor, cmdUpgrade, packageVersion } from "./setup-checks.mjs";
 import { hasSupportedNode, reportUnsupportedNode } from "./runtime.mjs";
+import { cmdCheck } from "./check.mjs";
 import { cmdIndex } from "./index.mjs";
 import { cmdAffected, cmdLog } from "./history.mjs";
 import { cmdMarkSynced } from "./source-sync.mjs";
@@ -24,7 +25,8 @@ import { cmdBacklog } from "./backlog.mjs";
 import { cmdRender } from "./renderer.mjs";
 
 const commands = {
-  init: "bundle-root site-name layer* force! agent runner",
+  init: "bundle-root site-name layer* force! templates! agent runner",
+  check: "base paths+",
   index: "write! check! quiet!",
   log: "write! source range layer dry-run!",
   lint: "strict! project! baseline write-baseline",
@@ -52,11 +54,22 @@ const helpPages = {
       ["--bundle-root BUNDLE_ROOT", "バンドルのルート（既定: docs）", false],
       ["--site-name SITE_NAME", "ドキュメントの表示名（既定: ルートのディレクトリ名）", false],
       ["--layer NAME=GLOB[:DIR]", "層とコード配置の対応（例: appclient=src/appClient/**:appClient）。層名は英小文字・数字で始まり - _ も使用可。shared は予約名、重複不可", false],
-      ["--agent AGENTS", "hook の対象（claude,codex,copilot / all / none。既定: all）", false],
+      ["--agent AGENTS", "hook の対象（claude,codex,copilot / all / none。既定: none）", false],
       ["--runner COMMAND", "生成する案内で使う CLI の起動表記（既定: okf）", false],
+      ["--templates", "全雛形を配置する（既定は Backlog のみ）", false],
       ["--force", "既存ファイルを上書きする（エージェント設定と .gitignore は保持）", false],
     ],
     epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf init --site-name MyProject",
+    kinds: [],
+  },
+  "check": {
+    purpose: "規約・目次・HTML・鮮度を読み取り点検する",
+    options: [
+      ["-h, --help", "show this help message and exit", false],
+      ["--base BASE", "変更前のコミット。--paths と併用不可", false],
+      ["--paths PATHS ...", "確認する変更パス。--base と併用不可", false],
+    ],
+    epilog: "例: okf check --paths src/main.js\n要確認なら終了値1。変更対象は任意指定。",
     kinds: [],
   },
   "index": {
@@ -239,14 +252,14 @@ const helpPages = {
     options: [
       ["-h, --help", "show this help message and exit", false],
       ["--check", "差分を表示する（書き込みなし）", true],
-      ["--agent AGENTS", "hook の対象（claude,codex,copilot / all / none。既定: all）", false],
+      ["--agent AGENTS", "hook の対象（claude,codex,copilot / all / none。既定: none）", false],
       ["--runner COMMAND", "生成する案内で使う CLI の起動表記（既定: okf）", false],
     ],
     epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf upgrade --check",
     kinds: [],
   },
   "": {
-    purpose: "OKF バンドルを開発リポジトリで運用する CLI",
+    purpose: "日常操作: init で導入 → check で読み取り点検 → 本文を直して sync で目次・履歴を更新",
     options: [
       ["-h, --help", "show this help message and exit", false],
       ["--config CONFIG", "設定ファイルのパス（既定: プロジェクトルートの okf.yml）", false],
@@ -254,7 +267,7 @@ const helpPages = {
       ["--version", "実行中の版を表示する", false],
     ],
     epilog: "",
-    kinds: ["init", "index", "log", "lint", "stale", "affected", "mark-synced", "new", "doctor", "upgrade", "backlog", "status", "render", "sync"],
+    kinds: ["init", "check", "index", "log", "lint", "stale", "affected", "mark-synced", "new", "doctor", "upgrade", "backlog", "status", "render", "sync"],
   },
 };
 function commandHelp(args) {
@@ -562,6 +575,7 @@ export async function main(argv = process.argv.slice(2)) {
       config,
     );
     return await {
+      check: cmdCheck,
       index: cmdIndex,
       log: cmdLog,
       lint: cmdLint,

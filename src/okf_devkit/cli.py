@@ -12,6 +12,7 @@ from . import compat, parser, config as _config, yamlio as _yamlio
 from .doc import Doc as _Doc
 from .source_sync import cmd_mark_synced
 from .commands.backlog import cmd_backlog
+from .commands.check import cmd_check
 from .commands.setup_checks import cmd_doctor, cmd_upgrade
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -71,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
         if not bundle.root.exists():
             raise OkfError(f"バンドルルートがありません: {bundle.root}")
         handlers = {
+            "check": cmd_check,
             "index": cmd_index,
             "log": cmd_log,
             "lint": cmd_lint,

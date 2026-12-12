@@ -40,6 +40,8 @@ layer_map:
   - { glob: "docs/**", layer: skip }
   - { glob: ".okf/**", layer: skip }
   - { glob: ".claude/**", layer: skip }
+  # 作業記録は保護対象の差分検査で扱う。コード由来の文書や層別履歴には含めない。
+  - { glob: "harness/state/journal/**", layer: skip }
   # render 層: 閲覧用 HTML の生成器と、そこに埋め込まれる静的アセット
   - { glob: "src/okf_devkit/renderer.py", layer: render }
   - { glob: "src/node/renderer.mjs", layer: render }

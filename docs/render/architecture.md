@@ -6,9 +6,11 @@ tags: [render, implementation]
 status: stable
 layer: render
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T06:11:06Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
+  - src/node/check.mjs
+  - src/okf_devkit/commands/check.py
   - src/okf_devkit/renderer.py
   - src/okf_devkit/assets/**
   - src/node/renderer.mjs
@@ -35,8 +37,8 @@ HTML の frontmatter 表示は本文の信頼度・状態を補助する。ソ�
 
 ## 出力と検査の境界
 
-低レベル `render_bundle()` の既定出力先はバンドルルートで Markdown の隣へ配置する。CLI の既定出力先は `_site/` で、`--output` はリポジトリ内に限定する。アセットは出力ルートの `_assets/` に配置し、各ページから相対参照する。
+CLI の `--output` はリポジトリ内に限定する。アセットは出力ルートの `_assets/` に配置し、各ページから相対参照する。
 
-`--check` は write を無効にして同じ生成計画を走らせる。ファイル作成・削除も既存 HTML の差分比較も行わない。依存やアセット不足などの RenderError は CLI の運用エラーになる。警告だけでは失敗しない。
+`okf render --check` は write を無効にして同じ生成計画を走らせる。ファイル作成・削除も既存 HTML の差分比較も行わない。依存やアセット不足などの RenderError は CLI の運用エラーになる。警告だけなら終了値は 0。開発版の `okf check` も書き込みやブラウザー起動をせずに生成を検査し、未解決リンクなどの警告があれば終了値 1 を返す。
 
 `_templates/` 等の除外ディレクトリは閲覧ページに含めない。不要 HTML の削除は所有マーカーを持つ生成物に限定し、手書き HTML を保存する。

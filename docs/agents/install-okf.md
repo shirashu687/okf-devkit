@@ -6,12 +6,19 @@ tags: [agents, node, distribution, how-to]
 status: draft
 layer: shared
 generated:
-  by: codex/gpt-6
-  at: 2026-10-29T15:09:10Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
+  - src/okf_devkit/scaffold/AGENTS.md.tmpl
+  - README.md
   - package.json
   - package-lock.json
-  - src/node/*.mjs
+  - src/node/runtime.mjs
+  - src/node/scaffold.mjs
+  - src/node/setup-checks.mjs
+  - src/okf_devkit/commands/init.py
+  - src/okf_devkit/commands/check.py
+  - src/node/check.mjs
   - src/okf_devkit/scaffold/hooks/*
   - .github/workflows/release.yml
   - scripts/release-*.mjs
@@ -39,7 +46,7 @@ related:
 1. **対象repoを調べる。** 手順1で既存の指示・パッケージ管理・OKF導入状態を確認し、実在するソースディレクトリからレイヤーと `code_globs` の候補を決める。`app=src/**` を一律に使わない。
 2. **固定版をローカル導入する。** 手順2〜4に従い、既存の管理方式で導入してCLIの実体と由来を確認する。manifestがない場合は手順2の具体案を確認する。導入済みなら重ねて初期化せず、必要な差分を調べる。
 3. **設定と文書を初期配置する。** 手順5の `init` を対象repoに合わせて実行し、`okf.yml`、バンドルの `AGENTS.md`・`CONVENTIONS.md`・テンプレート・層別logを確認する。既存docsがある場合は配置と衝突を先に調べ、既存文書を一括変換しない。新規バンドルには、実コードを根拠に `code_globs` を持つ最小の概要文書を作り、雛形の本文を補完する。作成方法は [日常操作ガイド](/agents/operate-okf.md) を参照する。
-4. **利用中のAIの入口へつなぐ。** 対象repoのルート `AGENTS.md`、`CLAUDE.md` 等の既存の入口へ、バンドルの `AGENTS.md` を読む案内と実際のCLI呼び出し方を必要な範囲だけ追記する。入口がなければ利用中のAIに合うものを作る。次回のコード変更時に `affected --base <変更前の固定SHA>` から文書更新へ進めるよう案内する。パスは選んだバンドル配置へ合わせ、既存ルールを保持する。okf-devkit開発用の `harness/` やルートの指示全文をコピーしない。
+4. **利用中のAIの入口へつなぐ。** 対象repoのルート `AGENTS.md`、`CLAUDE.md` 等の既存の入口へ、バンドルの `AGENTS.md` を読む案内と実際のCLI呼び出し方を必要な範囲だけ追記する。入口がなければ利用中のAIに合うものを作る。次回のコード変更時に `check --base <変更前の固定SHA>`（旧版は `affected --base`） から文書更新へ進めるよう案内する。パスは選んだバンドル配置へ合わせ、既存ルールを保持する。okf-devkit開発用の `harness/` やルートの指示全文をコピーしない。
 5. **生成物と動作を確認する。** 手順5の索引生成・検査に加えて `index --check` と対象repoで必須の既存テストを実行する。HTMLの出力先とGit除外を確認して `render` を実行し、閲覧先を報告する。選んだ版のhook生成・登録状態を確認し、実AIイベントの検証とCLI単体の検証を区別する。人による信頼設定が必要なら、その操作を案内する。
 
 ### セットアップの完了条件
@@ -47,7 +54,7 @@ related:
 | 確認対象 | 完了の根拠 |
 | --- | --- |
 | CLI | 導入元の完全SHAまたは配布物、lockfile、実行したCLIの実体を確認し、`--help` が成功する |
-| 設定と文書 | 実ソースとレイヤーが対応し、新規バンドルには本文と `code_globs` を補完した文書がある。既存の利用者編集を保持している |
+| 設定と文書 | 実ソースとレイヤーが対応し、新規バンドルには本文と `code_globs` を補完した文書がある。実在するファイルを `check --paths`（旧版は `affected --paths`）に渡し、その文書が表示される。既存の利用者編集を保持している |
 | AI向け入口 | 利用中のAIの入口から、実在するバンドルの規約と実CLIの使い方を参照できる |
 | 検証 | `index --write`、`lint`、`index --check`、`render --check`、`render` と対象repoの必須テストの結果を個別に確認する。警告も対応または残件として報告する |
 | 引継ぎ | 変更ファイル、日常操作、HTML閲覧先、復旧方法、人の操作待ち・未検証範囲を報告する |
@@ -56,11 +63,11 @@ related:
 
 ## 配布状況と導入経路
 
-公開済みの v0.1.0 プレリリースは、固定 URL から tgz を取得できる。同梱 README にある古い PyPI 例や公開状況の記述については、このガイドの手順を使う。収録機能はリリースノートで確認する。[GitHub Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.1.0) · [リリースノート](/project/releases/v0.1.0.md)
+[v0.2.0 プレリリース](https://github.com/shirashu687/okf-devkit/releases/tag/v0.2.0) から固定 tgz を取得できる。この版には `check` と `init --templates` は含まれない。配布済みの機能は [リリースノート](/project/releases/v0.2.0.md) で確認する。
 
 ### Node の版を選ぶ
 
-- **Node.js 24 以上に移行できる場合**。開発環境、CI、hook の実行環境を先に更新し、v0.2.0 の公開後はその固定 tgz を選ぶ。公開前に試す場合は、必要な機能を含むレビュー済みの完全 Git SHA を指定する。[更新手順](/agents/upgrade-existing-okf.md) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md)
+- **Node.js 24 以上に移行できる場合**。開発環境、CI、hook の実行環境を先に更新し、v0.2.0 の固定 tgz を選ぶ。開発版を試す場合は、必要な機能を含むレビュー済みの完全 Git SHA を指定する。[更新手順](/agents/upgrade-existing-okf.md) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md)
 - **Node.js 22 を継続する場合**。最後の公開配布物は v0.1.0 プレリリースの固定 tgz。OKF 0.3、`doctor`、`upgrade --check` が必要なら、切り替え前の完全 Git SHA `cee6f0558aa4a3cfb07857f0351def80ab1496a4` を「開発版の Git SHA」の手順に指定できる。この SHA は Linux の Node.js 22.23.5 で CLI 起動と既存 Node テストを確認した開発版。いずれの方法でも導入先の lockfile を保持する。
 
 Node.js 22 の公式サポート終了予定日は 2027年4月30日。タグ作成から公開までは配布担当者向けの手順に従う。[Node.js 公式日程](https://github.com/nodejs/Release#release-schedule) · [公開手順](/agents/release-node.md)
@@ -97,38 +104,38 @@ Python版やglobal版の `okf` がある場合、解決されたパス・起動�
 
 ### 公開済み tgz
 
-GitHub Release の版・asset 名・URL と SHA-256 を確認する。v0.1.0 では以下の3ファイルを取得できる。v0.2.0 の公開後は対象 Release から同じ3種類のファイルを取得し、その Release のタグが指すコミット、配布 manifest、SHA256SUMS を使って照合する。以下の取得 URL・コミット・チェックサムは v0.1.0 の例。
+GitHub Release から次の3ファイルを取得する。以下は v0.2.0 の例。別の版では取得 URL、タグが指すコミット、ファイル名、チェックサムもその版のものに切り替える。
 
 ```powershell
 # 新しい空の取得ディレクトリで実行
-$assetBase = "https://github.com/shirashu687/okf-devkit/releases/download/v0.1.0"
-foreach ($assetName in @("okf-devkit-0.1.0.tgz", "release-manifest.json", "SHA256SUMS")) {
+$assetBase = "https://github.com/shirashu687/okf-devkit/releases/download/v0.2.0"
+foreach ($assetName in @("okf-devkit-0.2.0.tgz", "release-manifest.json", "SHA256SUMS")) {
     Invoke-WebRequest "$assetBase/$assetName" -OutFile $assetName
 }
 $releaseManifest = Get-Content release-manifest.json -Raw | ConvertFrom-Json
-Get-FileHash okf-devkit-0.1.0.tgz,release-manifest.json -Algorithm SHA256
+Get-FileHash okf-devkit-0.2.0.tgz,release-manifest.json -Algorithm SHA256
 Get-Content SHA256SUMS
 $releaseManifest
 ```
 
-manifest の repository は `shirashu687/okf-devkit`、tag は `v0.1.0`、version は `0.1.0`、commit は `12cdb44c2876b50bd7337a5ea20f7744a27d7802`。tgz の名前・実ファイルサイズ・SHA-256 が manifest に一致することを確認する。v0.1.0 の tgz の SHA-256 は `b32e09ddacd885da8bf1e8c84d1fde5dd9411169b92c388f5271db5552ddf080`。tgz と manifest の両方を `SHA256SUMS` に照合する。POSIX では `sha256sum -c SHA256SUMS` が使える。3ファイルがそろい、チェックサムの2項目と manifest の内容がすべて一致した場合に先へ進む。
+manifest の repository は `shirashu687/okf-devkit`、tag は `v0.2.0`、version は `0.2.0`、commit は `e746572adce24f3c9f252e9ecdfdd54dc6ba9b32`。tgz の名前・実ファイルサイズ・SHA-256 が manifest に一致することを確認する。v0.2.0 の tgz の SHA-256 は `4fd544e0926cd22357a8a06e5334549dcc9d66bd9aaaddfe1c6ac16a1caed6dd`。tgz と manifest の両方を `SHA256SUMS` に照合する。POSIX では `sha256sum -c SHA256SUMS` が使える。3ファイルがそろい、チェックサムの2項目と manifest の内容がすべて一致した場合に先へ進む。
 
-照合した tgz を導入先からアクセスできる共有可能な位置に置く。次は導入先ルートの `vendor/okf-devkit-0.1.0.tgz` をそのまま使う例で、既存のパッケージマネージャーの行を実行する。
+照合した tgz を導入先からアクセスできる共有可能な位置に置く。次は導入先ルートの `vendor/okf-devkit-0.2.0.tgz` をそのまま使う例で、既存のパッケージマネージャーの行を実行する。
 
 ```bash
 # npm
-npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.1.0.tgz"
+npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.2.0.tgz"
 # pnpm
-pnpm add --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.1.0.tgz"
+pnpm add --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.2.0.tgz"
 # Yarn Classic (1.x)
-yarn add --dev --exact --ignore-scripts "./vendor/okf-devkit-0.1.0.tgz"
+yarn add --dev --exact --ignore-scripts "./vendor/okf-devkit-0.2.0.tgz"
 # Yarn 4
-yarn add --dev --exact --mode=skip-build "okf-devkit@file:./vendor/okf-devkit-0.1.0.tgz"
+yarn add --dev --exact --mode=skip-build "okf-devkit@file:./vendor/okf-devkit-0.2.0.tgz"
 ```
 
 既存の lockfile からの再導入には npm の `npm ci --ignore-scripts`、pnpm の `pnpm install --frozen-lockfile --ignore-scripts`、Yarn 1 の `yarn install --frozen-lockfile --ignore-scripts`、Yarn 4 の `yarn install --immutable --mode=skip-build` を使う。既存プロジェクトで別途必要な build は導入と分ける。Yarn 4 のオプションは [Yarn の CLI リファレンス](https://yarnpkg.com/cli/install) を参照する。
 
-固定 HTTPS URL を lockfile に記録する運用では同じ Release URL を引数にできる。Yarn 4 では `okf-devkit@https://…` の形にする。v0.1.0 の導入と再導入は Node.js 24 で npm 11.9、pnpm 11.25、Yarn 1.22、Yarn 4.9 を使って確認した。Node.js 22 系では npm 11.9 は 22.9 以上、pnpm 11.25 は 22.13 以上が必要。
+固定 HTTPS URL を lockfile に記録する運用では同じ Release URL を引数にできる。Yarn 4 では `okf-devkit@https://…` の形にする。
 
 ### 開発版の Git SHA と Python 版
 
@@ -183,14 +190,14 @@ globalの場合もbin shim/対象packageを解決してNode版であることを
 
 ```powershell
 # app と src/** は対象repoへ合わせる
-node node_modules/okf-devkit/node/cli.mjs init --layer "app=src/**"
+node node_modules/okf-devkit/node/cli.mjs init --agent none --layer "app=src/**"
 node node_modules/okf-devkit/node/cli.mjs index --write
 node node_modules/okf-devkit/node/cli.mjs lint
 node node_modules/okf-devkit/node/cli.mjs index --check
 node node_modules/okf-devkit/node/cli.mjs render --check
 ```
 
-使えるオプションは導入した版の `init --help` で確認する。対応版では `--agent codex` のように選んだ製品の設定を新規作成する。既定は全対応製品で、`--agent none` は登録を省く。`--runner "node node_modules/okf-devkit/node/cli.mjs"` を渡すと、生成する案内の起動表記を揃えられる。
+使えるオプションは導入した版の `init --help` で確認する。対応版では `--agent codex` のように選んだ製品の設定を新規作成する。開発版の既定は登録なしで、文書雛形は Backlog のみ配置する。すべての雛形を編集したい場合は `--templates` も指定する。v0.2.0 では全製品が既定なので、登録しない場合は `--agent none` を明示する。`--runner "node node_modules/okf-devkit/node/cli.mjs"` を渡すと、生成する案内の起動表記を揃えられる。
 
 `init` は既存ファイルをスキップする。`--force` を指定すると既存の生成物を置き換えるが、エージェント設定と `.gitignore` は保持する。導入済みの `okf.yml` や文書、hook は、変更前との差分を見て管理元が分かる箇所だけを更新する。利用者の編集と競合したら、変更を止めて調整する。[既存リポジトリの更新ガイド](/agents/upgrade-existing-okf.md)
 AI設定・終了hookは [終了hook手順](/agents/completion-hooks.md) の製品別対応と信頼を確認し、repo内の承認済み箇所だけを扱う。global hookは変更しない。
@@ -208,8 +215,8 @@ AI設定・終了hookは [終了hook手順](/agents/completion-hooks.md) の製�
 - [日常操作ガイド](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/operate-okf.md) と導入済み CLI の help で手順を確認する。
 - リポジトリルートから `node node_modules/okf-devkit/node/cli.mjs` を実行する。
 - 文書や初期化の出力にある `okf ...` はこの起動表記に置き換える。CLI の自動取得を避けるため `npx okf` は使わない。
-- 変更の影響は `affected --paths <変更パス>`、HTML は `render --check` を起動表記の後に指定する。
-- 索引は `node node_modules/okf-devkit/node/cli.mjs index --write`、検査は `node node_modules/okf-devkit/node/cli.mjs lint` を実行する。
+- `check --paths <変更パス>` で点検し、実装に合わせて本文を更新する。目次と設定済み履歴の更新には `sync` を使う。
+- `check` のない旧版は `affected --paths <変更パス>`、`lint`、`index --check`、`stale`、`render --check` で確認する。
 ```
 
 バンドルの位置が異なる場合はリンクも合わせる。Yarn 4 Plug'n'Play では起動表記を `yarn run -B okf`、Python 版では `python -m okf_devkit.cli` に替える。

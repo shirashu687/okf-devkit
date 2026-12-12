@@ -566,10 +566,11 @@ export class Bundle {
     const project = parseYaml(read(config), config) ?? {};
     if (!isMap(project))
       throw new OkfError("設定ファイルはマップで指定してください");
-    this.cfg = merge(
-      parseYaml(read(path.join(dataDir, "defaults.yml"))),
-      project,
-    );
+    const defaults = parseYaml(read(path.join(dataDir, "defaults.yml")));
+    this.cfg = merge(defaults, project);
+    this.builtinTemplates = new Map(Object.entries(defaults.templates)
+      .filter(([type]) => type !== "Backlog Item" && !Object.hasOwn(project.templates ?? {}, type))
+      .map(([type, file]) => [type, path.basename(file)]));
     this.codeSourceRoots = new Map();
     this.codeGlobExclude = this.cfg.code_glob_exclude;
     if (!Array.isArray(this.codeGlobExclude) ||

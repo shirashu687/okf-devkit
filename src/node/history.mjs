@@ -124,7 +124,7 @@ export function changedPaths(root, base, { requireHistory = false } = {}) {
   if (rc) throw new OkfError("git status に失敗しました");
   return [...new Set([...paths, ...statusPaths(out)])].sort(compare);
 }
-export function cmdAffected(b, args) {
+export function cmdAffected(b, args, { failUncovered = false } = {}) {
   const source = args.source ?? null;
   if (args.includeWorkingTree && (source === null || args.base !== undefined))
     throw new OkfError("--include-working-tree は保存済み SHA を使う --source と併用してください");
@@ -182,7 +182,7 @@ export function cmdAffected(b, args) {
     console.log("\n未カバー:");
     uncovered.forEach((p) => console.log(`  ${p}`));
   }
-  return 0;
+  return failUncovered && uncovered.length ? 1 : 0;
 }
 export function requireFullSourceHistory(root) {
   const [rc, out] = sourceSnapshotGit(root, "rev-parse", "--is-shallow-repository");

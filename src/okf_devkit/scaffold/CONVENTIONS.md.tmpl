@@ -103,9 +103,11 @@ OKF 0.3 では `generated.at` 以降の有効な `verified` だけを信頼度�
 
 ## 2. `type` 語彙表
 
+標準の文書雛形は CLI に同梱する。個別の雛形を編集するときは表のパスへ配置する。初期化で全てを展開するには `{{RUNNER}} init --templates` を使う。既存のファイルを優先し、独自設定で指定した雛形がなければ作成を中止する。
+
 **この表にない値は使わない**（`lint` が error にする）。値は OKF 仕様の例に合わせて Title Case。
 
-| type | 用途 | 主な置き場所 | テンプレート |
+| type | 用途 | 主な置き場所 | テンプレート（必要時の上書き先） |
 |---|---|---|---|
 | `Project Overview` | プロジェクト全体像 | `project/` | `_templates/project-overview.md` |
 | `Architecture` | 構造・データフロー・ER 図 | 各層 / `project/` | `_templates/architecture.md` |

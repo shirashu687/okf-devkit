@@ -27,8 +27,8 @@ export const agentSettings = new Map([
 ]);
 
 function selectedAgents(value) {
-  if (value === undefined || value === "all") return [...agentSettings.keys()];
-  if (value === "none") return [];
+  if (value === "all") return [...agentSettings.keys()];
+  if (value === undefined || value === "none") return [];
   const names = value.split(",").map((name) => name.trim());
   if (names.some((name) => !agentSettings.has(name)) ||
       new Set(names).size !== names.length)
@@ -123,9 +123,9 @@ function parseLayers(specs) {
   return layers;
 }
 
-export function scaffoldPlan(repo, args, layers = parseLayers(args.layer), { allowRepoRoot = false } = {}) {
+export function scaffoldPlan(repo, args, layers = parseLayers(args.layer), { comparing = false } = {}) {
   const rawBundle = slash(args.bundleRoot ?? "docs").trim().replace(/\/+$/, "");
-  const bundle = allowRepoRoot && rawBundle === "." ? "." : validDir(rawBundle);
+  const bundle = comparing && rawBundle === "." ? "." : validDir(rawBundle);
   const site = (args.siteName || path.basename(repo)).trim() || "Project";
   const agents = selectedAgents(args.agent);
   const runner = args.runner?.trim() ?? "okf";
@@ -186,8 +186,11 @@ export function scaffoldPlan(repo, args, layers = parseLayers(args.layer), { all
   ];
   for (const file of fs
     .readdirSync(path.join(dataDir, "scaffold/templates"))
-    .sort(compare))
+    .sort(compare)) {
+    if (file !== "backlog-item.md" && !args.templates &&
+        !(comparing && fs.lstatSync(path.join(repo, bundle, "_templates", file), { throwIfNoEntry: false }))) continue;
     plan.push([`${bundle}/_templates/${file}`, expand(scaffold(`templates/${file}`))]);
+  }
   for (const file of fs
     .readdirSync(path.join(dataDir, "scaffold/hooks"))
     .sort(compare))
@@ -250,7 +253,7 @@ export function cmdInit(repo, args) {
   if (agents.length)
     console.log("利用するエージェントで hook の信頼設定と実行権限を確認してください。");
   console.log(
-    `\n次の手順:\n  1. ${runner} index --write で目次を生成する\n  2. ${runner} lint で規約を確認する\n  3. ${runner} render で HTML を生成する\n  必要な場合だけ okf.yml と ${bundle}/CONVENTIONS.md を調整する\n  エージェント設定と .gitignore の出力を確認する`,
+    `\n次の手順:\n  1. ${runner} index --write で目次を生成する\n  2. 実コードがあれば ${runner} new doc --help を参照し、--code-globs で対応づけ、本文を補完して目次を再生成する\n  3. ${runner} check で点検する。コードがあれば --paths に実際のパスを指定する\n  必要な場合だけ okf.yml と ${bundle}/CONVENTIONS.md を調整する\n  エージェント設定と .gitignore の出力を確認する`,
   );
   return 0;
 }
@@ -271,7 +274,9 @@ export function cmdNew(b, args) {
   const template = b.cfg.templates[type];
   if (!template)
     throw new OkfError(`type '${type}' に対応するテンプレートがありません`);
-  const templatePath = path.resolve(b.root, template);
+  let templatePath = path.resolve(b.root, template);
+  if (b.builtinTemplates.has(type) && !fs.lstatSync(templatePath, { throwIfNoEntry: false }))
+    templatePath = path.join(dataDir, "scaffold/templates", b.builtinTemplates.get(type));
   if (!fs.existsSync(templatePath))
     throw new OkfError("テンプレートがありません: " + template + "。配布テンプレートをバンドルに追加してください");
   let text = read(templatePath);

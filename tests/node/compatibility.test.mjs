@@ -709,6 +709,11 @@ test("init and new produce the same scaffold bytes (except generation time)", (t
     configWithoutDigests(js),
   );
   assert.deepEqual(normalized(snapshot(js)), normalized(snapshot(py)));
+  for (const [root, runtime] of [[py, "python"], [js, "node"]]) {
+    for (const dir of [".claude", ".codex", ".github"])
+      assert.equal(fs.existsSync(path.join(root, dir)), false);
+    ok(run(root, ["init", "--agent", "all", "--layer", "api=src/**"], { runtime }));
+  }
   for (const dir of [".okf", ".claude", ".codex", ".github"])
     assert.deepEqual(snapshot(js, dir), snapshot(py, dir), dir);
   assert.equal(fs.readFileSync(path.join(js, ".gitignore"), "utf8"),
@@ -761,7 +766,7 @@ test("both runtimes preserve existing agent settings, other hooks and ignore rul
     const files = [".claude/settings.json", ".codex/hooks.json", ".github/hooks/okf-render.json", ".github/hooks/other.json", ".gitignore"];
     for (const file of files) put(root, file, "user content\n");
     for (const force of [false, true]) {
-      const output = ok(run(root, ["init", ...(force ? ["--force"] : [])], {runtime}));
+      const output = ok(run(root, ["init", "--agent", "all", ...(force ? ["--force"] : [])], {runtime}));
       for (const file of files) assert.equal(fs.readFileSync(path.join(root, file), "utf8"), "user content\n", file);
       assert.match(output, /既存のエージェント設定は保持/);
       assert.match(output, /既存の .gitignore は保持/);
@@ -865,7 +870,7 @@ test("both CLIs select hooks, render the chosen runner and compare scaffold read
     const manifest = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
     assert.equal(ok(run(root, ["--version"], {runtime})).trim(), "okf-devkit " + manifest.version);
     const selected = ["--agent", "claude,codex", "--runner", "pnpm run okf"];
-    const output = ok(run(root, ["init", "--bundle-root", "knowledge", "--site-name", "Example",
+    const output = ok(run(root, ["init", "--templates", "--bundle-root", "knowledge", "--site-name", "Example",
       "--layer", "app=src/**:appClient", ...selected], {runtime}));
     assert.match(output, /pnpm run okf index --write/);
     assert.match(fs.readFileSync(path.join(root, "knowledge/AGENTS.md"), "utf8"), /pnpm run okf lint/);
@@ -1760,4 +1765,61 @@ test("concurrent Backlog edits cannot introduce a cross-runtime dependency cycle
   const files = snapshot(root);
   assert.equal([files[first], files[second]].filter((content) => /^blocked_by:/m.test(content)).length, 1);
   assert.ok(!fs.existsSync(path.join(root, "docs/backlog/.okf-backlog.lock")));
+});
+
+test("check reviews committed changes, groups warnings and keeps local Backlog intact", (t) => {
+  const root = temp(t);
+  init(root);
+  put(root, "src/a.js", "1");
+  put(root, "src/b.js", "2");
+  put(root, "docs/api/price.md", [
+    "---", "type: Reference", "title: Price", "description: Price inputs",
+    "layer: api", "status: stable", "tags: [price]",
+    'generated: {by: fixture, at: "2000-01-01T00:00:00Z"}',
+    "code_globs: [src/a.js, src/b.js]", "---", "", "# Price", "",
+  ].join("\n"));
+  ok(run(root, ["new", "backlog", "--title", "Price review", "--index"]));
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "base");
+  put(root, "src/a.js", "3");
+  git(root, "commit", "-qam", "change price");
+  const before = snapshot(root);
+  for (const runtime of ["node", "python"]) {
+    const result = run(root, ["check", "--base", "HEAD^"], { runtime });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /price\.md  <- src\/a\.js/);
+    assert.match(result.stdout, /price\.md 更新時期を確認（2 件）/);
+    assert.equal(run(root, ["check", "--base", "missing-ref"], { runtime }).status, 1);
+    assert.deepEqual(snapshot(root), before);
+    assert.equal(fs.existsSync(path.join(root, "_site")), false);
+  }
+});
+
+test("minimal init uses bundled docs, honors local edits and never masks a missing override", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const invoke = (...args) => run(root, args, { runtime });
+    ok(invoke("init", "--runner", "npm run okf --"));
+    const local = path.join(root, "docs/_templates");
+    assert.deepEqual(fs.readdirSync(local), ["backlog-item.md"]);
+    assert.match(fs.readFileSync(path.join(local, "backlog-item.md"), "utf8"), /npm run okf --/);
+    assert.doesNotMatch(ok(invoke("upgrade", "--check")), /追加候補: docs\/_templates/);
+    for (const type of ["Project Overview", "Reference", "Architecture", "How-To", "Decision Record", "Glossary"]) {
+      const file = ok(invoke("new", "doc", "--layer", "shared", "--type", type, "--title", type,
+        "--code-globs", "src/app.js")).trim();
+      assert.doesNotMatch(fs.readFileSync(path.join(root, file), "utf8"), /\{\{[A-Z_]+\}\}/);
+    }
+    assert.deepEqual(fs.readdirSync(local), ["backlog-item.md"]);
+    ok(invoke("init", "--templates"));
+    assert.equal(fs.readdirSync(local).length, 8);
+    fs.appendFileSync(path.join(local, "reference.md"), "\nCustom footer\n");
+    const create = (title) => invoke("new", "doc", "--layer", "shared", "--type", "Reference",
+      "--title", title, "--code-globs", "src/app.js");
+    const file = ok(create("Edited")).trim();
+    assert.match(fs.readFileSync(path.join(root, file), "utf8"), /Custom footer/);
+    fs.appendFileSync(path.join(root, "okf.yml"), "\ntemplates:\n  Reference: custom/missing.md\n");
+    const before = snapshot(root);
+    assert.equal(create("Missing").status, 1);
+    assert.deepEqual(snapshot(root), before);
+  }
 });

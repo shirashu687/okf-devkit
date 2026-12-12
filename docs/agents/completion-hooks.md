@@ -6,8 +6,8 @@ tags: [agents, hooks, render]
 status: stable
 layer: shared
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T03:34:44Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
   - src/okf_devkit/commands/init.py
   - src/okf_devkit/scaffold/agent-hooks/*
@@ -26,11 +26,11 @@ related:
 
 # エージェント終了時の共通HTML生成
 
-`okf init` はエージェントの作業終了時に `_site/` を生成する設定をプロジェクトへ用意する。Claude専用の生成処理ではなく、同じ `render --hook` を各ツールから呼ぶ。利用者のグローバル設定は変更しない。
+`okf init --agent codex` などで登録先を選ぶと、エージェントの作業終了時に `_site/` を生成する設定をプロジェクトへ用意する。Claude専用の生成処理ではなく、同じ `render --hook` を各ツールから呼ぶ。利用者のグローバル設定は変更しない。
 
 ## 初回導入と既存設定
 
-init は `.okf/hooks/render_hook.sh` / `.ps1` を配置する。対応版では `--agent claude,codex` や `--agent none` で対象を選べる。既定は全対応エージェント。選択したエージェント向けに終了イベント用の `.okf/hooks/agent_stop.sh` / `.ps1` と、未作成の設定ファイルを追加する。設定の読み込み・信頼や再起動は各製品の手順に従う。
+init は `.okf/hooks/render_hook.sh` / `.ps1` を配置する。対応版では `--agent claude,codex` や `--agent none` で対象を選べる。既定は登録なし。従来の全製品登録は `--agent all`。選択したエージェント向けに終了イベント用の `.okf/hooks/agent_stop.sh` / `.ps1` と、未作成の設定ファイルを追加する。設定の読み込み・信頼や再起動は各製品の手順に従う。
 
 | エージェント | プロジェクト設定 | イベント |
 | --- | --- | --- |
@@ -102,6 +102,10 @@ Copilot の `agentStop` 配列へ追加する要素（ファイルに `"version"
 initは `.github/hooks/` の別ファイルや、他エージェントの設定内容を解釈・削除しない。同じ処理の登録が既にある場合や、エージェントが複数形式の設定を読み込む場合は重複して実行され得る。CopilotはClaude互換設定も読む場合があり、Codex互換設定を含む他の読み込み形式も利用する製品版の対応を確認する。必要に応じて使わない登録を手動で外す。
 
 `.gitignore` がない場合は `/_site/` と `/.okf/render-backups/` の除外を生成する。ルートに `package.json` と `node_modules/` が揃う場合は `/node_modules/` も指定する。既存の `.gitignore` は `--force` でも保持する。hook の利用前に `git check-ignore _site/index.html` などで確認する。
+
+### 既存の登録を確認する
+
+v0.2.0 で引数なしの初期化を行った場合は `upgrade --check --agent all` で各設定とアダプターを比較する。新しい既定の `none` で比較すると登録先を点検できない。実際に登録済みの設定は `doctor` でも確認できるが、製品側の信頼やイベントの発火までは検査しない。雛形を全展開する `--templates` は登録先を変えない。
 
 ## 共通処理と終了イベント用アダプター
 
