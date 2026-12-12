@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>okf-devkit #111 ｜ AI の文書点検を 1 回に</title>
+<title>okf-devkit #111・#113 ｜ AI の文書点検を 1 回に</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6f5;color:#152f39;font:16px/1.8 "Noto Sans CJK JP","Yu Gothic",sans-serif;overflow-wrap:anywhere}
 main{width:min(1080px,92%);margin:auto}header,section{padding:38px 0;border-bottom:1px solid #cedcd8}
@@ -28,7 +28,7 @@ footer{padding:20px 0 48px;color:#4f6868}li{margin-bottom:10px}
 @media print{body{background:white}figure,article,svg,pre{break-inside:avoid}*{print-color-adjust:exact}}
 </style>
 <main>
-<header><span>okf-devkit &nbsp; / &nbsp; 2026.12.11</span><a href="https://github.com/shirashu687/okf-devkit/issues/111">Issue #111 ↗</a></header>
+<header><span>okf-devkit &nbsp; / &nbsp; 2026.12.12</span><a href="https://github.com/shirashu687/okf-devkit/issues/111">#111 ↗</a><a href="https://github.com/shirashu687/okf-devkit/issues/113">#113 ↗</a><a href="https://github.com/shirashu687/okf-devkit/pull/112">PR ↗</a></header>
 <div class="hero">
 <div><div class="tag">CHANGE REPORT &nbsp; / &nbsp; 01</div><h1>AI の文書点検を<br>4 操作から <b>1 操作</b>へ。</h1>
 <p>変更に関係する文書を探し、規約・目次・HTML・更新時期をまとめて点検。本文を直す前に、確認が必要な箇所を把握できます。</p>
@@ -41,9 +41,9 @@ footer{padding:20px 0 48px;color:#4f6868}li{margin-bottom:10px}
 <rect x="220" y="85" width="148" height="78" rx="13" fill="#8be8c9"/><text x="294" y="121" text-anchor="middle" style="font:700 22px monospace">okf check</text><text x="294" y="144" text-anchor="middle">読み取り専用</text>
 </svg></div>
 <div class="stats">
-<article>初期生成ファイル<strong>20 → 15</strong></article>
-<article>文書の確認候補<strong>221 → 169</strong></article>
-<article>実際の更新との一致<strong>45 → 50</strong></article>
+<article>初期生成ファイル<strong>20 → 8</strong></article>
+<article>文書の確認候補<strong>221 → 187</strong></article>
+<article>実際の更新との一致<strong>45 → 58</strong></article>
 </div>
 <section>
 <div class="tag">01 &nbsp; / &nbsp; WORKFLOW</div>
@@ -65,34 +65,35 @@ docs/project/price.md  ← src/price.js</pre>
 </section>
 <section>
 <div class="tag">02 &nbsp; / &nbsp; EVIDENCE</div>
-<h2>確認候補は 52 件減り、一致は 5 件増加</h2>
+<h2>確認候補は 34 件減り、一致は 13 件増加</h2>
 <p>過去の変更 16 件を新旧の対応ルールで再検査しました。同じ文書が別の変更で候補になった場合はその都度数えています。</p>
 <div class="grid">
-<figure><h3>確認候補の延べ件数</h3><svg viewBox="0 0 400 114" role="img" aria-label="221から169"><text x="4" y="39">旧</text><rect x="38" y="18" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="18" width="295.0" height="30" rx="5" fill="#9db0b8"/><text x="348" y="39">221</text><text x="4" y="87">新</text><rect x="38" y="66" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="66" width="225.6" height="30" rx="5" fill="#08846e"/><text x="348" y="87">169</text></svg><figcaption>23.5% 減。過去の記録に広く結び付いていたコードの範囲を限定。</figcaption></figure>
-<figure><h3>編集された文書との一致</h3><svg viewBox="0 0 400 114" role="img" aria-label="45から50"><text x="4" y="39">旧</text><rect x="38" y="18" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="18" width="225.0" height="30" rx="5" fill="#9db0b8"/><text x="348" y="39">45</text><text x="4" y="87">新</text><rect x="38" y="66" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="66" width="250.0" height="30" rx="5" fill="#08846e"/><text x="348" y="87">50</text></svg><figcaption>76.3% → 84.7%。更新ガイドや規約への対応を補いました。</figcaption></figure>
+<figure><h3>確認候補の延べ件数</h3><svg viewBox="0 0 400 114" role="img" aria-label="221から187"><text x="4" y="39">旧</text><rect x="38" y="18" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="18" width="295.0" height="30" rx="5" fill="#9db0b8"/><text x="348" y="39">221</text><text x="4" y="87">新</text><rect x="38" y="66" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="66" width="249.6" height="30" rx="5" fill="#08846e"/><text x="348" y="87">187</text></svg><figcaption>15.4% 減。過去の記録に広く結び付いていたコードの範囲を限定。</figcaption></figure>
+<figure><h3>編集された文書との一致</h3><svg viewBox="0 0 400 114" role="img" aria-label="45から58"><text x="4" y="39">旧</text><rect x="38" y="18" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="18" width="225.0" height="30" rx="5" fill="#9db0b8"/><text x="348" y="39">45</text><text x="4" y="87">新</text><rect x="38" y="66" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="66" width="290.0" height="30" rx="5" fill="#08846e"/><text x="348" y="87">58</text></svg><figcaption>76.3% → 98.3%。更新ガイドや規約への対応を補いました。</figcaption></figure>
 <figure><h3>Backlog 実装 1 ファイルの候補</h3><svg viewBox="0 0 400 114" role="img" aria-label="9から4"><text x="4" y="39">旧</text><rect x="38" y="18" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="18" width="295.0" height="30" rx="5" fill="#9db0b8"/><text x="348" y="39">9</text><text x="4" y="87">新</text><rect x="38" y="66" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="66" width="131.1" height="30" rx="5" fill="#08846e"/><text x="348" y="87">4</text></svg><figcaption>src/node/backlog.mjs を指定した結果。過去のリリース記録などが外れました。</figcaption></figure>
-<figure><h3>標準で生成されるファイル</h3><svg viewBox="0 0 400 114" role="img" aria-label="20から15"><text x="4" y="39">旧</text><rect x="38" y="18" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="18" width="295.0" height="30" rx="5" fill="#9db0b8"/><text x="348" y="39">20</text><text x="4" y="87">新</text><rect x="38" y="66" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="66" width="221.2" height="30" rx="5" fill="#08846e"/><text x="348" y="87">15</text></svg><figcaption>空の Git リポジトリに初期化。3 製品の設定と共通の終了処理 2 ファイルが任意に。</figcaption></figure>
+<figure><h3>標準で生成されるファイル</h3><svg viewBox="0 0 400 114" role="img" aria-label="20から8"><text x="4" y="39">旧</text><rect x="38" y="18" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="18" width="295.0" height="30" rx="5" fill="#9db0b8"/><text x="348" y="39">20</text><text x="4" y="87">新</text><rect x="38" y="66" width="295" height="30" rx="5" fill="#f1f4f3"/><rect x="38" y="66" width="118.0" height="30" rx="5" fill="#08846e"/><text x="348" y="87">8</text></svg><figcaption>空の Git リポジトリに初期化。設定・終了処理 5 ファイルと雛形 7 ファイルを任意に。</figcaption></figure>
 
 </div>
-<p class="alert">59 件中 9 件は今回の照合でも候補に入りませんでした。実際の編集履歴は参考値です。候補のすべてが修正対象とは限らず、将来の検出率を保証する数字でもありません。</p>
+<p class="alert">59 件中、残る 1 件は 0531fb7 で雛形と同時に編集された Python の設計文書です。直接の依存が薄いため紐付けていません。同じ履歴を見て対応を調整したため、実際の編集履歴との一致は参考値です。候補のすべてが修正対象とは限らず、将来の検出率を保証する数字でもありません。</p>
+<p>初回の案では候補 169 件で一致 50 件。Backlog の規約や配布用ガイドの対応を補い、候補が 18 件増えた分、見落としていた 9 件のうち 8 件を拾えました。</p>
 <details><summary>16 件の内訳と比較方法</summary>
 <p class="note">7d5b1d8 から e746572 までの第一親の履歴から src/ の変更を含むものを選択。各変更の src/、package.json、pyproject.toml の変更パスを同じ条件で affected --paths に入力。比較対象は docs/ の既存 Markdown の変更（index.md と log.md を除く）。候補と一致の順で旧版 → 本 PR を示します。</p>
-<table><thead><tr><th>変更</th><th>編集数</th><th>候補</th><th>一致</th></tr></thead><tbody><tr><td>dd8c31d</td><td>5</td><td>15 → 10</td><td>4 → 4</td></tr>
-<tr><td>c947399</td><td>5</td><td>13 → 7</td><td>4 → 4</td></tr>
-<tr><td>c3d8504</td><td>5</td><td>13 → 9</td><td>4 → 4</td></tr>
+<table><thead><tr><th>変更</th><th>編集数</th><th>候補</th><th>一致</th></tr></thead><tbody><tr><td>dd8c31d</td><td>5</td><td>15 → 11</td><td>4 → 5</td></tr>
+<tr><td>c947399</td><td>5</td><td>13 → 8</td><td>4 → 5</td></tr>
+<tr><td>c3d8504</td><td>5</td><td>13 → 10</td><td>4 → 5</td></tr>
 <tr><td>4ed13df</td><td>1</td><td>15 → 10</td><td>1 → 1</td></tr>
 <tr><td>e10df4d</td><td>8</td><td>12 → 13</td><td>7 → 8</td></tr>
-<tr><td>cee6f05</td><td>4</td><td>13 → 7</td><td>4 → 4</td></tr>
+<tr><td>cee6f05</td><td>4</td><td>13 → 8</td><td>4 → 4</td></tr>
 <tr><td>535d59e</td><td>1</td><td>12 → 7</td><td>1 → 1</td></tr>
-<tr><td>303f94a</td><td>5</td><td>14 → 9</td><td>4 → 5</td></tr>
-<tr><td>0531fb7</td><td>10</td><td>5 → 5</td><td>3 → 4</td></tr>
-<tr><td>981d71e</td><td>1</td><td>19 → 19</td><td>1 → 1</td></tr>
+<tr><td>303f94a</td><td>5</td><td>14 → 11</td><td>4 → 5</td></tr>
+<tr><td>0531fb7</td><td>10</td><td>5 → 9</td><td>3 → 9</td></tr>
+<tr><td>981d71e</td><td>1</td><td>19 → 20</td><td>1 → 1</td></tr>
 <tr><td>8d665bd</td><td>1</td><td>17 → 17</td><td>1 → 1</td></tr>
 <tr><td>e526fd9</td><td>1</td><td>15 → 11</td><td>1 → 1</td></tr>
 <tr><td>79a80ff</td><td>4</td><td>14 → 10</td><td>4 → 4</td></tr>
-<tr><td>3134ade</td><td>2</td><td>16 → 14</td><td>1 → 2</td></tr>
-<tr><td>ca6d65a</td><td>4</td><td>14 → 11</td><td>4 → 4</td></tr>
-<tr><td>696c9e0</td><td>2</td><td>14 → 10</td><td>1 → 2</td></tr>
+<tr><td>3134ade</td><td>2</td><td>16 → 16</td><td>1 → 2</td></tr>
+<tr><td>ca6d65a</td><td>4</td><td>14 → 13</td><td>4 → 4</td></tr>
+<tr><td>696c9e0</td><td>2</td><td>14 → 13</td><td>1 → 2</td></tr>
 </tbody></table></details>
 </section>
 <section>
@@ -104,7 +105,7 @@ docs/project/price.md  ← src/price.js</pre>
 <rect x="4" y="52" width="155" height="66" rx="12" fill="#173b4a"/><text x="81" y="91" color="white" text-anchor="middle">モノレポ</text>
 <rect x="244" y="5" width="390" height="66" rx="12" fill="#e7edef"/><text x="269" y="33">docs/　共有する文書</text><text x="269" y="55">チームの目次と履歴</text>
 <rect x="244" y="99" width="390" height="66" rx="12" fill="#c6f3e3"/><text x="269" y="126">.local-okf/　ローカル専用</text><text x="269" y="149">タスク・目次・履歴をここに分離</text></svg></figure>
-<p>未追跡の専用フォルダを作る前に <code>.git/info/exclude</code> に <code>/.local-okf/</code> を追加します。Git の除外は既に追跡されているファイルには効きません。</p>
+<p>未追跡の専用フォルダを作る前に <code>.git/info/exclude</code> に <code>/.local-okf/</code> を追加します。Git の除外は既に追跡されているファイルには効きません。除外を確認できたら、空の <code>.local-okf/</code> を作ります。</p>
 <pre>okf --root .local-okf init --agent none
 okf --root .local-okf new backlog --title "価格の表示を直す" --index
 okf --root .local-okf status --ready
@@ -115,14 +116,23 @@ okf --root .local-okf backlog set B-0001 --state done --index</pre>
 </section>
 <section>
 <div class="tag">04 &nbsp; / &nbsp; MIGRATION</div>
-<h2>既存の環境を保ったまま移行する</h2>
+<h2>標準の初期配置は 60% 減。既存のタスクはそのまま</h2>
+<div class="flow">
+<article><b>v0.2.0　20 ファイル</b><p>すべての製品の設定と、すべての文書の雛形を最初に配置。</p></article>
+<article><b>#111　15 ファイル</b><p>登録する製品を明示した場合にだけ、設定と終了処理を追加。</p></article>
+<article><b>#113　8 ファイル</b><p>Backlog の雛形を残し、ほかの 7 ファイルは同梱のものを利用。</p></article>
+</div>
+<p>通常文書を作るときは、ローカルの編集済み雛形を優先します。設定で指定したファイルが見つからない場合は作成を止めます。</p>
+<h3>切り替えと復旧</h3>
 <ol><li>固定版・設定・lockfile と Git 管理外のタスクを退避。<code>status --format json</code> と <code>status --ready</code> を控えます。</li>
 <li>対応版を導入し <code>check --help</code> で確認。以前の全製品構成との差は <code>upgrade --check --agent all</code> で読み取れます。再初期化は不要です。</li>
-<li>新規の初期化は登録なし。Codex のみなら <code>init --agent codex</code>、従来どおり全製品なら <code>init --agent all</code>。既存設定は自動削除されません。</li>
+<li>新規の初期化は登録なし。Codex のみなら <code>init --agent codex</code>、従来の全製品と全雛形なら <code>init --templates --agent all</code>。既存設定は自動削除されません。</li>
 <li>実コードとタスクの状態を再確認。戻す場合は退避した版・設定と lockfile を復元し、旧版の個別検査に戻します。</li></ol>
-<div class="grid"><article><h3>検証結果</h3><p><b>356 件成功　0 件失敗　7 件スキップ</b></p>
-<p>Python 269 件、Node.js 30 件、両実装の互換テスト 57 件が成功。HTML 41 ページの生成検査でも警告はありませんでした。</p></article>
-<article><h3>まだ確認が必要なこと</h3><p>本体の更新時期の警告は 183 件から 165 件へ。check は残る警告を文書別の 20 行にまとめて終了値 1 を返します。個別の根拠は stale で確認できます。</p></article></div>
-<p class="note">Linux での検証結果。Windows 実機、エージェントの実際の終了イベントは未検証です。Python と Node.js はどちらも維持しています。</p>
+<p class="alert">新しい最小構成を旧版で使う場合は、切替前に別の空フォルダで <code>init --templates</code> を実行し、不足する雛形だけをコピーしてください。既存の編集を上書きせずに済みます。</p>
+<p>検証では v0.2.0 で作ったタスクを開発版で完了し、旧版で再読込しました。両版の Node.js と Python で件数・着手可否が一致し、Git の共有対象は 0 件でした。</p>
+<div class="grid"><article><h3>検証結果</h3><p><b>357 件成功　0 件失敗　7 件スキップ</b></p>
+<p>Python 269 件、Node.js 30 件、両実装の互換テスト 58 件が成功。HTML 41 ページの生成検査でも警告はありませんでした。</p></article>
+<article><h3>更新時期の警告　183 → 165 → 0</h3><p>本文を見直したブランチで check に合格。人によるレビュー未実施の通知 28 件は残しています。別の検証用リポジトリでソースだけを更新すると、両実装が警告 1 件を検出しました。</p></article></div>
+<p class="note">Linux での検証結果。Windows 実機、エージェントの実際の終了イベントは未検証です。Python と Node.js はどちらも維持しています。初期配置は減りましたが、src/ の変更は 182 行追加・47 行削除で、実装の総量は増えています。</p>
 </section>
-<footer>okf-devkit　/　e746572 → c270b14　/　図・画面を内蔵したオフライン版</footer></main></html>
+<footer>okf-devkit　/　e746572 → 3bc1164　/　図・画面を内蔵したオフライン版</footer></main></html>
