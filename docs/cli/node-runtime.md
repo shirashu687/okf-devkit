@@ -47,7 +47,7 @@ node node/cli.mjs --root "C:/path/to/project" lint
 
 モノレポ外にタスクを置く場合は `status --help` に `okf.backlogWorkspace` の案内があることを確認する。Git 作業ツリーでの Backlog 操作にはローカル設定を照合するため Git が必要。Python 版と同じ [外部 Backlog の手順](/agents/operate-okf.md#ローカルのbacklog) を使える。
 
-Windows のジャンクションで参照元に戻る場合、`code_globs` の再帰走査は同じディレクトリに再び降りない。例えば `src/app/local/**` を除外し、`src/app/cycle` が `src/app` を指す場合、`cycle/local` を経由した一致で L10 警告が消えることはない。
+個人用の Backlog は共有文書の外に置く。`code_globs` の再帰走査では、同じディレクトリに戻ったときに無限再帰を防ぐ。`code_glob_exclude` は走査中のパスに対して照合するため、同じ場所を指す別名のパスも除外したい場合は、そのパスも指定する。
 
 ## 対応機能
 
