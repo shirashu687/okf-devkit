@@ -2,6 +2,7 @@
   "version": 1,
   "scope": "task-and-pull-request",
   "base": "e746572adce24f3c9f252e9ecdfdd54dc6ba9b32",
+  "pull_request_base": "1e9e569e38a3ddeb17e009dc2d232938bb631138",
   "worklog": "harness/state/journal/issue-116.md",
   "changes": [
     {"path": "tests/test_render.py", "reason": "判断記録の抜粋範囲と旧形式の扱いを追加検証する。"},

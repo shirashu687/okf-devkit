@@ -7,7 +7,7 @@ from ..config import Bundle
 from ..doc import Doc
 from ..errors import OkfError
 
-def cmd_render(bundle: Bundle, args, *, repo_root: Path | None = None, doc_factory=None) -> int:
+def cmd_render(bundle: Bundle, args, *, repo_root: Path | None = None, doc_factory=None, fail_warnings=False) -> int:
     """Bundle 対象の Markdown を、AI を使わず閲覧用 HTML に変換する。"""
     repo_root = bundle.repo_root if repo_root is None else repo_root
 
@@ -81,4 +81,4 @@ def cmd_render(bundle: Bundle, args, *, repo_root: Path | None = None, doc_facto
                 opened = False
             if not opened:
                 print(f"warn: ブラウザを開けません: {homepage.as_uri()}", file=sys.stderr)
-    return 0
+    return int(fail_warnings and bool(report.warnings))

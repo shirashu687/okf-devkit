@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task",
+  "base": "a6f1722e34eda14774ad37f195522b62aeee5189",
+  "worklog": "harness/state/journal/issue-112-status.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "合成リポジトリで正常な未追跡変更の検出と git status 失敗時の終了値・診断を両 CLI で検査する"
+    }
+  ]
+}

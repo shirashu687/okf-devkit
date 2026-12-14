@@ -96,8 +96,12 @@ def load_template(bundle: Bundle, type_name: str, *, repo_root: Path | None = No
     templates = bundle.cfg.get("templates") or {}
     rel = templates.get(type_name)
     if not rel:
-        raise OkfError(f"type '{type_name}' に対応するテンプレートが config.yml にありません")
+        raise OkfError(f"type '{type_name}' に対応するテンプレートが okf.yml にありません")
     path = bundle.root / str(rel)
+    if not path.exists() and not path.is_symlink() and type_name in bundle.builtin_templates:
+        path = Path(__file__).resolve().parents[1] / "scaffold/templates" / bundle.builtin_templates[type_name]
+        if not path.is_file():
+            raise OkfError(f"同梱テンプレートがありません: {path.name}")
     if not path.exists():
         raise OkfError(f"テンプレートが見つかりません: {rel_posix(path, repo_root)}")
     return read_text(path)
@@ -193,6 +197,6 @@ def cmd_new(bundle: Bundle, args, *, repo_root: Path | None = None, writer=None,
                 return 0
         except (OkfError, OSError, UnicodeError) as exc:
             print(exc, file=sys.stderr)
-        print("文書は作成済みです。索引の問題を解消してから okf index --write を実行してください。", file=sys.stderr)
+        print("文書は作成済みです。索引の問題を解消してから、対象の文書ルートで okf index --write を実行してください。", file=sys.stderr)
         return 1
     return 0

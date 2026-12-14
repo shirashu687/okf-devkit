@@ -6,9 +6,12 @@ tags: [cli, implementation]
 status: stable
 layer: cli
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T11:43:53Z
+  by: process:codex
+  at: "2026-12-14T09:41:14Z"
 code_globs:
+  - src/okf_devkit/backlog_workspace.py
+  - src/okf_devkit/scaffold/AGENTS.md.tmpl
+  - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
   - src/node/cli.mjs
   - src/okf_devkit/compat.py
   - src/okf_devkit/parser.py
@@ -16,6 +19,7 @@ code_globs:
   - src/okf_devkit/source_sync.py
   - tests/test_cli_facade.py
   - src/okf_devkit/commands/stale.py
+  - src/okf_devkit/commands/check.py
   - src/okf_devkit/diagnostics.py
   - src/node/diagnostics.mjs
   - src/okf_devkit/commands/affected.py
@@ -59,7 +63,8 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 
 | コマンド | 入力・結果 | 書き込み条件 |
 |---|---|---|
-| init | バンドル、設定、テンプレートを初期配置。`--agent` で hook を選び、`--runner` で案内の起動表記を選ぶ | 既存ファイルは通常スキップ。エージェント設定と `.gitignore` は `--force` でも保持 |
+| check | 規約・目次・HTML生成可否・鮮度を点検。`--base` または `--paths` でローカルの変更を逆引き | 読み取り専用。要確認または検査失敗で exit 1 |
+| init | バンドル、設定、Backlog 雛形を初期配置。`--templates` で全雛形を展開。`--agent` で hook を選び、`--runner` で案内の起動表記を選ぶ | 既存ファイルは通常スキップ。エージェント設定と `.gitignore` は `--force` でも保持 |
 | --version | 実行中のパッケージの版を表示 | なし。プロジェクト設定は不要 |
 | doctor | CLI の実体と版、設定、層の glob、hook 登録、Git 除外、旧 HTML 候補を表示 | なし。設定や層の定義を読めなければ exit 1 |
 | upgrade --check | 現行の層・サイト名・配置を使って、配布 scaffold に対する一致・追加候補・差分を表示 | なし。差分があっても exit 0、比較できない対象があれば exit 1 |
@@ -77,6 +82,14 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 | render | Markdown とアセットから HTML を作る。`--open` は生成先のトップページを開く | 既定は `_site/`。`--output docs` で従来の隣接配置を指定。`--check` / hook 時はブラウザを起動しない |
 | sync | index → log → lint → stale をまとめて実行 | index/log 更新。log失敗は警告で継続し得る。`--gate` は差戻し判定で状態を書き込む |
 
+## 外部 Backlog の選択
+
+- Git のローカル設定 `okf.backlogWorkspace` は、既存の外部 OKF ルート一つを指定する。絶対パスまたはその Git 作業ツリーのルートからの相対パス。親子・同一配置は不可。グローバル設定・include・別の作業場所の同名設定をたどらない。[設定例と解除方法](/agents/operate-okf.md#ローカルのbacklog)
+- `--root` は操作を始めるプロジェクトを選ぶ。省略時は実行ディレクトリが属する Git の登録を確認する。作業ツリーより上の `okf.yml` があっても、その登録を優先する。登録値の `..` は相対パスの先頭でのみ使用できる。明示した `--root` は通常の `../my-work` や `sub/../my-work` を使える。リンクを経由して `..` の行き先が解釈によって変わる場合は、コマンドを実行する前に中止する。登録があれば `status`、`new backlog`、`backlog set`、`backlog migrate` と付随する `--index` だけが外部側の設定・語彙・雛形・ファイルを使う。外部側は Git 不要。単独の `index`、`render` やコードの差分確認は切り替えない。
+- 実行の起点と登録先の上位にある `okf.yml` を確認する。登録パスまたはリンク解決後のパスと共有の `bundle_root`・既定の `_site` が同一または親子なら、外部 Backlog を開かない。登録先の親も一段ずつ解決するため、別名で共有文書の中に入り、そこからジャンクションで外へ出る経路も拒否する。任意の出力先や別途指定した設定による共有範囲は自動判定しない。
+- 登録なし、または `--config` を明示したときは従来の設定を使う。Git 作業ツリーで登録を確認できない場合、空・重複、指定先の `okf.yml` や対象ディレクトリの欠落、外部側のバンドル境界を越える指定では中止する。自動作成や共有側への再試行はしない。新規作成には外部バンドル内の雛形が必要。タスク直下と、`--index` で巡回する場所のシンボリックリンクは使わない。
+- 外部選択時はその旨を標準エラーに表示する。出力のタスクパスは外部側のプロジェクト相対。JSON の形式は同じ。対象の取り違えを防ぐため、旧版や別のクローンを使う前は参照先を再確認する。
+
 ## 結果と書き込みの境界
 
 `affected` は対応文書に加えて未カバーパスも読む。`code_globs` がない文書とバンドル外のREADME等は自動逆引きの保証外なので、変更内容から別途確認する。
@@ -91,6 +104,14 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 `init --force` は既存の OKF 設定、文書やhookスクリプトを置換する。エージェント設定と `.gitignore` は例外で、常に保持する。設定の部分更新や新しい案内の移行に使わず、既存ファイルとの必要な差分だけを確認して更新する。初回導入時の登録と既存設定への追加は [終了hookの手順](/agents/completion-hooks.md) を参照する。
 
 `upgrade --check` は、生成ガイドの frontmatter の生成時刻と、その時刻を含む初期化時のハッシュ値を比較から除く。来歴が分からない差分はファイル単位で手動確認として表示する。必要な変更は配布 scaffold と照合する。hook と Git 除外の追記箇所は [終了hookの手順](/agents/completion-hooks.md) を参照する。既存の初期化で `--runner` や `--agent` を指定した場合は、比較時にも同じ値を渡せる。`doctor` の hook 診断は設定の読み取り結果で、実行環境の確認には製品側のイベント検証を使う。
+
+## まとめて点検する
+
+`okf check` はプロジェクト規約を含む厳格な lint（目次の検査 L13 を含む）、HTML の生成検査、鮮度の検査を実行する。OKF 0.3 でもプロジェクト規約を検査する。ファイルの生成・更新やブラウザの起動は行わない。既知の警告も含めた全体点検であり、ベースラインによる差分比較は下記の個別コマンドを使う。
+
+- 差分の調査は任意。`okf check --base <変更前のSHA>` または `okf check --paths src/main.js` で `affected` と同じ候補と未カバーを確認できる。指定は片方だけ。両コマンドの `--paths` にはリポジトリ相対のファイルパスを指定する。削除済みのパスも照合できる。末尾が `/` または `\` のディレクトリ指定は展開せず、終了値1で停止する。ローカルの `--base` 比較では移動前と移動後のパスをそれぞれ照合し、層の skip 設定を個別に適用する。外部ソースの差分には `affected --source` を使う。
+- lint のエラー・警告、HTML の警告、鮮度の警告、外部履歴の未確認、未カバーのいずれかがあれば終了値1。実行エラーも失敗として扱う。更新時期の警告は同じ文書ごとにまとめ、その他の情報通知は件数で表示する。個別の根拠は `okf stale` で確認する。
+- 候補があるだけでは失敗しない。終了値0でも本文の内容や人による検証は保証しない。AI は候補と実装を照合し、本文を修正してから `sync` で目次と設定済み履歴を更新し、再点検する。
 
 ## 既知の警告を除いて検査する
 
@@ -183,9 +204,11 @@ OKF 0.3 では、予約ファイル以外の Markdown に空でない `type` が
 
 ## 新規文書の根拠コードと検査
 
+`new doc` はバンドル内の雛形を優先する。標準の文書型で `templates` に明示指定がなく、ローカルに雛形がないときだけ同梱版を使う。独自設定で指定したファイルが欠けている場合はエラーになる。`new backlog` は初期配置時の起動表記を保持するためローカルの雛形を使う。詳しくは [初期配置](/scaffold/reference.md) を参照する。
+
 `new doc` の `Project Overview`、`Architecture`、`Reference`、`How-To` には `--code-globs` が必要。その他の型では省略できる。生成後は本文を補い、目次を更新してから規約を検査する。雛形の記入例が残ると警告が出る。警告も失敗として扱う場合は、OKF 0.2 なら `lint --strict`、OKF 0.3 なら `lint --project --strict` を使う。
 
-日本語タイトルでは `--slug` でファイル名を指定できる。`new --index` の索引更新に失敗した場合は、作成済みの Markdown を使い、原因を修正して `index --write` を実行する。既存バンドルに `Project Overview` の雛形がなければ、インストール済みパッケージの `scaffold/templates/project-overview.md` を、バンドルの `_templates/project-overview.md` へコピーする。別の空ディレクトリで `init` して生成した同名の雛形も使える。既に配置済みの雛形はそのまま使う。
+日本語タイトルでは `--slug` でファイル名を指定できる。`new --index` の索引更新に失敗した場合は、作成済みの Markdown を使い、原因を修正して `index --write` を実行する。
 
 パッケージスクリプトが引数列の先頭で渡す区切り `--` は1個まで受け取る。`new doc` / `new backlog` では種類名の直後に置く。オプション列の途中にある区切りや追加の区切りは受け付けない。
 

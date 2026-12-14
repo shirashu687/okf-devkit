@@ -24,15 +24,15 @@ OKF 仕様の版はルートの `index.md` で確認する。新規バンドル�
 
 | 目的 | 操作 |
 |---|---|
-| コード変更後 | `{{RUNNER}} affected --base <変更前の固定SHA>` で対象を調べ、本文を更新して `{{RUNNER}} sync` の各診断を確認 |
+| コード変更後 | `{{RUNNER}} check --base <変更前の固定SHA>` で対象を調べ、本文を更新して `{{RUNNER}} sync` の各診断を確認 |
 | 文書を新規作成 | `{{RUNNER}} new doc --layer shared --type Reference --title "<title>" --code-globs "<実コードのパス>"` で雛形を作る。本文を補い、`{{RUNNER}} index --write` で目次を更新してから規約を検査する |
-| 書き込まずに点検 | `{{RUNNER}} lint`、`{{RUNNER}} index --check`、`{{RUNNER}} stale`、`{{RUNNER}} render --check` |
+| 書き込まずに点検 | `{{RUNNER}} check` で規約・目次・HTML・鮮度を検査。差分を調べるときは `--base` か `--paths` を付ける |
 | 閲覧 | `{{RUNNER}} render` は `_site/` に HTML を生成。必要なら `{{RUNNER}} render --open` |
-| backlog を使う場合 | `{{RUNNER}} new backlog --title "<title>"` で雛形を作り、本文を補完。`{{RUNNER}} status` で集計 |
+| backlog を使う場合 | `{{RUNNER}} new backlog --title "<title>"` で雛形を作り、本文を補完。`{{RUNNER}} status --ready` で着手可能項目を確認。完了時は `{{RUNNER}} backlog set <ID> --state done --index` |
 
-`affected` の対象に加えて未カバーのパス、`code_globs` のない文書、バンドル外も確認する。出力ゼロや `generated.at` の更新だけで本文が最新とは判断しない。
+`check` で要確認なら終了値1。通知の詳細は `{{RUNNER}} stale`。候補に加えて未カバーのパス、`code_globs` のない文書、バンドル外も確認する。出力ゼロや `generated.at` の更新だけで本文が最新とは判断しない。
 
-初回コミット前の `affected` は作業ツリーの変更を対象にし、`log` は追記をスキップする。`main` がない場合は比較元の実在する SHA を `{{RUNNER}} affected --base <比較元SHA>` に渡す。対象パスが分かる場合は `{{RUNNER}} affected --paths src/main.js` のように直接指定できる。
+初回コミット前の `check --base HEAD` は作業ツリーの変更を対象にし、`log` は追記をスキップする。`main` がない場合は比較元の実在する SHA を `{{RUNNER}} check --base <比較元SHA>` に渡す。対象パスが分かる場合は `{{RUNNER}} check --paths src/main.js` のように直接指定できる。
 
 `sync` は目次と、設定された層の履歴を書き込む。引数なしで初期化した場合 `log.layers` は空で、履歴の自動追記は行われない。必要ならコミット後に `{{RUNNER}} log --layer shared --dry-run` で内容を確認し、`{{RUNNER}} log --layer shared --write` で記録する。既存の手書き履歴には `log.baseline` が必要になる場合がある。log はコミット済みの変更だけを対象とし、失敗時も警告して継続することがある。各診断とスキップを確認する。`stale` の指摘や `sync --gate` の再検出は exit 0 でも残り得る。
 

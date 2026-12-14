@@ -6,9 +6,11 @@ tags: [cli, implementation]
 status: stable
 layer: cli
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T11:43:53Z
+  by: process:codex
+  at: "2026-12-14T09:31:33Z"
 code_globs:
+  - src/okf_devkit/backlog_workspace.py
+  - src/okf_devkit/commands/check.py
   - src/okf_devkit/compat.py
   - src/okf_devkit/parser.py
   - tests/test_cli_facade.py
@@ -57,16 +59,19 @@ Python のエントリーポイントは `run()` → `main()`。`build_parser()`
 
 ## 設定と文書モデル
 
-第2段階ではparser・内蔵YAML subset・scalar/flow serializerを `yamlio.py` へ移す。通常のDoc/frontmatterとBundle/configは `yamlio.parse_yaml` を呼び、現在の `yamlio._pyyaml` がbackendを決める。旧 `cli.parse_yaml` は旧 `cli._pyyaml` を明示backendとして渡す互換アダプターなので、直接呼出しの差替えと通常経路の所有者を区別する。例外・serializer・内蔵parserの旧cli名前は同じ実装を再exportする。
+YAML の読み書きは `yamlio.py` に集約している。通常のDoc/frontmatterとBundle/configは `yamlio.parse_yaml` を呼び、現在の `yamlio._pyyaml` がbackendを決める。旧 `cli.parse_yaml` は旧 `cli._pyyaml` を明示backendとして渡す互換アダプターなので、直接呼出しの差替えと通常経路の所有者を区別する。例外・serializer・内蔵parserの旧cli名前は同じ実装を再exportする。
 
-`--root`、`--config` の親、自動探索の順でルートを決める。自動探索は最も近い `okf.yml` を優先し、Git のトップディレクトリへフォールバックする。`load_merged_config()` は同梱 `defaults.yml` とプロジェクト設定を合成する。辞書は再帰マージし、リストとスカラーは置き換える。
+`--root`、`--config` の親、自動探索の順でルートを決める。自動探索は最も近い `okf.yml` を優先し、Git のトップディレクトリへフォールバックする。`Bundle` は `_read_configs()` で同梱設定とプロジェクト設定を別々に読み、`merge_config()` で合成する。明示されたテンプレートの欠落と既定値の未配置を区別できる。旧入口の `load_merged_config()` は合成済みの辞書を返す。辞書は再帰マージし、リストとスカラーは置き換える。
 
 `config.py` の `Bundle` は設定を読み込み、バンドルの Markdown を列挙する。`.repo_root` はプロジェクトルート、`.root` は文書ルートを指す。`doc.py` の `Doc` は frontmatter と本文を読み込む。`index.md`、`log.md`、除外ディレクトリを列挙に含めるかどうかは、各コマンドが指定する。OKF 0.3 かどうかの判定には、バンドルルートの `index.md` の版宣言を使う。
+
+ファイル型 Backlog の操作では、`backlog_workspace.py` と Node.js の `backlog-workspace.mjs` が選択した Git のローカル設定を照合する。外部指定がある場合のみ別の Bundle を構築し、コマンド本体へ直接渡す。明示した `--root` または実行ディレクトリから登録を確認する。親の文書も探索する Python の互換入口の `REPO_ROOT` は、登録先の選択には使わない（`--root` 省略時）。外部側の Bundle で同じ Git 設定を再探索しない。Git の境界を越えて見つかる共有文書を考慮し、親の OKF 設定から文書ルートと既定の HTML 出力先を確認してから、外部側に処理を渡す。[適用コマンドと境界](/cli/commands.md)
 
 ## 更新と検査
 
 | 処理 | 入口と根拠 |
 |---|---|
+| check | `commands/check.py` が必要に応じて変更パスを照合し、目次検査を含む lint、書き込みなしの render、鮮度検査の順で実行する。更新時期の指摘は同じ文書単位で集計する |
 | index | `commands/index.py` の `_plan_index()` が生成内容を計画し `cmd_index()` が表示・書込・差分検査を選ぶ |
 | log | `commands/log.py` が文書リポジトリまたは選択された外部コードソースの Git 履歴を集め、層ごとの記録済みコミットと照合する |
 | lint | `commands/lint.py` の `run_lint()` が Finding を集め、`cmd_lint()` が終了値を決める |

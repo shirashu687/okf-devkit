@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { Bundle, OkfError, git, now, projectRoot, write } from "./core.mjs";
 import { cmdDoctor, cmdUpgrade, packageVersion } from "./setup-checks.mjs";
 import { hasSupportedNode, reportUnsupportedNode } from "./runtime.mjs";
+import { cmdCheck } from "./check.mjs";
 import { cmdIndex } from "./index.mjs";
 import { cmdAffected, cmdLog } from "./history.mjs";
 import { cmdMarkSynced } from "./source-sync.mjs";
@@ -21,10 +22,12 @@ import {
 } from "./checks.mjs";
 import { cmdInit, cmdNew, cmdStatus } from "./scaffold.mjs";
 import { cmdBacklog } from "./backlog.mjs";
+import { localBacklog } from "./backlog-workspace.mjs";
 import { cmdRender } from "./renderer.mjs";
 
 const commands = {
-  init: "bundle-root site-name layer* force! agent runner",
+  init: "bundle-root site-name layer* force! templates! agent runner",
+  check: "base paths+",
   index: "write! check! quiet!",
   log: "write! source range layer dry-run!",
   lint: "strict! project! baseline write-baseline",
@@ -52,11 +55,22 @@ const helpPages = {
       ["--bundle-root BUNDLE_ROOT", "バンドルのルート（既定: docs）", false],
       ["--site-name SITE_NAME", "ドキュメントの表示名（既定: ルートのディレクトリ名）", false],
       ["--layer NAME=GLOB[:DIR]", "層とコード配置の対応（例: appclient=src/appClient/**:appClient）。層名は英小文字・数字で始まり - _ も使用可。shared は予約名、重複不可", false],
-      ["--agent AGENTS", "hook の対象（claude,codex,copilot / all / none。既定: all）", false],
+      ["--agent AGENTS", "hook の対象（claude,codex,copilot / all / none。既定: none）", false],
       ["--runner COMMAND", "生成する案内で使う CLI の起動表記（既定: okf）", false],
+      ["--templates", "全雛形を配置する（既定は Backlog のみ）", false],
       ["--force", "既存ファイルを上書きする（エージェント設定と .gitignore は保持）", false],
     ],
     epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf init --site-name MyProject",
+    kinds: [],
+  },
+  "check": {
+    purpose: "規約・目次・HTML・鮮度を読み取り点検する",
+    options: [
+      ["-h, --help", "show this help message and exit", false],
+      ["--base BASE", "変更前のコミット。--paths と併用不可", false],
+      ["--paths PATHS ...", "確認する変更パス。--base と併用不可", false],
+    ],
+    epilog: "例: okf check --paths src/main.js\n要確認なら終了値1。変更対象は任意指定。",
     kinds: [],
   },
   "index": {
@@ -202,7 +216,7 @@ const helpPages = {
       ["--ready", "着手可能な Backlog Item を一覧する", false],
       ["--format {text,json}", "出力形式: text / json（既定: text）", false],
     ],
-    epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf status --format json / okf status --ready",
+    epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf status --format json / okf status --ready\nGit のローカル設定 okf.backlogWorkspace で、モノレポ外の既存 Backlog を利用できます。",
     kinds: [],
   },
   "render": {
@@ -239,14 +253,14 @@ const helpPages = {
     options: [
       ["-h, --help", "show this help message and exit", false],
       ["--check", "差分を表示する（書き込みなし）", true],
-      ["--agent AGENTS", "hook の対象（claude,codex,copilot / all / none。既定: all）", false],
+      ["--agent AGENTS", "hook の対象（claude,codex,copilot / all / none。既定: none）", false],
       ["--runner COMMAND", "生成する案内で使う CLI の起動表記（既定: okf）", false],
     ],
     epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf upgrade --check",
     kinds: [],
   },
   "": {
-    purpose: "OKF バンドルを開発リポジトリで運用する CLI",
+    purpose: "日常操作: init で導入 → check で読み取り点検 → 本文を直して sync で目次・履歴を更新",
     options: [
       ["-h, --help", "show this help message and exit", false],
       ["--config CONFIG", "設定ファイルのパス（既定: プロジェクトルートの okf.yml）", false],
@@ -254,7 +268,7 @@ const helpPages = {
       ["--version", "実行中の版を表示する", false],
     ],
     epilog: "",
-    kinds: ["init", "index", "log", "lint", "stale", "affected", "mark-synced", "new", "doctor", "upgrade", "backlog", "status", "render", "sync"],
+    kinds: ["init", "check", "index", "log", "lint", "stale", "affected", "mark-synced", "new", "doctor", "upgrade", "backlog", "status", "render", "sync"],
   },
 };
 function commandHelp(args) {
@@ -529,6 +543,24 @@ async function cmdSync(b, args) {
   );
   return 2;
 }
+
+function explicitRoot(value) {
+  if (value === "~" || value.startsWith("~/") || (path.sep === "\\" && value.startsWith("~\\")))
+    value = os.homedir() + value.slice(1);
+  const anchor = path.parse(value).root;
+  let current = path.resolve(anchor || ".");
+  for (const part of value.slice(anchor.length).split(path.sep === "/" ? /\// : /[\\/]/)) {
+    if (part === "..") {
+      // Check before path.join collapses a link followed by a parent step.
+      const physicalParent = path.dirname(fs.realpathSync.native(current));
+      if (physicalParent !== fs.realpathSync.native(path.dirname(current)))
+        throw new OkfError("--root のリンクを経由する親参照は使えません");
+    }
+    current = path.join(current, part);
+  }
+  return fs.existsSync(current) ? fs.realpathSync.native(current) : current;
+}
+
 export async function main(argv = process.argv.slice(2)) {
   if (!hasSupportedNode) return reportUnsupportedNode();
   let args;
@@ -548,7 +580,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
   try {
     const root = args.root
-      ? path.resolve(args.root)
+      ? explicitRoot(args.root)
       : args.config
         ? path.dirname(path.resolve(args.config))
         : projectRoot();
@@ -557,11 +589,11 @@ export async function main(argv = process.argv.slice(2)) {
     if (args.command === "init") return cmdInit(root, args);
     const config = args.config ? path.resolve(args.config) : undefined;
     if (args.command === "doctor") return cmdDoctor(root, config);
-    const b = new Bundle(
-      root,
-      config,
-    );
+    const workspace = localBacklog(args.root ? root : process.cwd(), args);
+    if (workspace) console.error("外部 Backlog を使用中 (okf.backlogWorkspace)");
+    const b = workspace ?? new Bundle(root, config);
     return await {
+      check: cmdCheck,
       index: cmdIndex,
       log: cmdLog,
       lint: cmdLint,

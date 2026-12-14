@@ -7,8 +7,9 @@ status: stable
 layer: render
 generated:
   by: process:codex
-  at: "2026-10-04T01:48:12Z"
+  at: "2026-12-14T05:11:23Z"
 code_globs:
+  - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
   - src/okf_devkit/renderer.py
   - src/node/renderer.mjs
   - src/okf_devkit/assets/*
@@ -42,7 +43,15 @@ okf render --output _site
 
 ## 状態を反映する
 
-元 Markdown の frontmatter の `state` を更新して `okf render` を再実行すると、一覧・件数も更新される。生成・閲覧では元 Markdown を変更しない。画面からの編集・同期や別の管理データは持たない。このリポジトリ自身の課題管理は GitHub Issues を継続する。
+[外部 Backlog の設定](/agents/operate-okf.md#ローカルのbacklog) を済ませた場合、モノレポで進捗を確認し、実際の ID を使って更新する。閲覧用 HTML だけは外部の文書ルートを明示する。次の例では Git の設定先と `../my-work` が同じであることを先に確認する。
+
+```bash
+okf status --ready
+okf backlog set B-0001 --state done --index
+okf --root "../my-work" render
+```
+
+`../my-work/_site/index.html` で完了件数を確認する。モノレポからの通常の `render` は個人のタスクを取り込まない。`status --ready` は着手可能な項目に絞るため、完了済みを含む HTML の総数とは異なる。生成・閲覧では元 Markdown を変更しない。画面からの編集・同期や別の管理データは持たない。このリポジトリ自身の課題管理は GitHub Issues を継続する。
 
 サイドナビは [階層ナビの手順](/render/navigation.md) に従いディレクトリ階層で表示する。検索中は一致する項目の祖先を展開する。状態・全件数の意味は変わらない。
 

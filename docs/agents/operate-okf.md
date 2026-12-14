@@ -6,10 +6,16 @@ tags: [agents, cli, how-to]
 status: stable
 layer: shared
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T09:04:08Z
+  by: process:codex
+  at: "2026-12-14T09:31:33Z"
 code_globs:
+  - src/okf_devkit/backlog_workspace.py
+  - tests/test_ai_operations.py
   - src/okf_devkit/cli.py
+  - src/okf_devkit/commands/check.py
+  - src/okf_devkit/commands/affected.py
+  - src/okf_devkit/commands/sync.py
+  - src/okf_devkit/commands/backlog*.py
   - src/node/*.mjs
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
 related:
@@ -30,17 +36,68 @@ related:
 
 | 目的 | 最小経路 | 次に読む |
 | --- | --- | --- |
-| コード変更後に文書を合わせる | `affected --base <固定SHA>` → 対象と未カバーを判断 → 本文更新 → `sync` の全診断を確認 | 下記「コード変更後」 |
+| コード変更後に文書を合わせる | `check --base <固定SHA>` → 対象と未カバーを判断 → 本文更新 → `sync` の全診断を確認 | 下記「コード変更後」 |
 | 新しい文書を作る | `new doc` → 本文補完 → `index --write` → 規約を検査 | コマンド仕様の根拠コード節 |
-| 読み取りだけで点検する | `lint`、`index --check`、`stale`、`render --check` | 下記「結果の判定」 |
+| 読み取りだけで点検する | `check`（旧版は個別検査） | 下記「結果の判定」 |
 | HTMLで読む | `render`（既定 `_site/`）、必要時 `--open` | コマンド仕様の出力先節 |
 | 初めて導入する | 環境を確認 → CLI を導入 → バンドルを初期化 | [導入ガイド](/agents/install-okf.md) |
 | 導入済みの環境を更新する | 実際の設定を確認 → `upgrade --check` で比較 → 必要な差分を反映 | [更新ガイド](/agents/upgrade-existing-okf.md) |
 | backlogを使う | 利用先の課題管理規約を確認 → 採用していれば `new backlog` で作成、`backlog set` で進捗とメタデータを更新、`status --ready` で着手可能項目を確認 | [進捗更新の手順](/cli/commands.md#backlog-item-の進捗を更新する)、[閲覧](/render/backlog-progress.md) |
 
+## ローカルのBacklog
+
+モノレポ `app/` と個人の作業場所 `my-work/` は別フォルダー。モノレポには設定ファイルもタスク用フォルダーも追加しない。最初に利用先の課題管理ルールを確認する。
+
+### 1. 外部の既存データを確認
+
+最初に共有する文書と HTML の範囲を確かめる。例えば `team/app/` がコード専用でも、`team/okf.yml` の文書ルートが `handbook/` なら、`team/handbook/personal/` と `team/_site/personal/` は個人用に使わない。別の場所（例 `team/my-work/`）を選ぶ。外部登録の利用時には、親の OKF 文書ルートと既定出力先に重なる場所を拒否する。独自の `render --output` も個人用と分ける。
+
+すでに共有範囲にある Markdown は、登録を拒否しても共有の索引や HTML の対象になり得る。共有の生成・公開を止め、既存データと生成済みの内容を確認する。登録の確認処理で移動や削除は行わない。
+
+モノレポのルートから、まず書き込まずに確認する。次の例は `../my-work/okf.yml` と、そこで指定した Backlog ディレクトリ（既定は `docs/backlog/`）が既にある場合。タスクを別途バックアップし、件数と着手可能な ID を控える。
+
+```text
+okf --root "../my-work" status --format json
+okf --root "../my-work" status --ready
+okf status --help
+```
+
+- `status --help` に `okf.backlogWorkspace` がなければ、以降もすべての操作に従来の `--root "../my-work"` を付ける。旧版は Git の設定を無視する。
+- Markdown だけがある場合は自動で移行しない。例えば `my-work/tasks/B-0001.md` が既存の OKF Backlog Item なら、作業場所の `okf.yml` に `bundle_root: .` と `backlog: {dir: tasks}` を別々の行に指定できる。接頭辞や語彙も合わせる。新規作成にはバンドル内の Backlog 雛形も必要。バンドル直下の他の文書も索引・HTML の対象になり得るため、専用の文書領域でのみ使う。
+- 空の専用フォルダーから始める場合に限り、`okf --root "../my-work" init --agent none` を行い、外部側の `docs/backlog/` を作る。既存の作業場所に `init --force` を使わない。
+
+### 2. クローンに一度だけ登録
+
+対応版の Git 作業ツリーで、次のうち配置に合う一つを使う。登録済みなら `git config --local --get-all okf.backlogWorkspace` を非公開の端末で確認してから変更する。パスを共有の設定・作業記録に貼らない。
+
+```powershell
+# Windows / PowerShell：空白を含む絶対パスの例
+git config --local okf.backlogWorkspace "D:/Work/My Tasks"
+```
+
+```bash
+# Linux：モノレポと並ぶフォルダーの例
+git config --local okf.backlogWorkspace "../my-work"
+```
+
+登録先の `..` は `../my-work` のように相対パスの先頭だけで使う。`link/../tasks` はリンク先によって解釈が分かれるため、目的のフォルダーの絶対パスなどに直す。相対パスは実行中のサブフォルダーではなく、その Git 作業ツリーの最上位から解決する。ローカル設定は同じクローンの linked worktree 間で共有される。複数の作業ツリーから同じ場所を参照するなら、どの作業ツリーとも重ならない絶対パスを使う。別々に管理する場合は登録せず、毎回 `--root` を明示する。
+
+### 3. 参照先を確かめてから操作
+
+```text
+okf status --format json
+okf status --ready
+```
+
+標準エラーの「外部 Backlog を使用中」と 1 の結果が一致したら、`okf new backlog --title "価格の表示を直す" --index` で作成できる。完了時は実際の ID で `okf backlog set B-0001 --state done --index` を実行する。専用操作の `--index` は外部側の索引だけを更新する。`--config` を明示すると通常の設定が優先されるので、個人タスクの操作に共有の設定を渡さない。
+
+通常の `index`・`sync`・`render` は共有側を扱う。個人用の画面は `okf --root "../my-work" render` で外部側に生成し、`../my-work/_site/index.html` を開く。個人の出力や診断も共有しない。コード履歴は必要なときだけ、外部側の `code_sources` でモノレポを別途参照する。[コマンド仕様](/cli/commands.md)
+
+登録をやめるには `git config --local --unset okf.backlogWorkspace`。以前の値があるなら元に戻す。タスクは外部に残り、1 の手順で再確認できる。[移行と復旧](/agents/upgrade-existing-okf.md)
+
 ## コード変更後
 
-`affected --base <固定SHA>` で変更したコードを調べ、`code_globs` が一致する文書の本文を実装と照合する。対応する文書がない変更パス、`code_globs` のない文書、README などバンドル外の文書も確認する。
+`check --base <固定SHA>`（旧版は `affected --base <固定SHA>`）で変更したコードを調べ、`code_globs` が一致する文書の本文を実装と照合する。対応する文書がない変更パス、`code_globs` のない文書、README などバンドル外の文書も確認する。
 
 外部コードは `okf.yml` の `code_sources` に登録する。反映済み SHA がある場合は `affected --source <ソース名>` で文書と未カバーパスを調べる。基準を明示して調べる場合は `affected --source <ソース名> --base <固定SHA>` を使う。「差分未確認」が出た場合は、対象のチェックアウトと比較対象が手元にあるか確認する。 [外部コードソースの設定](/cli/commands.md)
 
@@ -54,6 +111,8 @@ log失敗は警告で継続し得る。Git未導入・未コミット変更・�
 外部コードの対象コミットまで確認できたら、`mark-synced <ソース名> <確認した完全SHA>` で記録を進め、文書と `.okf/source-sync.json` を一緒にコミットする。未コミット変更も調査する場合は `affected --source <ソース名> --include-working-tree` を使う。
 
 ## 新規文書と既存ファイル
+
+通常文書では、標準の雛形を探して手動でコピーする必要はない。独自の `templates` 設定を使う場合は対象ファイルを先に確認する。ローカル Backlog の雛形は編集した内容が使われるため、更新時も保持する。
 
 `new doc --layer <layer> --type Reference --title "<title>" --code-globs "<実コードglob>"` で雛形を作る。本文を補い、必要な関連文書を `related` に記載する。目次を更新したら、OKF 0.2 では `lint`、OKF 0.3 でプロジェクト固有の規約も検査する場合は `lint --project` を実行する。
 `init` はバンドル設定・雛形・hookを作る初期化で、日常更新に使わない。既存ファイルはスキップし、`init --force` は多くの生成物を置換する。エージェント設定と `.gitignore` はforceでも保持する。既存利用先へ新しい案内を反映する場合は差分を確認して必要箇所だけを更新し、ユーザー編集との競合を止める。

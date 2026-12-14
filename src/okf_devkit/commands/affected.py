@@ -32,7 +32,7 @@ def compute_affected(bundle: Bundle, paths: list[str], *, source: str | None = N
     return mapping, uncovered
 
 
-def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None) -> int:
+def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_uncovered=False) -> int:
     source = getattr(args, "source", None)
     include_working_tree = getattr(args, "include_working_tree", False)
     if include_working_tree and (source is None or args.base is not None):
@@ -59,6 +59,8 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None) -> in
     else:
         base = "main" if args.base is None else args.base
         if args.paths:
+            if any(p.endswith(("/", "\\")) for p in args.paths):
+                raise OkfError("--paths にはディレクトリではなくファイルのパスを指定してください")
             paths = list(args.paths)
         elif path_provider is None:
             paths = gitutil.changed_paths(bundle.repo_root, base, runner=runner)
@@ -80,4 +82,4 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None) -> in
         print("\n未カバー:")
         for path in uncovered:
             print(f"  {path}")
-    return 0
+    return int(fail_uncovered and bool(uncovered))

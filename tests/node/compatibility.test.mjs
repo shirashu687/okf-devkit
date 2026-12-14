@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import YAML from "yaml";
+import { Bundle } from "../../src/node/core.mjs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -709,6 +710,11 @@ test("init and new produce the same scaffold bytes (except generation time)", (t
     configWithoutDigests(js),
   );
   assert.deepEqual(normalized(snapshot(js)), normalized(snapshot(py)));
+  for (const [root, runtime] of [[py, "python"], [js, "node"]]) {
+    for (const dir of [".claude", ".codex", ".github"])
+      assert.equal(fs.existsSync(path.join(root, dir)), false);
+    ok(run(root, ["init", "--agent", "all", "--layer", "api=src/**"], { runtime }));
+  }
   for (const dir of [".okf", ".claude", ".codex", ".github"])
     assert.deepEqual(snapshot(js, dir), snapshot(py, dir), dir);
   assert.equal(fs.readFileSync(path.join(js, ".gitignore"), "utf8"),
@@ -761,7 +767,7 @@ test("both runtimes preserve existing agent settings, other hooks and ignore rul
     const files = [".claude/settings.json", ".codex/hooks.json", ".github/hooks/okf-render.json", ".github/hooks/other.json", ".gitignore"];
     for (const file of files) put(root, file, "user content\n");
     for (const force of [false, true]) {
-      const output = ok(run(root, ["init", ...(force ? ["--force"] : [])], {runtime}));
+      const output = ok(run(root, ["init", "--agent", "all", ...(force ? ["--force"] : [])], {runtime}));
       for (const file of files) assert.equal(fs.readFileSync(path.join(root, file), "utf8"), "user content\n", file);
       assert.match(output, /既存のエージェント設定は保持/);
       assert.match(output, /既存の .gitignore は保持/);
@@ -865,7 +871,7 @@ test("both CLIs select hooks, render the chosen runner and compare scaffold read
     const manifest = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
     assert.equal(ok(run(root, ["--version"], {runtime})).trim(), "okf-devkit " + manifest.version);
     const selected = ["--agent", "claude,codex", "--runner", "pnpm run okf"];
-    const output = ok(run(root, ["init", "--bundle-root", "knowledge", "--site-name", "Example",
+    const output = ok(run(root, ["init", "--templates", "--bundle-root", "knowledge", "--site-name", "Example",
       "--layer", "app=src/**:appClient", ...selected], {runtime}));
     assert.match(output, /pnpm run okf index --write/);
     assert.match(fs.readFileSync(path.join(root, "knowledge/AGENTS.md"), "utf8"), /pnpm run okf lint/);
@@ -972,6 +978,22 @@ test("both CLIs handle forwarded options and optional index updates", (t) => {
   }
 });
 
+test("recursive globs track directory identity when a junction spells its target differently", t => {
+  const root = temp(t);
+  init(root);
+  const app = path.join(root, "src/app");
+  put(root, "src/app/local/generated.ts", "generated");
+  fs.appendFileSync(path.join(root, "okf.yml"), "\ncode_glob_exclude: [src/app/local/**]\n");
+  fs.symlinkSync(app, path.join(app, "cycle"), "junction");
+  const bundle = new Bundle(root);
+  // Model the short/long path spellings a Windows junction can return for one directory.
+  const realpath = fs.realpathSync;
+  t.mock.method(fs, "realpathSync", file => path.basename(file) === "cycle"
+    ? path.join(root, "APP~1") : realpath(file));
+  assert.deepEqual(bundle.resources("src/**"), []);
+  assert.deepEqual(bundle.resources("./src/**"), []);
+});
+
 test("both CLIs prune code glob directories and flag only known placeholders", (t) => {
   for (const runtime of ["python", "node"]) {
     const root = temp(t);
@@ -1006,7 +1028,7 @@ test("both CLIs prune code glob directories and flag only known placeholders", (
     const promptLine = prompted.split("\n").indexOf(prompt) + 1;
     assert.ok(result.stdout.includes("docs/api/prompt.md:" + promptLine + " warn L15"));
     for (const name of ["broad", "relative", "literal", "invalid-glob"]) {
-      assert.match(result.stdout, new RegExp(name + "\\.md:\\d+ warn L10.*走査除外"));
+      assert.match(result.stdout, new RegExp(name + "\\.md:\\d+ warn L10.*走査除外"), runtime + ": " + result.stdout);
     }
     assert.doesNotMatch(result.stdout, /docs\/api\/(?:comment|examples|explicit)\.md:|docs\/agents\//);
     assert.equal(fs.existsSync(path.join(root, "docs/agents/index.md")), false);
@@ -1814,3 +1836,389 @@ test("concurrent Backlog edits cannot introduce a cross-runtime dependency cycle
   assert.equal([files[first], files[second]].filter((content) => /^blocked_by:/m.test(content)).length, 1);
   assert.ok(!fs.existsSync(path.join(root, "docs/backlog/.okf-backlog.lock")));
 });
+
+test("local checks report git status failure instead of accepting an incomplete diff", (t) => {
+  const root = temp(t);
+  init(root);
+  ok(run(root, ["index", "--write"]));
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "base");
+  const env = { GIT_INDEX_FILE: put(root, ".git/invalid-index", "invalid") };
+  const args = ["check", "--base", "HEAD"];
+  for (const runtime of ["node", "python"]) ok(run(root, args, { runtime }));
+  put(root, "src/untracked.js", "change");
+  for (const runtime of ["node", "python"]) {
+    const detected = run(root, args, { runtime });
+    assert.equal(detected.status, 1, detected.stderr);
+    assert.match(detected.stdout, /未カバー:\n  src\/untracked\.js/);
+    for (const command of ["check", "affected"]) {
+      const failed = run(root, [command, "--base", "HEAD"], { runtime, env });
+      assert.equal(failed.status, 1, failed.stdout);
+      assert.match(failed.stderr, /git status に失敗しました/);
+      assert.doesNotMatch(failed.stdout, /変更パスがありません|自動検査に合格/);
+    }
+  }
+});
+
+test("local diffs keep both rename paths and filter each side independently", (t) => {
+  const root = temp(t);
+  init(root);
+  ok(run(root, ["index", "--write"]));
+  const moves = [
+    ["src/before.js", "src/after.js"],
+    ["src/leaving.js", "docs/hidden.js"],
+    ["docs/entering.js", "src/visible.js"],
+  ];
+  for (const [file] of moves) put(root, file, file);
+  put(root, "src/deleted.js", "deleted");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "base");
+  const base = git(root, "rev-parse", "HEAD");
+  for (const [from, to] of moves) git(root, "mv", from, to);
+  git(root, "rm", "-q", "src/deleted.js");
+  for (const committed of [false, true]) {
+    if (committed) git(root, "commit", "-qm", "move and delete");
+    for (const runtime of ["python", "node"]) {
+      for (const command of ["affected", "check"]) {
+        const result = run(root, [command, "--base", base], { runtime });
+        assert.equal(result.status, command === "check" ? 1 : 0, result.stderr);
+        assert.deepEqual(result.stdout.match(/^  (?:src|docs)\/.*$/gm), [
+          "  src/after.js", "  src/before.js", "  src/deleted.js", "  src/leaving.js", "  src/visible.js",
+        ]);
+      }
+    }
+  }
+});
+
+test("moving the only changed source into a skipped layer cannot pass check", (t) => {
+  const root = temp(t);
+  init(root);
+  ok(run(root, ["index", "--write"]));
+  put(root, "src/only.js", "only");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "base");
+  git(root, "mv", "src/only.js", "docs/only.js");
+  git(root, "commit", "-qm", "move into docs");
+  for (const runtime of ["python", "node"]) {
+    const result = run(root, ["check", "--base", "HEAD^"], { runtime });
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stdout, /未カバー:\n  src\/only\.js/);
+  }
+});
+
+test("explicit paths reject both trailing separators without dropping an entry", (t) => {
+  const root = temp(t);
+  init(root);
+  ok(run(root, ["index", "--write"]));
+  for (const runtime of ["python", "node"]) {
+    for (const command of ["affected", "check"]) {
+      for (const paths of [["src/"], ["docs/skip.js", "src\\"]]) {
+        const result = run(root, [command, "--paths", ...paths], { runtime });
+        assert.equal(result.status, 1, result.stdout);
+        assert.match(result.stderr, /--paths にはディレクトリではなくファイルのパスを指定してください/);
+      }
+      const file = run(root, [command, "--paths", "src\\gone.js"], { runtime });
+      assert.equal(file.status, command === "check" ? 1 : 0);
+      assert.match(file.stdout, /未カバー:\n  src\/gone\.js/);
+    }
+  }
+});
+
+test("check reviews committed changes, groups warnings and keeps local Backlog intact", (t) => {
+  const root = temp(t);
+  init(root);
+  put(root, "src/a.js", "1");
+  put(root, "src/b.js", "2");
+  put(root, "docs/api/price.md", [
+    "---", "type: Reference", "title: Price", "description: Price inputs",
+    "layer: api", "status: stable", "tags: [price]",
+    'generated: {by: fixture, at: "2000-01-01T00:00:00Z"}',
+    "code_globs: [src/a.js, src/b.js]", "---", "", "# Price", "",
+  ].join("\n"));
+  ok(run(root, ["new", "backlog", "--title", "Price review", "--index"]));
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "base");
+  put(root, "src/a.js", "3");
+  git(root, "commit", "-qam", "change price");
+  const before = snapshot(root);
+  for (const runtime of ["node", "python"]) {
+    const result = run(root, ["check", "--base", "HEAD^"], { runtime });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /price\.md  <- src\/a\.js/);
+    assert.match(result.stdout, /price\.md 更新時期を確認（2 件）/);
+    assert.equal(run(root, ["check", "--base", "missing-ref"], { runtime }).status, 1);
+    assert.deepEqual(snapshot(root), before);
+    assert.equal(fs.existsSync(path.join(root, "_site")), false);
+  }
+});
+
+test("minimal init uses bundled docs, honors local edits and never masks a missing override", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    const invoke = (...args) => run(root, args, { runtime });
+    ok(invoke("init", "--runner", "npm run okf --"));
+    const local = path.join(root, "docs/_templates");
+    assert.deepEqual(fs.readdirSync(local), ["backlog-item.md"]);
+    assert.match(fs.readFileSync(path.join(local, "backlog-item.md"), "utf8"), /npm run okf --/);
+    assert.doesNotMatch(ok(invoke("upgrade", "--check")), /追加候補: docs\/_templates/);
+    for (const type of ["Project Overview", "Reference", "Architecture", "How-To", "Decision Record", "Glossary"]) {
+      const file = ok(invoke("new", "doc", "--layer", "shared", "--type", type, "--title", type,
+        "--code-globs", "src/app.js")).trim();
+      assert.doesNotMatch(fs.readFileSync(path.join(root, file), "utf8"), /\{\{[A-Z_]+\}\}/);
+    }
+    assert.deepEqual(fs.readdirSync(local), ["backlog-item.md"]);
+    ok(invoke("init", "--templates"));
+    assert.equal(fs.readdirSync(local).length, 8);
+    fs.appendFileSync(path.join(local, "reference.md"), "\nCustom footer\n");
+    const create = (title) => invoke("new", "doc", "--layer", "shared", "--type", "Reference",
+      "--title", title, "--code-globs", "src/app.js");
+    const file = ok(create("Edited")).trim();
+    assert.match(fs.readFileSync(path.join(root, file), "utf8"), /Custom footer/);
+    fs.appendFileSync(path.join(root, "okf.yml"), "\ntemplates:\n  Reference: custom/missing.md\n");
+    const before = snapshot(root);
+    assert.equal(create("Missing").status, 1);
+    assert.deepEqual(snapshot(root), before);
+  }
+});
+
+test("a local Git binding keeps Backlog commands and their indexes outside the code repository", (t) => {
+  const root = temp(t), workspace = path.join(temp(t), "個人 作業");
+  fs.mkdirSync(workspace);
+  init(root);
+  put(root, "src/example.ts", "initial");
+  ok(run(root, ["new", "backlog", "--title", "Shared", "--index"]));
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "initial");
+  const original = snapshot(root);
+  ok(run(workspace, ["init", "--site-name", "Private"]));
+  fs.appendFileSync(path.join(workspace, "okf.yml"),
+    "\nbacklog: {dir: tasks, prefix: T}\ncode_sources:\n  - name: app\n    path: missing\n    path_env: TEST_APP_ROOT\n");
+  const item = "docs/tasks/T-0042-keep.md";
+  const source = "---\ntype: Backlog Item\nstate: todo # keep\ntitle: Private task\n---\n\n本文は保持\n";
+  put(workspace, item, source);
+  put(workspace, "docs/api.md", document().replace("[src/**]", '["app:src/**"]'));
+  git(root, "config", "--local", "okf.backlogWorkspace", path.relative(root, workspace));
+  const before = snapshot(workspace);
+  const options = { cwd: path.join(root, "src") };
+  for (const runtime of ["node", "python"]) {
+    const opts = { ...options, runtime };
+    const status = ok(run(root, ["status", "--ready", "--format", "json"], opts));
+    assert.deepEqual(JSON.parse(status).ready, [{ id: "T-0042", title: "Private task", path: item }]);
+    assert.match(ok(run(root, ["backlog", "migrate", "T-0042"], opts)), /移行候補なし/);
+    assert.deepEqual(snapshot(workspace), before);
+    assert.match(ok(run(root, ["--config", path.join(root, "okf.yml"), "status", "--ready"], opts)), /Shared/);
+  }
+  const newItem = ok(run(root, ["new", "backlog", "--title", "Local follow-up", "--index"], options));
+  assert.match(newItem, /^docs\/tasks\/T-0043-local-follow-up\.md/m);
+  const update = ["backlog", "set", "T-0042", "--state", "doing", "--index"];
+  ok(run(root, update, { ...options, runtime: "python" }));
+  assert.equal(snapshot(workspace)[item], source.replace("state: todo", "state: doing"));
+  assert.match(snapshot(workspace)["docs/tasks/index.md"], /Local follow-up/);
+  git(root, "config", "--local", "okf.backlogWorkspace", workspace);
+  for (const runtime of ["node", "python"]) {
+    const summary = JSON.parse(ok(run(root, ["status", "--format", "json"], { runtime })));
+    assert.equal(summary.total, 2);
+    assert.equal(summary.doing[0].path, item);
+    ok(run(root, ["index", "--check"], { runtime }));
+    ok(run(root, ["render"], { runtime }));
+    const site = JSON.stringify(snapshot(root, "_site"));
+    assert.doesNotMatch(site, /Private task|Local follow-up|個人 作業/);
+    assert.deepEqual(snapshot(root), original);
+    assert.equal(git(root, "status", "--porcelain", "--untracked-files=all"), "");
+  }
+
+  // External Git history is still selected by code_sources on the documentation side.
+  put(root, "src/example.ts", "updated");
+  for (const runtime of ["node", "python"]) {
+    const affected = ok(run(workspace, ["affected", "--source", "app", "--base", "HEAD"],
+      { runtime, env: { TEST_APP_ROOT: root } }));
+    assert.match(affected, /docs\/api\.md\s+<- .*src\/example\.ts/);
+  }
+  git(root, "config", "--local", "--unset", "okf.backlogWorkspace");
+  assert.match(ok(run(root, ["status", "--ready"])), /Shared/);
+  assert.match(ok(run(workspace, ["status", "--ready"])), /Local follow-up/);
+});
+
+test("an invalid private workspace never falls back to shared files or initializes a folder", (t) => {
+  const root = temp(t), external = temp(t);
+  init(root);
+  const missing = path.join(external, "missing");
+  const bind = value => git(root, "config", "--local", "--replace-all", "okf.backlogWorkspace", value);
+  const before = snapshot(root);
+  const rejected = () => {
+    for (const runtime of ["node", "python"]) {
+      const result = run(root, ["new", "backlog", "--title", "Never write", "--index"], { runtime });
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /okf\.backlogWorkspace/);
+      assert.ok(!result.stderr.includes(external));
+    }
+    assert.deepEqual(snapshot(root), before);
+  };
+  for (const target of ["", missing, root, external]) {
+    bind(target);
+    rejected();
+    assert.deepEqual(fs.readdirSync(external), []);
+  }
+  ok(run(external, ["init"]));
+  rejected(); // init alone has not created the task directory
+  assert.equal(fs.existsSync(path.join(external, "docs/backlog")), false);
+  fs.mkdirSync(path.join(external, "docs/backlog"));
+  git(root, "config", "--local", "--add", "okf.backlogWorkspace", external);
+  rejected();
+  bind(external);
+  put(external, "okf.yml", "bundle_root: docs\nbacklog: {dir: ../outside}\n");
+  put(external, "outside/item.md", "unrelated\n");
+  rejected();
+  put(external, "okf.yml", "bundle_root: docs\n");
+  fs.symlinkSync(path.join(root, "docs"), path.join(external, "docs/linked"), "junction");
+  rejected();
+});
+
+test("a code-only clone reads its own binding from a subfolder without following other bindings", (t) => {
+  const root = temp(t), privateRoot = temp(t);
+  git(root, "init", "-q");
+  const nested = path.join(root, "src");
+  fs.mkdirSync(nested);
+  init(privateRoot);
+  git(privateRoot, "config", "--local", "okf.backlogWorkspace", "missing");
+  const task = put(privateRoot, "docs/backlog/B-0001.md", "---\ntype: Backlog Item\ntitle: Local only\nstate: todo\n---\n");
+  git(root, "config", "--local", "okf.backlogWorkspace", privateRoot);
+  for (const runtime of ["node", "python"]) {
+    const result = run(nested, ["status", "--ready"], {
+      runtime,
+      env: { GIT_DIR: path.join(privateRoot, ".git"), GIT_WORK_TREE: privateRoot },
+    });
+    assert.match(ok(result), /B-0001 Local only/);
+    assert.match(result.stderr, /okf\.backlogWorkspace/);
+    assert.ok(!result.stderr.includes(privateRoot));
+    assert.equal(fs.existsSync(path.join(root, "okf.yml")), false);
+    assert.equal(git(root, "status", "--porcelain", "--untracked-files=all"), "");
+  }
+  assert.equal(fs.readFileSync(task, "utf8").includes("state: todo"), true);
+});
+
+for (const runtime of ["node", "python"]) {
+  test(`${runtime}: a binding in a code-only clone takes precedence over an ancestor okf.yml`, t => {
+    const parent = temp(t), code = path.join(parent, "app"), cwd = path.join(code, "src");
+    const workspace = temp(t);
+    init(parent);
+    init(workspace);
+    fs.mkdirSync(cwd, {recursive: true});
+    git(code, "init", "-q");
+    ok(run(parent, ["new", "backlog", "--title", "Shared", "--index"]));
+    ok(run(workspace, ["new", "backlog", "--title", "Private", "--index"]));
+    const before = snapshot(parent);
+    const invoke = (...args) => spawnSync(runtime === "python" ? python : process.execPath,
+      [...(runtime === "python" ? ["-m", "okf_devkit.cli"] : [cli]), ...args],
+      {cwd, encoding: "utf8", timeout: 20000});
+    assert.match(ok(invoke("status", "--ready")), /Shared/);
+    git(code, "config", "--local", "okf.backlogWorkspace", workspace);
+    assert.match(ok(invoke("status", "--ready")), /Private/);
+    assert.match(ok(invoke("--root", parent, "status", "--ready")), /Shared/);
+    ok(invoke("new", "backlog", "--title", "Only here", "--index"));
+    assert.match(snapshot(workspace)["docs/backlog/index.md"], /Only here/);
+    ok(invoke("index", "--check"));
+    ok(invoke("render"));
+    assert.doesNotMatch(JSON.stringify(snapshot(parent, "_site")), /Private|Only here/);
+    const saved = snapshot(workspace);
+    git(code, "config", "--local", "okf.backlogWorkspace", "../missing");
+    const result = invoke("backlog", "set", "B-0001", "--state", "done", "--index");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /okf\.backlogWorkspace/);
+    assert.deepEqual(snapshot(workspace), saved);
+    assert.deepEqual(snapshot(parent), before);
+    assert.equal(git(code, "status", "--porcelain"), "");
+  });
+
+  test(`${runtime}: reject a parent step after a directory in a Backlog binding`, t => {
+    const root = temp(t), base = temp(t), other = temp(t);
+    const first = path.join(base, "tasks"), second = path.join(other, "tasks");
+    init(root);
+    for (const dir of [first, second]) {
+      fs.mkdirSync(dir);
+      init(dir);
+      ok(run(dir, ["new", "backlog", "--title", "Existing"]));
+    }
+    fs.mkdirSync(path.join(other, "sub"));
+    fs.symlinkSync(path.join(other, "sub"), path.join(base, "jump"), "junction");
+    const before = [snapshot(first), snapshot(second)];
+    git(root, "config", "--local", "okf.backlogWorkspace", base + "/jump/../tasks");
+    const result = run(root, ["backlog", "set", "B-0001", "--state", "done"], {runtime});
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /okf\.backlogWorkspace/);
+    assert.deepEqual([snapshot(first), snapshot(second)], before);
+  });
+}
+
+for (const runtime of ["node", "python"]) {
+  test(`${runtime}: a shared ancestor must not publish a bound workspace`, t => {
+    const parent = temp(t), code = path.join(parent, "app"), cwd = path.join(code, "src");
+    fs.mkdirSync(cwd, {recursive: true});
+    git(code, "init", "-q");
+    ok(run(parent, ["init", "--bundle-root", "handbook"]));
+    const invoke = (...args) => spawnSync(runtime === "python" ? python : process.execPath,
+      [...(runtime === "python" ? ["-m", "okf_devkit.cli"] : [cli]), ...args],
+      {cwd, encoding: "utf8", timeout: 20000});
+    for (const dir of ["handbook", "_site"]) {
+      const workspace = path.join(parent, dir, "personal");
+      fs.mkdirSync(workspace, {recursive: true});
+      ok(run(workspace, ["init"]));
+      fs.mkdirSync(path.join(workspace, "docs/backlog"));
+      git(code, "config", "--local", "okf.backlogWorkspace", workspace);
+      const before = snapshot(parent, dir);
+      for (const args of [["status"], ["new", "backlog", "--title", "Private only", "--index"],
+                          ["--root", code, "new", "backlog", "--title", "Private only"]]) {
+        const result = invoke(...args);
+        assert.equal(result.status, 1, result.stdout);
+        assert.match(result.stderr, /okf\.backlogWorkspace/);
+        assert.ok(!result.stderr.includes(workspace));
+      }
+      assert.deepEqual(snapshot(parent, dir), before);
+    }
+    const alias = path.join(parent, "handbook", "alias");
+    const outside = temp(t);
+    init(outside);
+    fs.mkdirSync(path.join(outside, "docs/backlog"));
+    fs.symlinkSync(outside, alias, "junction");
+    git(code, "config", "--local", "okf.backlogWorkspace", alias);
+    const rejected = invoke("new", "backlog", "--title", "Private only");
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /okf\.backlogWorkspace/);
+    assert.deepEqual(fs.readdirSync(path.join(outside, "docs/backlog")), []);
+    // The parent may also be reached via an alias (e.g. a short Windows TEMP path).
+    const alternateParent = path.join(temp(t), "team");
+    fs.symlinkSync(parent, alternateParent, "junction");
+    git(code, "config", "--local", "okf.backlogWorkspace", path.join(alternateParent, "handbook", "alias"));
+    const indirect = invoke("new", "backlog", "--title", "Private only", "--index");
+    assert.equal(indirect.status, 1, indirect.stdout);
+    assert.match(indirect.stderr, /okf\.backlogWorkspace/);
+    assert.deepEqual(fs.readdirSync(path.join(outside, "docs/backlog")), []);
+    fs.unlinkSync(alias);
+    ok(invoke("index", "--write"));
+    ok(invoke("render"));
+    for (const dir of ["handbook", "_site"])
+      assert.doesNotMatch(JSON.stringify(snapshot(parent, dir)), /Private only/);
+  });
+
+  test(`${runtime}: explicit root traversal cannot redirect Backlog writes`, t => {
+    const base = temp(t), other = temp(t);
+    const a = path.join(base, "tasks"), b = path.join(other, "tasks");
+    for (const dir of [a, b]) {
+      fs.mkdirSync(dir);
+      init(dir);
+      ok(run(dir, ["new", "backlog", "--title", "Original"]));
+    }
+    fs.mkdirSync(path.join(other, "sub"));
+    fs.symlinkSync(path.join(other, "sub"), path.join(base, "jump"), "junction");
+    const before = [snapshot(a), snapshot(b)];
+    const change = ["backlog", "set", "B-0001", "--state", "done", "--index"];
+    const result = run(base + "/jump/../tasks", change, {runtime, cwd: base});
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /--root/);
+    assert.deepEqual([snapshot(a), snapshot(b)], before);
+    assert.match(ok(run("sub/../tasks", ["status", "--ready"], {runtime, cwd: other})), /Original/);
+    ok(run("../tasks", change, {runtime, cwd: path.join(other, "sub")}));
+    assert.deepEqual(snapshot(a), before[0]);
+    assert.match(snapshot(b)["docs/backlog/B-0001-original.md"], /state: done/);
+  });
+}

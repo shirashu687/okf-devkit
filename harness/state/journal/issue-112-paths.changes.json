@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task",
+  "base": "dab21441c9d32ccc4daaf31168ec33b4d1723c1e",
+  "worklog": "harness/state/journal/issue-112-paths.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "ローカル移動の両端、skip 境界、削除、明示パスの区切り文字を実 Git と両 CLI で比較するテストを追加"
+    }
+  ]
+}

@@ -566,10 +566,11 @@ export class Bundle {
     const project = parseYaml(read(config), config) ?? {};
     if (!isMap(project))
       throw new OkfError("設定ファイルはマップで指定してください");
-    this.cfg = merge(
-      parseYaml(read(path.join(dataDir, "defaults.yml"))),
-      project,
-    );
+    const defaults = parseYaml(read(path.join(dataDir, "defaults.yml")));
+    this.cfg = merge(defaults, project);
+    this.builtinTemplates = new Map(Object.entries(defaults.templates)
+      .filter(([type]) => type !== "Backlog Item" && !Object.hasOwn(project.templates ?? {}, type))
+      .map(([type, file]) => [type, path.basename(file)]));
     this.codeSourceRoots = new Map();
     this.codeGlobExclude = this.cfg.code_glob_exclude;
     if (!Array.isArray(this.codeGlobExclude) ||
@@ -736,7 +737,7 @@ export class Bundle {
     const walk = (directory, index, relative, ancestors) => {
       if (excluded(relative) || !withinSource(directory)) return;
       if (!fs.existsSync(directory)) return;
-      const stat = fs.statSync(directory);
+      const stat = fs.statSync(directory, { bigint: true });
       if (index === parts.length) {
         if (stat.isFile() && matches(relative, pattern)) found.add(relative);
         return;
@@ -746,9 +747,10 @@ export class Bundle {
       const childRel = (name) => (relative ? `${relative}/${name}` : name);
       if (segment === "**") {
         walk(directory, index + 1, relative, ancestors);
-        const canonical = fs.realpathSync(directory);
-        if (ancestors.has(canonical)) return;
-        const next = new Set([...ancestors, canonical]);
+        // Junctions can return another spelling of the same Windows directory.
+        const identity = stat.ino ? `${stat.dev}:${stat.ino}` : fs.realpathSync.native(directory);
+        if (ancestors.has(identity)) return;
+        const next = new Set([...ancestors, identity]);
         for (const entry of fs.readdirSync(directory, {
           withFileTypes: true,
         })) {
