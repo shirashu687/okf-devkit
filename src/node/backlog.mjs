@@ -272,7 +272,7 @@ function updateBacklogFile(bundle, args, directory, hasDirectory, updates, migra
     } catch (error) {
       console.error(error.message);
     }
-    console.error("Markdown の状態は保存済みです。索引の問題を解消してから okf index --write を実行してください。");
+    console.error("Markdown の状態は保存済みです。索引の問題を解消してから、対象の文書ルートで okf index --write を実行してください。");
     return 1;
   }
   return 0;

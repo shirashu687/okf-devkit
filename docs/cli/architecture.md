@@ -7,8 +7,9 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-12T00:04:37Z"
+  at: "2026-12-14T09:31:33Z"
 code_globs:
+  - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/commands/check.py
   - src/okf_devkit/compat.py
   - src/okf_devkit/parser.py
@@ -63,6 +64,8 @@ YAML の読み書きは `yamlio.py` に集約している。通常のDoc/frontma
 `--root`、`--config` の親、自動探索の順でルートを決める。自動探索は最も近い `okf.yml` を優先し、Git のトップディレクトリへフォールバックする。`Bundle` は `_read_configs()` で同梱設定とプロジェクト設定を別々に読み、`merge_config()` で合成する。明示されたテンプレートの欠落と既定値の未配置を区別できる。旧入口の `load_merged_config()` は合成済みの辞書を返す。辞書は再帰マージし、リストとスカラーは置き換える。
 
 `config.py` の `Bundle` は設定を読み込み、バンドルの Markdown を列挙する。`.repo_root` はプロジェクトルート、`.root` は文書ルートを指す。`doc.py` の `Doc` は frontmatter と本文を読み込む。`index.md`、`log.md`、除外ディレクトリを列挙に含めるかどうかは、各コマンドが指定する。OKF 0.3 かどうかの判定には、バンドルルートの `index.md` の版宣言を使う。
+
+ファイル型 Backlog の操作では、`backlog_workspace.py` と Node.js の `backlog-workspace.mjs` が選択した Git のローカル設定を照合する。外部指定がある場合のみ別の Bundle を構築し、コマンド本体へ直接渡す。明示した `--root` または実行ディレクトリから登録を確認する。親の文書も探索する Python の互換入口の `REPO_ROOT` は、登録先の選択には使わない（`--root` 省略時）。外部側の Bundle で同じ Git 設定を再探索しない。Git の境界を越えて見つかる共有文書を考慮し、親の OKF 設定から文書ルートと既定の HTML 出力先を確認してから、外部側に処理を渡す。[適用コマンドと境界](/cli/commands.md)
 
 ## 更新と検査
 

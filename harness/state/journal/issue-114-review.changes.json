@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task",
+  "base": "c98473437d75c0f8e9da8e1a6f5a9e2d41e871d4",
+  "worklog": "harness/state/journal/issue-114.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "親に設定がある場合の実 CLI と、リンクを経由する曖昧なパスで別の Backlog に書き込まないことを両版で検証する。"
+    }
+  ]
+}

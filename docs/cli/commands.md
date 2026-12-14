@@ -7,8 +7,9 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-12T00:08:25Z"
+  at: "2026-12-14T09:41:14Z"
 code_globs:
+  - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
   - src/node/cli.mjs
@@ -80,6 +81,14 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 | status | Backlog の進捗集計、または `--ready` で着手可能一覧 | なし。text/json 出力 |
 | render | Markdown とアセットから HTML を作る。`--open` は生成先のトップページを開く | 既定は `_site/`。`--output docs` で従来の隣接配置を指定。`--check` / hook 時はブラウザを起動しない |
 | sync | index → log → lint → stale をまとめて実行 | index/log 更新。log失敗は警告で継続し得る。`--gate` は差戻し判定で状態を書き込む |
+
+## 外部 Backlog の選択
+
+- Git のローカル設定 `okf.backlogWorkspace` は、既存の外部 OKF ルート一つを指定する。絶対パスまたはその Git 作業ツリーのルートからの相対パス。親子・同一配置は不可。グローバル設定・include・別の作業場所の同名設定をたどらない。[設定例と解除方法](/agents/operate-okf.md#ローカルのbacklog)
+- `--root` は操作を始めるプロジェクトを選ぶ。省略時は実行ディレクトリが属する Git の登録を確認する。作業ツリーより上の `okf.yml` があっても、その登録を優先する。登録値の `..` は相対パスの先頭でのみ使用できる。明示した `--root` は通常の `../my-work` や `sub/../my-work` を使える。リンクを経由して `..` の行き先が解釈によって変わる場合は、コマンドを実行する前に中止する。登録があれば `status`、`new backlog`、`backlog set`、`backlog migrate` と付随する `--index` だけが外部側の設定・語彙・雛形・ファイルを使う。外部側は Git 不要。単独の `index`、`render` やコードの差分確認は切り替えない。
+- 実行の起点と登録先の上位にある `okf.yml` を確認する。登録パスまたはリンク解決後のパスと共有の `bundle_root`・既定の `_site` が同一または親子なら、外部 Backlog を開かない。登録先の親も一段ずつ解決するため、別名で共有文書の中に入り、そこからジャンクションで外へ出る経路も拒否する。任意の出力先や別途指定した設定による共有範囲は自動判定しない。
+- 登録なし、または `--config` を明示したときは従来の設定を使う。Git 作業ツリーで登録を確認できない場合、空・重複、指定先の `okf.yml` や対象ディレクトリの欠落、外部側のバンドル境界を越える指定では中止する。自動作成や共有側への再試行はしない。新規作成には外部バンドル内の雛形が必要。タスク直下と、`--index` で巡回する場所のシンボリックリンクは使わない。
+- 外部選択時はその旨を標準エラーに表示する。出力のタスクパスは外部側のプロジェクト相対。JSON の形式は同じ。対象の取り違えを防ぐため、旧版や別のクローンを使う前は参照先を再確認する。
 
 ## 結果と書き込みの境界
 

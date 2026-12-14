@@ -344,7 +344,7 @@ export function cmdNew(b, args) {
     } catch (e) {
       console.error(e.message);
     }
-    console.error("文書は作成済みです。索引の問題を解消してから okf index --write を実行してください。");
+    console.error("文書は作成済みです。索引の問題を解消してから、対象の文書ルートで okf index --write を実行してください。");
     return 1;
   }
   return 0;

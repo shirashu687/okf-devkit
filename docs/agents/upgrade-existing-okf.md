@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-12T00:04:37Z"
+  at: "2026-12-14T05:11:23Z"
 code_globs:
   - src/node/scaffold.mjs
   - src/node/runtime.mjs
@@ -35,6 +35,12 @@ related:
 3. 旧版で引数なしの初期化をした場合は `upgrade --check --agent all` で従来の構成と比較する。新規の既定は `none`。今後も全登録するスクリプトには `--agent all`、Codex だけなら `--agent codex` を指定する。登録先を減らしても既存設定は自動削除されない。再初期化や `--force` は不要。
 4. 作業ガイドの読み取り手順を `check` にまとめ、実コードを `check --paths` に渡して対応文書と指摘を確認する。過去の `Project Overview` の状態は自動変更されない。記入例が残るものは本文を補う。Backlog の状態と着手可能な項目を更新前と比較する。
 5. 戻す場合は固定版と lockfile、変更した案内・設定を退避時の内容に戻す。追加したタスクや並行編集は保持する。旧版では `affected`、`lint`、`index --check`、`stale`、`render --check` で個別に確認する。
+
+### 外部 Backlog の切り替えと復旧
+
+`okf status --help` に `okf.backlogWorkspace` がある版だけがローカルの Git 設定を解釈する。既存ファイルの移動・再初期化は不要。[確認手順](/agents/operate-okf.md#ローカルのbacklog) で切り替え前後の件数と ID を比較する。個人用の索引を直すときは、外部側を指定して `okf --root "../my-work" index --write` を実行する。
+
+旧版へ戻すときは Git のローカル設定を解除または元の値に戻し、以後は外部側を明示して `okf --root "../my-work" status --ready` などを使う。設定の解除は進捗変更の取り消しではない。データを戻す必要がある場合は、バックアップと現物を照合し、以降の編集を残す。
 
 ### 雛形の移行と旧版に戻す場合
 

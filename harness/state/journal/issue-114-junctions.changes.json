@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task",
+  "base": "abc1e46045a04d4ee8cfd315341e8fd8a5fad80d",
+  "worklog": "harness/state/journal/issue-114.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "循環先の表記が異なる場合の走査除外と、親にも別名がある場合の共有範囲保護を検証する。既存の警告・拒否の期待値は保持する。"
+    }
+  ]
+}

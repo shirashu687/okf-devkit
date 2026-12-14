@@ -194,6 +194,7 @@ def build_parser() -> argparse.ArgumentParser:
               "  --root DIR     プロジェクトルート\n"
               "  --config FILE  設定ファイルのパス")
     notes = {
+        "status": "Git のローカル設定 okf.backlogWorkspace で、モノレポ外の既存 Backlog を利用できます。",
         "check": "要確認なら終了値1。変更対象は任意指定。",
         "affected": "ローカルの初回コミット前は作業ツリーだけを調べます。main がなければ実在する基準または変更パスを指定します。",
         "log": "初回コミット前は履歴の追記をスキップします。",
