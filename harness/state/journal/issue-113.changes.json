@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "58dc505a1651bb65dec23af76dda73e9fce1fd5f",
+  "worklog": "harness/state/journal/issue-113.md",
+  "changes": [
+    {
+      "path": "okf.yml",
+      "reason": "開発作業の記録だけをコードの逆引き・層ログから除外。差分の保護検査と文書点検は維持"
+    },
+    {
+      "path": "tests/test_commands_b.py",
+      "reason": "雛形を配る場合のパッケージ所有者テストに明示オプションを追加"
+    },
+    {
+      "path": "tests/test_init.py",
+      "reason": "全展開の配置テストで --templates を指定"
+    },
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "最小初期化・全展開・編集優先・明示指定の欠落を比較"
+    }
+  ],
+  "pull_request_base": "e746572adce24f3c9f252e9ecdfdd54dc6ba9b32",
+  "pull_request_changes": [
+    {
+      "path": "okf.yml",
+      "reason": "開発作業の記録だけをコードの逆引き・層ログから除外。差分の保護検査と文書点検は維持"
+    },
+    {
+      "path": "tests/test_commands_b.py",
+      "reason": "雛形を配る場合のパッケージ所有者テストに明示オプションを追加"
+    }
+  ]
+}

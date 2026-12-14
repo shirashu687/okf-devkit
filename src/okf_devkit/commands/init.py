@@ -18,9 +18,9 @@ AGENT_SETTINGS = {
 
 
 def _selected_agents(value: str | None) -> list[str]:
-    if value is None or value == "all":
+    if value == "all":
         return list(AGENT_SETTINGS)
-    if value == "none":
+    if value is None or value == "none":
         return []
     names = [name.strip() for name in value.split(",")]
     if any(name not in AGENT_SETTINGS for name in names) or len(set(names)) != len(names):
@@ -96,7 +96,7 @@ def _render_okf_yml(
     )
 
 
-def scaffold_plan(repo_root: Path, args, *, layers=None, scaffold_dir: Path | None = None, scaffold_reader=None, config_renderer=None, allow_repo_root=False):
+def scaffold_plan(repo_root: Path, args, *, layers=None, scaffold_dir: Path | None = None, scaffold_reader=None, config_renderer=None, comparing=False):
     """新規初期化と差分確認で共用する、書き込みを伴わない生成計画。"""
     repo_root = Path(repo_root)
     scaffold_dir = SCAFFOLD_DIR if scaffold_dir is None else scaffold_dir
@@ -108,7 +108,7 @@ def scaffold_plan(repo_root: Path, args, *, layers=None, scaffold_dir: Path | No
     raw = args.bundle_root if args.bundle_root is not None else "docs"
     bundle_root = raw.strip().replace("\\", "/")
     # 末尾スラッシュを落とす前に判定する（"/abs" が "abs" に化けるのを防ぐ）。
-    if (bundle_root.startswith(("/", ".")) or ":" in bundle_root) and not (allow_repo_root and bundle_root == "."):
+    if (bundle_root.startswith(("/", ".")) or ":" in bundle_root) and not (comparing and bundle_root == "."):
         raise OkfError(f"bundle_root はプロジェクト内の相対パスで指定してください: {raw!r}")
     bundle_root = bundle_root.rstrip("/")
     if not bundle_root or ".." in bundle_root.split("/"):
@@ -153,6 +153,10 @@ def scaffold_plan(repo_root: Path, args, *, layers=None, scaffold_dir: Path | No
         emit(f"{bundle_root}/{name}", text)
 
     for tmpl in sorted((scaffold_dir / "templates").glob("*.md")):
+        if tmpl.name != "backlog-item.md" and not getattr(args, "templates", False):
+            local = repo_root / bundle_root / "_templates" / tmpl.name
+            if not comparing or not (local.exists() or local.is_symlink()):
+                continue
         emit(f"{bundle_root}/_templates/{tmpl.name}", expand(scaffold_reader(f"templates/{tmpl.name}")))
     for hook in sorted((scaffold_dir / "hooks").iterdir()):
         emit(f".okf/hooks/{hook.name}", scaffold_reader(f"hooks/{hook.name}"))
@@ -226,8 +230,8 @@ def cmd_init(repo_root: Path, args, *, scaffold_dir: Path | None = None, scaffol
     print()
     print("次の手順:")
     print(f"  1. {runner} index --write で目次を生成する")
-    print(f"  2. {runner} lint で規約を確認する")
-    print(f"  3. {runner} render で HTML を生成する")
+    print(f"  2. 実コードがあれば {runner} new doc --help を参照し、--code-globs で対応づけ、本文を補完して目次を再生成する")
+    print(f"  3. {runner} check で点検する。コードがあれば --paths に実際のパスを指定する")
     print(f"  必要な場合だけ {CONFIG_FILENAME} と {bundle_root}/CONVENTIONS.md を調整する")
     print("  エージェント設定と .gitignore の出力を確認する")
     return 0

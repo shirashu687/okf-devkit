@@ -6,8 +6,8 @@ tags: [render, migration]
 status: stable
 layer: render
 generated:
-  by: codex/gpt-6
-  at: 2026-10-04T11:43:53Z
+  by: process:codex
+  at: "2026-12-12T00:04:37Z"
 code_globs:
   - src/okf_devkit/compat.py
   - src/okf_devkit/parser.py
@@ -19,7 +19,6 @@ code_globs:
   - src/okf_devkit/render_cleanup.py
   - src/okf_devkit/renderer.py
   - src/okf_devkit/cli.py
-  - src/okf_devkit/yamlio.py
   - src/node/render-cleanup.mjs
   - src/node/renderer.mjs
   - node/cli.mjs
@@ -50,7 +49,7 @@ okf render --output _site --cleanup-from docs --check
 okf render --output _site --cleanup-from docs
 ```
 
-`docs` は実際の旧出力先に合わせる。`--check` は新出力の生成可能性と移動・保持の計画を表示し、出力、manifest、退避先を一切作らない。内容と対象を確認してから `--check` を外す。Stop hookには整理オプションを設定しない。`--hook` との併用は書込み前に拒否する。
+`docs` は実際の旧出力先に合わせる。`--check` は新出力の生成可能性と移動・保持の計画を表示し、出力、manifest、退避先を一切作らない。内容と対象を確認してから `--check` を外す。開発版の `okf check` は通常の生成可否だけを調べるので、退避対象は上の専用コマンドで確認する。Stop hookには整理オプションを設定しない。`--hook` との併用は書込み前に拒否する。
 
 ## 生成物の識別
 
@@ -71,7 +70,3 @@ manifestのない旧版は、旧出力先で現在のレンダラーが作る計
 receiptの旧パス、退避パス、記録したハッシュを確認し、復元先にファイルがない場合だけ元へ戻す。既存ファイルやMarkdownを上書きしない。判別できない旧HTMLの扱いや退避物の保持期間は、実ファイルを確認して別途決める。
 
 `.gitignore` へ `_site/`、`.okf-render-manifest.json`、`.okf/render-backups/` を追加する。HTML・manifest・退避ファイルをソース文書として管理しない。低水準のrenderer APIの既定出力・通常動作は維持し、整理はCLIの明示指定で行う。
-
-## YAML module分離との境界
-
-CLIの設定解析は `yamlio.py` を使う。今回の分離でcleanup計画・manifest・退避/復元の所有者や引数は移さず、通常render、checkの非書込み、hookの整理併用拒否という安全契約を維持する。YAML例外は従来のCLI例外classへ接続する。

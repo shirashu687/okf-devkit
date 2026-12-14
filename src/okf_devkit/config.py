@@ -84,8 +84,7 @@ def merge_config(base: dict, override: dict) -> dict:
     return out
 
 
-def load_merged_config(cfg_path: Path, *, defaults_path: Path = DEFAULTS_PATH) -> dict:
-    """同梱の ``defaults.yml`` にプロジェクトの ``okf.yml`` を重ねて返す。"""
+def _read_configs(cfg_path: Path, defaults_path: Path) -> tuple[dict, dict]:
     if not defaults_path.exists():  # pragma: no cover - 壊れたインストール向け
         raise OkfError(f"同梱の既定設定が見つかりません: {defaults_path}")
     defaults = _yamlio.parse_yaml(read_text(defaults_path), str(defaults_path))
@@ -97,7 +96,11 @@ def load_merged_config(cfg_path: Path, *, defaults_path: Path = DEFAULTS_PATH) -
         project = {}
     if not isinstance(project, dict):
         raise OkfError(f"設定ファイルの形式が不正です: {cfg_path}")
-    return merge_config(defaults, project)
+    return defaults, project
+
+
+def load_merged_config(cfg_path: Path, *, defaults_path: Path = DEFAULTS_PATH) -> dict:
+    return merge_config(*_read_configs(cfg_path, defaults_path))
 
 
 class Bundle:
@@ -112,7 +115,12 @@ class Bundle:
                 f"設定ファイルが見つかりません: {cfg_path}\n"
                 "  `okf init` で生成するか、--config でパスを指定してください。"
             )
-        cfg = load_merged_config(cfg_path, defaults_path=defaults_path)
+        defaults, project = _read_configs(cfg_path, defaults_path)
+        cfg = merge_config(defaults, project)
+        self.builtin_templates = {
+            name: Path(rel).name for name, rel in defaults.get("templates", {}).items()
+            if name not in (project.get("templates") or {}) and name != "Backlog Item"
+        }
         self.cfg = cfg
         self.code_sources = CodeSources(self.repo_root, cfg.get("code_sources", []))
         self.code_glob_exclude = cfg.get("code_glob_exclude", [])

@@ -112,11 +112,32 @@ class AiOperationsTests(unittest.TestCase):
         affected = self.successful("affected", "--paths", "src/app.py", "uncovered/tool.py", runtime=runtime)
         self.assertIn("knowledge/project/app.md", affected.stdout)
         self.assertIn("uncovered/tool.py", affected.stdout)
+        for name in (".codex/hooks.json", ".claude/settings.json", ".github/hooks/okf-render.json"):
+            self.assertFalse((self.root / name).exists())
+        check = self.successful("check", "--paths", "src/app.py", runtime=runtime)
+        self.assertIn("knowledge/project/app.md", check.stdout)
+        self.assertIn("HTML", check.stdout)
+        self.assertIn("通知", check.stdout)
+        uncovered = self.cli("check", "--paths", "uncovered/tool.py", runtime=runtime)
+        self.assertEqual(1, uncovered.returncode)
+        self.assertIn("未カバー", uncovered.stdout)
+        self.assertNotEqual(0, self.cli("check", "--base", "HEAD", "--paths", "x", runtime=runtime).returncode)
         status = json.loads(self.successful("status", "--format", "json", runtime=runtime).stdout)
         self.assertEqual(status["total"], 1)
         self.assertEqual(status["states"]["todo"], 1)
         self.assertEqual(self.snapshot(), before)
         self.assertFalse((self.root / "_site/.okf-render-manifest.json").exists())
+
+    def test_overview_is_draft_and_check_fails_until_completed(self) -> None:
+        self.successful("init")
+        self.write("src/app.py", "price = 1")
+        self.successful("new", "doc", "--layer", "shared", "--type", "Project Overview",
+                        "--title", "Price", "--code-globs", "src/app.py", "--index")
+        self.assertIn("status: draft", (self.root / "docs/project/price.md").read_text(encoding="utf-8"))
+        result = self.cli("check")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("L15", result.stdout)
+        self.assertIn("未指定", result.stdout)
 
     def test_python_generated_custom_bundle_guidance_and_reinitialization(self) -> None:
         self.check_generated_guidance("python")

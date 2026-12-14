@@ -4,6 +4,10 @@
 
 ドキュメントは Markdown と Git で管理します。利用先に別リポジトリの harness を導入する必要はありません。
 
+**AIの基本操作**　初回は `init`、点検は `check`、本文を直したら `sync`。ローカルのタスクは引き続き Markdown の Backlog で管理できます。
+
+> `check` とエージェント登録の新しい既定値は開発版の機能です。公開版 v0.2.0 では下の従来手順を使えます。[既存プロジェクトの移行と復旧](docs/agents/upgrade-existing-okf.md)
+
 ## AIエージェントに導入を任せる
 
 導入先リポジトリをCodexやClaude Codeなど、ファイル編集とコマンド実行ができるAIエージェントで開き、次の依頼文を貼り付ける。
@@ -13,6 +17,7 @@
 初期設定と検証まで実施してください。
 https://raw.githubusercontent.com/shirashu687/okf-devkit/main/docs/agents/install-okf.md
 
+実際のソースファイルを1つ選び、対応する文書を逆引きできることも確認してください。
 リポジトリの構成に合うレイヤーとソースの対応を設定し、
 利用中のAIがドキュメントの規約を参照できる入口も整えてください。
 既存の文書・設定・未コミット変更は保持してください。
@@ -26,7 +31,7 @@ https://raw.githubusercontent.com/shirashu687/okf-devkit/main/docs/agents/instal
 
 Node.js 版の導入には npm と Git が必要です。`node --version` で実行環境の版を確認し、GitHub のプレリリースから使う版を選びます。
 
-- **Node.js 24 以上**。`v0.2.0` の Release に Assets が表示されたら、`okf-devkit-0.2.0.tgz` を取得します。公開前に試す場合は、導入ガイドに沿ってレビュー済みの完全な Git コミット SHA を指定します。[v0.2.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.2.0) · [リリースノート](https://github.com/shirashu687/okf-devkit/blob/main/docs/project/releases/v0.2.0.md) · [開発版の取得](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#開発版の-git-sha-と-python-版)
+- **Node.js 24 以上**。`v0.2.0` のプレリリースから `okf-devkit-0.2.0.tgz` を取得します。開発版を試す場合は、導入ガイドに沿ってレビュー済みの完全な Git コミット SHA を指定します。[v0.2.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.2.0) · [リリースノート](https://github.com/shirashu687/okf-devkit/blob/main/docs/project/releases/v0.2.0.md) · [開発版の取得](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#開発版の-git-sha-と-python-版)
 - **Node.js 22 を継続する場合**。対応する最後の公開配布物は v0.1.0 です。`okf-devkit-0.1.0.tgz` を取得し、下のコマンドのファイル名を置き換えます。v0.2.0 に更新する場合は、開発環境・CI・終了 hook を先に Node.js 24 以上へ更新します。[v0.1.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.1.0) · [更新ガイド](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/upgrade-existing-okf.md#v020-へ更新する前に)
 
 Release の tgz を使う場合は、同じ Release から `release-manifest.json` と `SHA256SUMS` を取得し、SHA-256 を照合します。取得した tgz を `vendor/` に置き、導入先で `node_modules/` が Git の除外対象になっていることを確認してから実行します。[配布ファイルの確認手順](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#公開済み-tgz)
@@ -49,12 +54,12 @@ npm run okf -- --help
 
 npm 以外の管理方式、manifest のないリポジトリ、更新・復旧の場合は、[導入ガイド](docs/agents/install-okf.md)で手順を確認してください。global インストールや未導入時の `npx` は上の手順では使いません。
 
-### 初期化と動作確認
+### 初期化と動作確認（v0.2.0 でも使える手順）
 
 初めて使うリポジトリで、同じルートから実行します。
 
 ```bash
-npm run okf -- init
+npm run okf -- init --agent none
 npm run okf -- index --write
 npm run okf -- lint
 npm run okf -- render --check
@@ -62,15 +67,17 @@ npm run okf -- render --check
 
 `init` は `okf.yml`、`docs/` 内の作業ガイド・規約・テンプレートと hook 用ラッパーを生成します。既定は `docs/` と `shared` 層です。既存ファイルはスキップします。`--force` は既存の生成物を上書きするため、更新には使わないでください。`index --write` は目次を書き込み、`lint` と `render --check` は検査結果を表示します。
 
+ソースがある場合は、実在するファイルを `code_globs` に指定した概要文書を作り、本文を補完して目次を再生成します。`npm run okf -- affected --paths src/main.js` のパスをそのファイルに置き換え、概要が候補に出ることまで確認します。
+
 内容をブラウザで見るには `npm run okf -- render --open` を実行します。HTML は既定で `_site/` に生成されます。`_site/` と `.okf/render-backups/` を Git の管理対象から除外してください。
 
 ### Python 版
 
-Python 3.11 以上と Git を使う場合は、仮想環境に Git ソースから導入できます。依存の取得には通信が必要です。以下は Git タグ `v0.2.0` を使う例です。タグ作成前に試す場合は、`@v0.2.0` を確認済みの完全な Git コミット SHA に置き換えます。
+Python 3.11 以上と Git を使う場合は、仮想環境に Git ソースから導入できます。依存の取得には通信が必要です。以下は Git タグ `v0.2.0` を使う例です。開発版を試す場合は、`@v0.2.0` を確認済みの完全な Git コミット SHA に置き換えます。
 
 ```bash
 python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@v0.2.0"
-okf init
+okf init --agent none
 okf index --write
 okf lint
 ```
@@ -79,19 +86,17 @@ okf lint
 
 以下の `okf` は選んだ CLI を表します。ローカル Node 版では `npm run okf --` に置き換えてください。
 
-1. 文書に根拠となるコードを `code_globs` として記載します。
-2. コードを変更したら `okf affected --base <変更前のコミットSHA>` で影響を確認します。未カバーのパスや `code_globs` のない文書も確認し、必要な本文を更新します。
-3. `okf sync` で目次と設定済みの層の履歴を更新し、lint と stale の診断を確認します。無引数の `init` では履歴の自動追記は設定されません。未コミットの変更は履歴に記録されないため、log のスキップや警告も確認してください。
+1. **点検**　`okf check --base <変更前のSHA>` で変更に関係する文書と未カバーのパスを調べます。ファイルを指定するなら `okf check --paths src/main.js`。引数なしでは差分を調べず、文書全体を検査します。
+2. **本文の確認**　AI が実装と本文を照合して修正します。未カバーや対象外の文書も確認してください。
+3. **反映**　`okf sync` で目次と設定済みの履歴を更新します。未コミットの変更は履歴に入りません。最後に同じ `check` で指摘を確認します。
 
-外部コードの反映を確認したら、`okf mark-synced <ソース名> <確認したSHA>` で基準を記録します。次回は `okf affected --source <ソース名>` で、記録した基準からの変更を調べられます。 [外部コードソースの利用方法](docs/cli/commands.md#反映済み-sha-から調べる)
+`check` がない版では `affected` で影響を調べ、`lint`、`index --check`、`stale`、`render --check` を個別に実行します。[日常操作](docs/agents/operate-okf.md) · [外部ソースとコマンド仕様](docs/cli/commands.md)
 
-`okf stale` は外部コードのコミットも参照します。外部の変更を層別ログに取り込む場合は、`okf log --source <ソース名> --dry-run` で追記内容を確認できます。 [外部ソースのログ設定](docs/cli/commands.md#外部ソースのコミットを層別ログへ取り込む)
-
-読み取りだけの点検には `okf lint`、`okf index --check`、`okf stale`、`okf render --check` を使います。OKF 0.3 のバンドルでプロジェクト固有の規約も検査するには `okf lint --project` を使います。[日常操作ガイド](docs/agents/operate-okf.md) · [コマンド仕様](docs/cli/commands.md)
-
-ファイル型 Backlog を使うプロジェクトでは、`okf backlog set B-0001 --state done` で完了日を記録できます。索引にも反映する場合は `--index` を付けます。依存先を設定したら `okf status --ready` で着手可能な項目を確認できます。 [Backlog のコマンド仕様](docs/cli/commands.md#backlog-item-の進捗を更新する)
+**モノレポでのローカルタスク管理**　`okf new backlog --title "価格の表示を直す" --index` で作成し、`okf status --ready` で着手可能な項目を確認します。完了後は実際の ID で `okf backlog set B-0001 --state done --index`。外部サービスへの登録は不要です。[ローカルだけに保存する場合](docs/agents/operate-okf.md#ローカルのbacklog)
 
 ## エージェントと設定
+
+開発版では標準の `init` で Backlog 用の雛形だけを配置します。通常文書は同梱の雛形で作成でき、既存のローカル雛形があれば優先します。v0.2.0 と同じ構成で新規作成するには `init --templates --agent all` を指定します。既存の文書は移動不要です。
 
 初期化で生成される hook ラッパーは、作業終了時の HTML 更新に利用できます。導入版の `init --help` に `--agent` がある場合、生成するエージェント設定を選べます。製品側の信頼設定や実行環境は [終了 hook の手順](docs/agents/completion-hooks.md) を参照してください。
 

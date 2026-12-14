@@ -100,11 +100,11 @@ export function changedPaths(root, base, { requireHistory = false } = {}) {
     const [rc, mb] = run(root, "merge-base", ref, "HEAD");
     if (requireHistory && (rc || !mb.trim()))
       throw new OkfError(`共通祖先を特定できませんでした（base: ${base}）`);
-    const options = requireHistory ? ["--no-renames"] : [];
+    // Classify the old and new paths independently, even across skipped layers.
     const [diffRc, out] =
       rc === 0
-        ? run(root, "diff", "--name-only", "-z", ...options, mb.trim(), "HEAD")
-        : run(root, "diff", "--name-only", "-z", ref);
+        ? run(root, "diff", "--name-only", "-z", "--no-renames", mb.trim(), "HEAD")
+        : run(root, "diff", "--name-only", "-z", "--no-renames", ref);
     if (diffRc) throw new OkfError(`git diff に失敗しました（base: ${base}）`);
     paths.push(...out.split("\0").filter(Boolean).map(slash));
   } else if (requireHistory) {
@@ -124,7 +124,7 @@ export function changedPaths(root, base, { requireHistory = false } = {}) {
   if (rc) throw new OkfError("git status に失敗しました");
   return [...new Set([...paths, ...statusPaths(out)])].sort(compare);
 }
-export function cmdAffected(b, args) {
+export function cmdAffected(b, args, { failUncovered = false } = {}) {
   const source = args.source ?? null;
   if (args.includeWorkingTree && (source === null || args.base !== undefined))
     throw new OkfError("--include-working-tree は保存済み SHA を使う --source と併用してください");
@@ -150,6 +150,8 @@ export function cmdAffected(b, args) {
       }
     }
   } else {
+    if (args.paths?.some((file) => slash(file).endsWith("/")))
+      throw new OkfError("--paths にはディレクトリではなくファイルのパスを指定してください");
     changed = args.paths || changedPaths(b.repo, args.base || "main");
   }
   const paths = source !== null && args.base === undefined
@@ -182,7 +184,7 @@ export function cmdAffected(b, args) {
     console.log("\n未カバー:");
     uncovered.forEach((p) => console.log(`  ${p}`));
   }
-  return 0;
+  return failUncovered && uncovered.length ? 1 : 0;
 }
 export function requireFullSourceHistory(root) {
   const [rc, out] = sourceSnapshotGit(root, "rev-parse", "--is-shallow-repository");

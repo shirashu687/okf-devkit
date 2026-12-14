@@ -131,7 +131,7 @@ export function cmdUpgrade(bundle, args) {
     siteName: bundle.siteName,
     agent: args.agent,
     runner: args.runner,
-  }, layers, { allowRepoRoot: true });
+  }, layers, { comparing: true });
   const counts = { "一致": 0, "追加候補": 0, "差分あり（手動確認）": 0, "比較不能（手動確認）": 0 };
   for (let [file, expected] of plan) {
     const timestamped = [bundleRoot + "/AGENTS.md", bundleRoot + "/CONVENTIONS.md"].includes(file);

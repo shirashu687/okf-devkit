@@ -482,13 +482,13 @@ def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, req
         code, out = run("merge-base", ref, "HEAD")
         merge_base = out.strip() if code == 0 else ""
         if merge_base:
-            options = ("--no-renames",) if require_history else ()
-            code, out = run("diff", "--name-only", "-z", *options, merge_base, "HEAD")
+            # 移動元・移動先を個別に層判定するため、削除と追加に分ける。
+            code, out = run("diff", "--name-only", "-z", "--no-renames", merge_base, "HEAD")
         elif require_history:
             raise OkfError(f"共通祖先を特定できませんでした（base: {base}）")
         else:
             # 履歴が交わらない（shallow / 別ルート）ときは直接比較にフォールバック
-            code, out = run("diff", "--name-only", "-z", ref)
+            code, out = run("diff", "--name-only", "-z", "--no-renames", ref)
         if code != 0:
             raise OkfError(f"git diff に失敗しました（base: {base}）")
         paths.update(p.replace("\\", "/") for p in out.split("\0") if p.strip())
@@ -499,10 +499,9 @@ def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, req
               file=sys.stderr)
 
     code, out = run("status", "--porcelain", "-z", "--untracked-files=all")
-    if code == 0:
-        paths.update(parse_porcelain_z(out))
-    elif require_history:
+    if code != 0:
         raise OkfError("git status に失敗しました")
+    paths.update(parse_porcelain_z(out))
     return sorted(paths)
 
 

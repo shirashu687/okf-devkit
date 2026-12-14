@@ -121,7 +121,7 @@ class RemainingCommandTest(OkfTestCase):
         prior = cli.REPO_ROOT
         cli.REPO_ROOT = self.repo / 'different'
         self.addCleanup(setattr, cli, 'REPO_ROOT', prior)
-        args = ns(layer=[], bundle_root='knowledge', site_name='Owner', force=False)
+        args = ns(layer=[], bundle_root='knowledge', site_name='Owner', force=False, templates=True)
         with patch.object(cli, 'SCAFFOLD_DIR', self.repo / 'missing-scaffold'), patch.object(init, '_scaffold_text', wraps=init._scaffold_text) as reader, contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(0, init.cmd_init(self.repo, args))
         self.assertTrue(reader.called)
