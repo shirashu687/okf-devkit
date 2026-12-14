@@ -7,7 +7,7 @@ status: draft
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-12T00:04:37Z"
+  at: "2026-12-14T11:00:58Z"
 code_globs:
   - .github/workflows/release.yml
   - scripts/release-*.mjs
@@ -26,11 +26,11 @@ related:
 
 配布担当者向けの手順。利用者repoへの導入・初期化・更新は [導入ガイド](/agents/install-okf.md) を使う。
 この手順は main に統合済みの配布 workflow を対象とする。v0.1.0 は公開済みプレリリースで、タグは `12cdb44c2876b50bd7337a5ea20f7744a27d7802`。タグ用 Actions 全10 job と3 asset の照合を完了している。収録内容は [v0.1.0 リリースノート](/project/releases/v0.1.0.md) を参照する。
-v0.2.0 もプレリリースとして公開済み。タグの完全 SHA と3点の配布ファイルの照合結果は [Issue #106](https://github.com/shirashu687/okf-devkit/issues/106) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md) を参照する。次の版では対象の main CI、タグ用 workflow、公開後の再取得をそれぞれ確認する。
+v0.2.0 もプレリリースとして公開済み。タグの完全 SHA と3点の配布ファイルの照合結果は [Issue #106](https://github.com/shirashu687/okf-devkit/issues/106) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md) を参照する。[v0.3.0](/project/releases/v0.3.0.md)では準備 PR の統合後に対象の main CI、タグ用 workflow、公開後の再取得をそれぞれ確認する。
 
 ## 1. レビュー済みの版とコミットを選ぶ
 
-配布対象はこのrepoのmainに含まれるレビュー済みコミット。完全SHAとpackage.json、package-lock.jsonのトップレベル・ルートpackage、pyproject.tomlの版を照合する。各 manifest と lockfile の版が承認済みの配布対象の版と一致することを確認する。
+配布対象はこのrepoのmainに含まれるレビュー済みコミット。完全SHAとpackage.json、package-lock.jsonのトップレベル・ルートpackage、pyproject.toml、`src/okf_devkit/__init__.py` のフォールバック版を照合する。各 manifest と lockfile の版が承認済みの配布対象の版と一致することを確認する。
 タグは `v<package version>` と一致させる。workflowはrepo-source、タグが指す実コミット、対象版、origin/mainの祖先であることを検査する。
 版を変更するならレビュー用PRでmanifestとlockfileを更新し、必須検証を通してからmainへ統合する。`npm version <新しい版> --no-git-tag-version` 等の版更新はそのPRの工程として扱い、配布作業中に勝手に版・タグ・コミットを生成しない。
 

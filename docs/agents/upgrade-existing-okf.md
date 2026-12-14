@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-14T05:11:23Z"
+  at: "2026-12-14T11:00:13Z"
 code_globs:
   - src/node/scaffold.mjs
   - src/node/runtime.mjs
@@ -28,19 +28,19 @@ related:
 
 導入先の設定を読み、更新する箇所を確認する。CLI の配布版は okf-devkit v0.2.0 のように表し、バンドルが使う仕様はルートの `index.md` に OKF 0.3 のように記録する。CLI を更新した後も、バンドルの版は別途変更を指定するまで維持する。配布前に試す場合は対象機能を含むレビュー済みの完全 SHA を選ぶ。[公開版の取得手順](/agents/install-okf.md)
 
-## v0.2.0 から check 対応版へ
+## v0.2.0 から v0.3.0 へ
 
 1. 作業ツリーとローカル専用のファイルを別々に退避する。今の CLI の固定版、ファイル型 Backlog の件数・状態（`status --format json`）と `status --ready` を控える。未追跡のタスクは Git の履歴から戻せない。
 2. 導入先の管理方式で対象の固定版へ更新し、`check --help` で機能の有無を確認する。未公開の変更を試す場合はレビュー済みの完全なコミット SHA を使う。新しい設定キーや Backlog のデータ変換は不要。既存の登録やファイルはそのまま使える。
-3. 旧版で引数なしの初期化をした場合は `upgrade --check --agent all` で従来の構成と比較する。新規の既定は `none`。今後も全登録するスクリプトには `--agent all`、Codex だけなら `--agent codex` を指定する。登録先を減らしても既存設定は自動削除されない。再初期化や `--force` は不要。
-4. 作業ガイドの読み取り手順を `check` にまとめ、実コードを `check --paths` に渡して対応文書と指摘を確認する。過去の `Project Overview` の状態は自動変更されない。記入例が残るものは本文を補う。Backlog の状態と着手可能な項目を更新前と比較する。
+3. 旧版で引数なしの初期化をした場合は `upgrade --check --agent all` で従来の構成と比較する。新規の既定は `none`。全雛形と全登録を前提にする自動導入は `okf init --templates --agent all` へ変更する。全登録だけなら `--agent all`、Codex だけなら `--agent codex` を指定する。登録先を減らしても既存設定は自動削除されない。再初期化や `--force` は不要。
+4. 作業ガイドの読み取り手順を `check` にまとめ、実コードを `check --paths` に渡して対応文書と指摘を確認する。同梱の `Project Overview` は新規作成時の状態が `stable` から `draft` に変わる。既存のローカル雛形が優先されるため、従来の雛形がある環境では生成結果を確認する。既存文書の状態は維持される。記入例が残るものは本文を補う。Backlog の状態と着手可能な項目を更新前と比較する。
 5. 戻す場合は固定版と lockfile、変更した案内・設定を退避時の内容に戻す。追加したタスクや並行編集は保持する。旧版では `affected`、`lint`、`index --check`、`stale`、`render --check` で個別に確認する。
 
 ### 外部 Backlog の切り替えと復旧
 
 `okf status --help` に `okf.backlogWorkspace` がある版だけがローカルの Git 設定を解釈する。既存ファイルの移動・再初期化は不要。[確認手順](/agents/operate-okf.md#ローカルのbacklog) で切り替え前後の件数と ID を比較する。個人用の索引を直すときは、外部側を指定して `okf --root "../my-work" index --write` を実行する。
 
-旧版へ戻すときは Git のローカル設定を解除または元の値に戻し、以後は外部側を明示して `okf --root "../my-work" status --ready` などを使う。設定の解除は進捗変更の取り消しではない。データを戻す必要がある場合は、バックアップと現物を照合し、以降の編集を残す。
+旧版は登録を無視する。切り替え前に、今回追加した設定は `git config --local --unset okf.backlogWorkspace` で解除し、以前の値がある場合は復元する。以後は外部側を明示して `okf --root "../my-work" status --ready` などを使う。設定の解除は進捗変更の取り消しではない。データを戻す必要がある場合は、バックアップと現物を照合し、以降の編集を残す。
 
 ### 雛形の移行と旧版に戻す場合
 
