@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-14T05:11:23Z"
+  at: "2026-12-14T09:41:14Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/node/*.mjs
@@ -46,6 +46,8 @@ node node/cli.mjs --root "C:/path/to/project" lint
 `<command> --help` でコマンドの用途、引数、実行例を確認する。新規作成の引数は `new doc --help` または `new backlog --help` で確認できる。初期化前でもヘルプを表示できる。`--root` と `--config` はサブコマンドの前に置くと Python 版でも同じ書き方を使える。[日常操作ガイド](/agents/operate-okf.md)
 
 モノレポ外にタスクを置く場合は `status --help` に `okf.backlogWorkspace` の案内があることを確認する。Git 作業ツリーでの Backlog 操作にはローカル設定を照合するため Git が必要。Python 版と同じ [外部 Backlog の手順](/agents/operate-okf.md#ローカルのbacklog) を使える。
+
+Windows のジャンクションで参照元に戻る場合、`code_globs` の再帰走査は同じディレクトリに再び降りない。例えば `src/app/local/**` を除外し、`src/app/cycle` が `src/app` を指す場合、`cycle/local` を経由した一致で L10 警告が消えることはない。
 
 ## 対応機能
 

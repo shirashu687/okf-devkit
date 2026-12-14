@@ -33,14 +33,23 @@ function contains(parent, child) {
 
 // Document discovery can cross a Git boundary or start in a subdirectory.
 function checkSharedRoots(project, workspace) {
+  // Keep every resolved prefix: a junction can enter the shared tree and
+  // another can leave it, even when neither endpoint names that tree.
+  const parents = [];
+  for (let dir = path.dirname(workspace); ; dir = path.dirname(dir)) {
+    parents.push(fs.realpathSync.native(dir));
+    if (dir === path.dirname(dir)) break;
+  }
   const seen = new Set();
   for (const start of [project, path.dirname(workspace)]) {
     for (let dir = start; !seen.has(dir); dir = path.dirname(dir)) {
       seen.add(dir);
       if (!fs.lstatSync(path.join(dir, "okf.yml"), {throwIfNoEntry: false})) continue;
-      const shared = new Bundle(dir);
-      for (const root of [shared.root, realPath(path.join(dir, "_site"))])
-        if (contains(root, workspace) || contains(workspace, root)) throw new Error();
+      const shared = new Bundle(fs.realpathSync.native(dir));
+      for (const root of [shared.root, realPath(path.join(shared.repo, "_site"))]) {
+        if (contains(root, workspace) || contains(workspace, root) ||
+            parents.some(parent => contains(root, parent))) throw new Error();
+      }
     }
   }
 }

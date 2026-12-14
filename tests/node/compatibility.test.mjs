@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import YAML from "yaml";
+import { Bundle } from "../../src/node/core.mjs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -977,6 +978,22 @@ test("both CLIs handle forwarded options and optional index updates", (t) => {
   }
 });
 
+test("recursive globs track directory identity when a junction spells its target differently", t => {
+  const root = temp(t);
+  init(root);
+  const app = path.join(root, "src/app");
+  put(root, "src/app/local/generated.ts", "generated");
+  fs.appendFileSync(path.join(root, "okf.yml"), "\ncode_glob_exclude: [src/app/local/**]\n");
+  fs.symlinkSync(app, path.join(app, "cycle"), "junction");
+  const bundle = new Bundle(root);
+  // Model the short/long path spellings a Windows junction can return for one directory.
+  const realpath = fs.realpathSync;
+  t.mock.method(fs, "realpathSync", file => path.basename(file) === "cycle"
+    ? path.join(root, "APP~1") : realpath(file));
+  assert.deepEqual(bundle.resources("src/**"), []);
+  assert.deepEqual(bundle.resources("./src/**"), []);
+});
+
 test("both CLIs prune code glob directories and flag only known placeholders", (t) => {
   for (const runtime of ["python", "node"]) {
     const root = temp(t);
@@ -1011,7 +1028,7 @@ test("both CLIs prune code glob directories and flag only known placeholders", (
     const promptLine = prompted.split("\n").indexOf(prompt) + 1;
     assert.ok(result.stdout.includes("docs/api/prompt.md:" + promptLine + " warn L15"));
     for (const name of ["broad", "relative", "literal", "invalid-glob"]) {
-      assert.match(result.stdout, new RegExp(name + "\\.md:\\d+ warn L10.*走査除外"));
+      assert.match(result.stdout, new RegExp(name + "\\.md:\\d+ warn L10.*走査除外"), runtime + ": " + result.stdout);
     }
     assert.doesNotMatch(result.stdout, /docs\/api\/(?:comment|examples|explicit)\.md:|docs\/agents\//);
     assert.equal(fs.existsSync(path.join(root, "docs/agents/index.md")), false);
@@ -2114,6 +2131,14 @@ for (const runtime of ["node", "python"]) {
     const rejected = invoke("new", "backlog", "--title", "Private only");
     assert.equal(rejected.status, 1);
     assert.match(rejected.stderr, /okf\.backlogWorkspace/);
+    assert.deepEqual(fs.readdirSync(path.join(outside, "docs/backlog")), []);
+    // The parent may also be reached via an alias (e.g. a short Windows TEMP path).
+    const alternateParent = path.join(temp(t), "team");
+    fs.symlinkSync(parent, alternateParent, "junction");
+    git(code, "config", "--local", "okf.backlogWorkspace", path.join(alternateParent, "handbook", "alias"));
+    const indirect = invoke("new", "backlog", "--title", "Private only", "--index");
+    assert.equal(indirect.status, 1, indirect.stdout);
+    assert.match(indirect.stderr, /okf\.backlogWorkspace/);
     assert.deepEqual(fs.readdirSync(path.join(outside, "docs/backlog")), []);
     fs.unlinkSync(alias);
     ok(invoke("index", "--write"));

@@ -38,6 +38,9 @@ def _validate(bundle: Bundle, args) -> None:
 
 
 def _check_shared_roots(project: Path, workspace: Path) -> None:
+    # A junction can enter the shared tree and another can leave it. Resolve
+    # each parent separately, retaining the path before the final redirect.
+    parents = [parent.resolve(strict=True) for parent in workspace.parents]
     # Document discovery can cross a Git boundary or start in a subdirectory.
     for directory in dict.fromkeys((project, *project.parents, *workspace.parents)):
         config = directory / CONFIG_FILENAME
@@ -47,7 +50,8 @@ def _check_shared_roots(project: Path, workspace: Path) -> None:
         if not shared.root.is_relative_to(directory.resolve()) or not shared.root.is_dir():
             raise ValueError
         for root in (shared.root, (directory / "_site").resolve()):
-            if workspace.is_relative_to(root) or root.is_relative_to(workspace):
+            if (workspace.is_relative_to(root) or root.is_relative_to(workspace)
+                    or any(parent.is_relative_to(root) for parent in parents)):
                 raise ValueError
 
 
