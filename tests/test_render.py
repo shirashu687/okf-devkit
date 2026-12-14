@@ -103,6 +103,25 @@ class RenderBundleTests(OkfTestCase):
         second = renderer.render_bundle(self.bundle(), okf.Doc)
         self.assertEqual(0, second.written)
 
+    def test_decision_search_limits_sections_and_legacy_fallback(self) -> None:
+        for name, body in {
+            "legacy": "# 記録\n\n- 決定日: 昨日\n\nスラッグを変更。\n\n後続段落。\n",
+            "choice": (
+                "## 背景\n\n" + "長" * 159 + "🍎上限外\n\n"
+                "## 制約\n\n予算は追加不可。\n\n## 選択肢\n\n比較用。\n\n"
+                "## 決定\n\nIDを使う。\n\n## 理由と影響\n\n- 改名に強い。\n"
+                "- リンクを保てる。\n\n```\n内部例\n```\n"
+            ),
+            "unknown": "## 独自の節\n\n対象外。\n",
+        }.items():
+            self.write(f"docs/{name}.md", doc_text(type_="Decision Record", body=body))
+        renderer.render_bundle(self.bundle(), okf.Doc)
+        nav = self.read("docs/index.html").split('<nav class="site-nav"')[1].split('</nav>')[0]
+        for phrase in ("スラッグ", "🍎", "追加不可", "IDを使う", "改名", "リンクを保てる"):
+            self.assertIn(phrase, nav)
+        for phrase in ("昨日", "後続段落", "上限外", "比較用", "内部例", "対象外", "alert"):
+            self.assertNotIn(phrase, nav)
+
     def test_removed_source_cleans_only_generated_html(self) -> None:
         renderer.render_bundle(self.bundle(), okf.Doc)
         authored = self.write(

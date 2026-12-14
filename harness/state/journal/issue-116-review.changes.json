@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task",
+  "base": "60ccc36ee17bc54caef63a5df426aea541b96e48",
+  "worklog": "harness/state/journal/issue-116.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "両版で生成した HTML の抜粋から自動リンクを除き、引用・リスト後の理由と本文リンクを維持することを検証する。"
+    }
+  ]
+}

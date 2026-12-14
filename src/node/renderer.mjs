@@ -123,6 +123,36 @@ function markdown(okf03) {
   md.renderer.rules.table_close = () => "</table></div>\n";
   return md;
 }
+// Bound the text repeated in every sidebar. Older records only have an introductory paragraph.
+function decisionText(items) {
+  const sections = new Set(["背景", "課題", "制約", "課題・制約", "決定", "判断", "理由", "理由と境界", "理由と影響"]);
+  const excerpts = new Map();
+  const limit = text => [...text].slice(0, 160).join("");
+  let section = null, intro = "";
+  for (let i = 1; i < items.length; i++) {
+    const previous = items[i - 1], inline = items[i];
+    if (inline.type !== "inline") continue;
+    if (previous.type === "heading_open" && previous.tag !== "h1") {
+      if (previous.level !== 0) continue;
+      section = previous.tag === "h2" ? inline.content.trim() : "";
+      continue;
+    }
+    if (previous.type !== "paragraph_open") continue;
+    const parts = [];
+    let autolink = false;
+    for (const part of inline.children || []) {
+      if (part.type === "link_open") autolink = part.markup === "autolink";
+      else if (part.type === "link_close") autolink = false;
+      else if (!autolink && ["text", "code_inline"].includes(part.type)) parts.push(part.content);
+      else if (["softbreak", "hardbreak"].includes(part.type)) parts.push(" ");
+    }
+    const text = parts.join("").trim().replace(/\s+/g, " ");
+    if (section === null && previous.level === 0 && !intro) intro = limit(text);
+    else if (sections.has(section) && text)
+      excerpts.set(section, limit(((excerpts.get(section) || "") + " " + text).trim()));
+  }
+  return section === null ? intro : [...excerpts.values()].join("\n");
+}
 function prepare(doc, b, md) {
   const source = rel(doc.path, b.root),
     output = htmlPath(source),
@@ -159,6 +189,7 @@ function prepare(doc, b, md) {
     source,
     output,
     items,
+    decisionText: doc.type === "Decision Record" ? decisionText(items) : "",
     headings,
     charCount: [...parts.join("").replace(/\s+/g, "")].length,
     outbound: new Set(),
@@ -221,12 +252,16 @@ function navigation(pages, current, b) {
     for (const p of (files.get(directory) || []).sort((a,b) => Number(a.doc.name !== "index.md") - Number(b.doc.name !== "index.md") || compare(a.source,b.source))) {
       const active = p.source === current.source ? ' aria-current="page" class="active"' : "";
       const href = encodeURI(relativeHtml(current.output,p.source)).replaceAll("#", "%23").replaceAll("?", "%3F");
-      const tags = p.doc.get("tags", []), state = p.doc.type === "Backlog Item" ? backlogState(p) : "";
+      const tags = p.doc.get("tags", []);
+      const state = p.doc.type === "Backlog Item" ? backlogState(p)
+        : p.doc.type === "Decision Record" ? p.doc.status : "";
       const tagText = Array.isArray(tags) ? tags.filter((tag) => typeof tag === "string").join(" ")
         : b.okf03 && typeof tags === "string" ? tags : "";
       const search = [p.doc.title, p.doc.description, p.doc.type, p.source, state, tagText].join(" ").toLowerCase();
       const progress = state ? ` · ${escape(state)}` : "";
-      chunks.push(`<li data-search="${escape(search)}"><a href="${escape(href)}"${active}>${escape(p.doc.title)}<small><code>${escape(p.doc.name)}</code>${progress}</small></a></li>`);
+      const decision = p.decisionText ? ` data-decision="${escape(p.decisionText)}"` : "";
+      const preview = decision ? '<span class="decision-match"></span>' : "";
+      chunks.push(`<li data-search="${escape(search)}"${decision}><a href="${escape(href)}"${active}>${escape(p.doc.title)}<small><code>${escape(p.doc.name)}</code>${progress}</small>${preview}</a></li>`);
     }
     for (const child of [...(children.get(directory) || [])].sort((a,b) => rank(a) - rank(b) || compare(a,b))) {
       const containsCurrent = current.source.startsWith(child + "/");

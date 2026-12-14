@@ -472,6 +472,43 @@ test("sidebar search opens matching directories and restores current ancestors",
   assert.equal(section.hidden,false);assert.equal(active.open,true);assert.equal(other.open,false);
 });
 
+test("decision search shows the matching text safely and clears the excerpt", () => {
+  let onInput;
+  const search = {value: "", addEventListener: (_, fn) => {onInput = fn;}};
+  const excerpt = {replaceChildren(...items) { this.items = items; }};
+  const item = {
+    dataset: {search: "0006.md", decision: "背景の段落\n" + "前".repeat(45) + "スラッグ <img> ID[1]"},
+    querySelector: () => excerpt,
+  };
+  const document = {
+    documentElement: {dataset: {}},
+    createElement: tag => ({tag}),
+    querySelector: s => s === "#doc-search" ? search : null,
+    querySelectorAll: s => s === ".site-nav li[data-search]" ? [item] : [],
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(repo, "src/okf_devkit/assets/docs.js"), "utf8"), {
+    document, localStorage: {getItem: () => null}, matchMedia: () => ({matches: false}),
+  });
+  search.value = " スラッグ "; onInput();
+  assert.equal(item.hidden, false);
+  assert.match(excerpt.items[0], /^…前+/);
+  assert.equal(excerpt.items[1].tag, "mark");
+  assert.equal(excerpt.items[1].textContent, "スラッグ");
+  assert.match(excerpt.items[2], /<img>/);
+  search.value = "id[1]"; onInput();
+  assert.equal(excerpt.items[1].textContent, "ID[1]");
+  search.value = "id1"; onInput();
+  assert.equal(item.hidden, true);
+  item.dataset.decision = "İ。変更が必要。状態はそのまま。";
+  search.value = "変更"; onInput();
+  assert.equal(excerpt.items[0], "");
+  assert.equal(excerpt.items[1].textContent, "変更");
+  assert.equal(excerpt.items[2], "が必要。");
+  search.value = ""; onInput();
+  assert.equal(item.hidden, false);
+  assert.equal(excerpt.items.length, 0);
+});
+
 test("render opens the generated homepage only on explicit non-hook writes", async (t) => {
   const { cmdRender } = await import("../../src/node/renderer.mjs");
   const { pathToFileURL } = await import("node:url");
