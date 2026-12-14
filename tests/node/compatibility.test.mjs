@@ -1767,6 +1767,93 @@ test("concurrent Backlog edits cannot introduce a cross-runtime dependency cycle
   assert.ok(!fs.existsSync(path.join(root, "docs/backlog/.okf-backlog.lock")));
 });
 
+test("local checks report git status failure instead of accepting an incomplete diff", (t) => {
+  const root = temp(t);
+  init(root);
+  ok(run(root, ["index", "--write"]));
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "base");
+  const env = { GIT_INDEX_FILE: put(root, ".git/invalid-index", "invalid") };
+  const args = ["check", "--base", "HEAD"];
+  for (const runtime of ["node", "python"]) ok(run(root, args, { runtime }));
+  put(root, "src/untracked.js", "change");
+  for (const runtime of ["node", "python"]) {
+    const detected = run(root, args, { runtime });
+    assert.equal(detected.status, 1, detected.stderr);
+    assert.match(detected.stdout, /未カバー:\n  src\/untracked\.js/);
+    for (const command of ["check", "affected"]) {
+      const failed = run(root, [command, "--base", "HEAD"], { runtime, env });
+      assert.equal(failed.status, 1, failed.stdout);
+      assert.match(failed.stderr, /git status に失敗しました/);
+      assert.doesNotMatch(failed.stdout, /変更パスがありません|自動検査に合格/);
+    }
+  }
+});
+
+test("local diffs keep both rename paths and filter each side independently", (t) => {
+  const root = temp(t);
+  init(root);
+  ok(run(root, ["index", "--write"]));
+  const moves = [
+    ["src/before.js", "src/after.js"],
+    ["src/leaving.js", "docs/hidden.js"],
+    ["docs/entering.js", "src/visible.js"],
+  ];
+  for (const [file] of moves) put(root, file, file);
+  put(root, "src/deleted.js", "deleted");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "base");
+  const base = git(root, "rev-parse", "HEAD");
+  for (const [from, to] of moves) git(root, "mv", from, to);
+  git(root, "rm", "-q", "src/deleted.js");
+  for (const committed of [false, true]) {
+    if (committed) git(root, "commit", "-qm", "move and delete");
+    for (const runtime of ["python", "node"]) {
+      for (const command of ["affected", "check"]) {
+        const result = run(root, [command, "--base", base], { runtime });
+        assert.equal(result.status, command === "check" ? 1 : 0, result.stderr);
+        assert.deepEqual(result.stdout.match(/^  (?:src|docs)\/.*$/gm), [
+          "  src/after.js", "  src/before.js", "  src/deleted.js", "  src/leaving.js", "  src/visible.js",
+        ]);
+      }
+    }
+  }
+});
+
+test("moving the only changed source into a skipped layer cannot pass check", (t) => {
+  const root = temp(t);
+  init(root);
+  ok(run(root, ["index", "--write"]));
+  put(root, "src/only.js", "only");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "base");
+  git(root, "mv", "src/only.js", "docs/only.js");
+  git(root, "commit", "-qm", "move into docs");
+  for (const runtime of ["python", "node"]) {
+    const result = run(root, ["check", "--base", "HEAD^"], { runtime });
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stdout, /未カバー:\n  src\/only\.js/);
+  }
+});
+
+test("explicit paths reject both trailing separators without dropping an entry", (t) => {
+  const root = temp(t);
+  init(root);
+  ok(run(root, ["index", "--write"]));
+  for (const runtime of ["python", "node"]) {
+    for (const command of ["affected", "check"]) {
+      for (const paths of [["src/"], ["docs/skip.js", "src\\"]]) {
+        const result = run(root, [command, "--paths", ...paths], { runtime });
+        assert.equal(result.status, 1, result.stdout);
+        assert.match(result.stderr, /--paths にはディレクトリではなくファイルのパスを指定してください/);
+      }
+      const file = run(root, [command, "--paths", "src\\gone.js"], { runtime });
+      assert.equal(file.status, command === "check" ? 1 : 0);
+      assert.match(file.stdout, /未カバー:\n  src\/gone\.js/);
+    }
+  }
+});
+
 test("check reviews committed changes, groups warnings and keeps local Backlog intact", (t) => {
   const root = temp(t);
   init(root);
