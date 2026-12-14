@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { Bundle, OkfError, inside, sourceGit } from "./core.mjs";
+import { Bundle, OkfError, inside, realPath, sourceGit } from "./core.mjs";
 
 const key = "okf.backlogWorkspace";
 
@@ -31,6 +31,20 @@ function contains(parent, child) {
   return !path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep);
 }
 
+// Document discovery can cross a Git boundary or start in a subdirectory.
+function checkSharedRoots(project, workspace) {
+  const seen = new Set();
+  for (const start of [project, path.dirname(workspace)]) {
+    for (let dir = start; !seen.has(dir); dir = path.dirname(dir)) {
+      seen.add(dir);
+      if (!fs.lstatSync(path.join(dir, "okf.yml"), {throwIfNoEntry: false})) continue;
+      const shared = new Bundle(dir);
+      for (const root of [shared.root, realPath(path.join(dir, "_site"))])
+        if (contains(root, workspace) || contains(workspace, root)) throw new Error();
+    }
+  }
+}
+
 // Only read the selected clone's own configuration. Never chain bindings.
 export function localBacklog(project, args) {
   if (args.config || !(["backlog", "status"].includes(args.command) ||
@@ -54,8 +68,10 @@ export function localBacklog(project, args) {
     const [status, top] = sourceGit(project, "rev-parse", "--show-toplevel");
     if (status || !top.trim()) throw new Error();
     const code = fs.realpathSync.native(top.replace(/[\r\n]+$/, ""));
-    const workspace = fs.realpathSync.native(path.resolve(code, values[0]));
+    const registered = path.resolve(code, values[0]);
+    const workspace = fs.realpathSync.native(registered);
     if (contains(code, workspace) || contains(workspace, code)) throw new Error();
+    for (const location of new Set([registered, workspace])) checkSharedRoots(project, location);
     if (!fs.lstatSync(path.join(workspace, "okf.yml")).isFile()) throw new Error();
     const bundle = new Bundle(workspace);
     validate(bundle, args);

@@ -543,6 +543,24 @@ async function cmdSync(b, args) {
   );
   return 2;
 }
+
+function explicitRoot(value) {
+  if (value === "~" || value.startsWith("~/") || (path.sep === "\\" && value.startsWith("~\\")))
+    value = os.homedir() + value.slice(1);
+  const anchor = path.parse(value).root;
+  let current = path.resolve(anchor || ".");
+  for (const part of value.slice(anchor.length).split(path.sep === "/" ? /\// : /[\\/]/)) {
+    if (part === "..") {
+      // Check before path.join collapses a link followed by a parent step.
+      const physicalParent = path.dirname(fs.realpathSync.native(current));
+      if (physicalParent !== fs.realpathSync.native(path.dirname(current)))
+        throw new OkfError("--root のリンクを経由する親参照は使えません");
+    }
+    current = path.join(current, part);
+  }
+  return fs.existsSync(current) ? fs.realpathSync.native(current) : current;
+}
+
 export async function main(argv = process.argv.slice(2)) {
   if (!hasSupportedNode) return reportUnsupportedNode();
   let args;
@@ -562,7 +580,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
   try {
     const root = args.root
-      ? path.resolve(args.root)
+      ? explicitRoot(args.root)
       : args.config
         ? path.dirname(path.resolve(args.config))
         : projectRoot();

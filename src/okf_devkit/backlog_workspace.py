@@ -1,6 +1,7 @@
 """An opt-in, clone-local Backlog binding. Never follow it recursively."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from .config import Bundle, CONFIG_FILENAME
@@ -36,6 +37,20 @@ def _validate(bundle: Bundle, args) -> None:
                 pending.append(path)
 
 
+def _check_shared_roots(project: Path, workspace: Path) -> None:
+    # Document discovery can cross a Git boundary or start in a subdirectory.
+    for directory in dict.fromkeys((project, *project.parents, *workspace.parents)):
+        config = directory / CONFIG_FILENAME
+        if not config.exists() and not config.is_symlink():
+            continue
+        shared = Bundle(repo_root=directory)
+        if not shared.root.is_relative_to(directory.resolve()) or not shared.root.is_dir():
+            raise ValueError
+        for root in (shared.root, (directory / "_site").resolve()):
+            if workspace.is_relative_to(root) or root.is_relative_to(workspace):
+                raise ValueError
+
+
 def local_backlog(project: Path, args) -> Bundle | None:
     if args.config or not (args.command in ("status", "backlog") or
                            (args.command == "new" and args.kind == "backlog")):
@@ -60,9 +75,12 @@ def local_backlog(project: Path, args) -> Bundle | None:
         if rc or not top.strip():
             raise ValueError
         code = Path(top.rstrip("\r\n")).resolve(strict=True)
-        workspace = (code / target).resolve(strict=True)
+        registered = Path(os.path.abspath(code / target))
+        workspace = registered.resolve(strict=True)
         if workspace.is_relative_to(code) or code.is_relative_to(workspace):
             raise ValueError
+        for location in {registered, workspace}:
+            _check_shared_roots(project, location)
         config = workspace / CONFIG_FILENAME
         if config.is_symlink() or not config.is_file():
             raise ValueError

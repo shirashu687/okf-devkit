@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-14T09:17:39Z"
+  at: "2026-12-14T09:31:33Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - tests/test_ai_operations.py
@@ -49,6 +49,10 @@ related:
 モノレポ `app/` と個人の作業場所 `my-work/` は別フォルダー。モノレポには設定ファイルもタスク用フォルダーも追加しない。最初に利用先の課題管理ルールを確認する。
 
 ### 1. 外部の既存データを確認
+
+最初に共有する文書と HTML の範囲を確かめる。例えば `team/app/` がコード専用でも、`team/okf.yml` の文書ルートが `handbook/` なら、`team/handbook/personal/` と `team/_site/personal/` は個人用に使わない。別の場所（例 `team/my-work/`）を選ぶ。外部登録の利用時には、親の OKF 文書ルートと既定出力先に重なる場所を拒否する。独自の `render --output` も個人用と分ける。
+
+すでに共有範囲にある Markdown は、登録を拒否しても共有の索引や HTML の対象になり得る。共有の生成・公開を止め、既存データと生成済みの内容を確認する。登録の確認処理で移動や削除は行わない。
 
 モノレポのルートから、まず書き込まずに確認する。次の例は `../my-work/okf.yml` と、そこで指定した Backlog ディレクトリ（既定は `docs/backlog/`）が既にある場合。タスクを別途バックアップし、件数と着手可能な ID を控える。
 

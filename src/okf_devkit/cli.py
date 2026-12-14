@@ -47,7 +47,17 @@ def build_parser() -> argparse.ArgumentParser:
 def resolve_root(args) -> Path:
     """プロジェクトルートを決める。``--root`` > ``--config`` の親 > 自動探索。"""
     if getattr(args, "root", None):
-        root = Path(args.root).expanduser().resolve()
+        try:
+            target = Path(args.root).expanduser()
+            # A parent following a link can mean either its lexical or physical parent.
+            current = Path.cwd()
+            for part in target.parts:
+                if part == ".." and current.resolve(strict=True).parent != current.parent.resolve(strict=True):
+                    raise OkfError("--root のリンクを経由する親参照は使えません")
+                current = current.parent if part == ".." else current / part
+            root = current.resolve()
+        except (OSError, RuntimeError) as exc:
+            raise OkfError("--root を解決できません") from exc
         if not root.is_dir():
             raise OkfError(f"--root がディレクトリではありません: {root}")
         return root

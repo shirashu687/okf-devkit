@@ -2079,3 +2079,68 @@ for (const runtime of ["node", "python"]) {
     assert.deepEqual([snapshot(first), snapshot(second)], before);
   });
 }
+
+for (const runtime of ["node", "python"]) {
+  test(`${runtime}: a shared ancestor must not publish a bound workspace`, t => {
+    const parent = temp(t), code = path.join(parent, "app"), cwd = path.join(code, "src");
+    fs.mkdirSync(cwd, {recursive: true});
+    git(code, "init", "-q");
+    ok(run(parent, ["init", "--bundle-root", "handbook"]));
+    const invoke = (...args) => spawnSync(runtime === "python" ? python : process.execPath,
+      [...(runtime === "python" ? ["-m", "okf_devkit.cli"] : [cli]), ...args],
+      {cwd, encoding: "utf8", timeout: 20000});
+    for (const dir of ["handbook", "_site"]) {
+      const workspace = path.join(parent, dir, "personal");
+      fs.mkdirSync(workspace, {recursive: true});
+      ok(run(workspace, ["init"]));
+      fs.mkdirSync(path.join(workspace, "docs/backlog"));
+      git(code, "config", "--local", "okf.backlogWorkspace", workspace);
+      const before = snapshot(parent, dir);
+      for (const args of [["status"], ["new", "backlog", "--title", "Private only", "--index"],
+                          ["--root", code, "new", "backlog", "--title", "Private only"]]) {
+        const result = invoke(...args);
+        assert.equal(result.status, 1, result.stdout);
+        assert.match(result.stderr, /okf\.backlogWorkspace/);
+        assert.ok(!result.stderr.includes(workspace));
+      }
+      assert.deepEqual(snapshot(parent, dir), before);
+    }
+    const alias = path.join(parent, "handbook", "alias");
+    const outside = temp(t);
+    init(outside);
+    fs.mkdirSync(path.join(outside, "docs/backlog"));
+    fs.symlinkSync(outside, alias, "junction");
+    git(code, "config", "--local", "okf.backlogWorkspace", alias);
+    const rejected = invoke("new", "backlog", "--title", "Private only");
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /okf\.backlogWorkspace/);
+    assert.deepEqual(fs.readdirSync(path.join(outside, "docs/backlog")), []);
+    fs.unlinkSync(alias);
+    ok(invoke("index", "--write"));
+    ok(invoke("render"));
+    for (const dir of ["handbook", "_site"])
+      assert.doesNotMatch(JSON.stringify(snapshot(parent, dir)), /Private only/);
+  });
+
+  test(`${runtime}: explicit root traversal cannot redirect Backlog writes`, t => {
+    const base = temp(t), other = temp(t);
+    const a = path.join(base, "tasks"), b = path.join(other, "tasks");
+    for (const dir of [a, b]) {
+      fs.mkdirSync(dir);
+      init(dir);
+      ok(run(dir, ["new", "backlog", "--title", "Original"]));
+    }
+    fs.mkdirSync(path.join(other, "sub"));
+    fs.symlinkSync(path.join(other, "sub"), path.join(base, "jump"), "junction");
+    const before = [snapshot(a), snapshot(b)];
+    const change = ["backlog", "set", "B-0001", "--state", "done", "--index"];
+    const result = run(base + "/jump/../tasks", change, {runtime, cwd: base});
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /--root/);
+    assert.deepEqual([snapshot(a), snapshot(b)], before);
+    assert.match(ok(run("sub/../tasks", ["status", "--ready"], {runtime, cwd: other})), /Original/);
+    ok(run("../tasks", change, {runtime, cwd: path.join(other, "sub")}));
+    assert.deepEqual(snapshot(a), before[0]);
+    assert.match(snapshot(b)["docs/backlog/B-0001-original.md"], /state: done/);
+  });
+}

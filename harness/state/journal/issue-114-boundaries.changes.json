@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task",
+  "base": "d47c7239e2d213933a91f1f7ad78caa65b523e85",
+  "worklog": "harness/state/journal/issue-114.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "親の共有文書、既定の出力先、リンクの別名と明示ルートの誤更新を両 CLI で検証する。"
+    }
+  ]
+}
