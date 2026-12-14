@@ -1767,6 +1767,29 @@ test("concurrent Backlog edits cannot introduce a cross-runtime dependency cycle
   assert.ok(!fs.existsSync(path.join(root, "docs/backlog/.okf-backlog.lock")));
 });
 
+test("local checks report git status failure instead of accepting an incomplete diff", (t) => {
+  const root = temp(t);
+  init(root);
+  ok(run(root, ["index", "--write"]));
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "base");
+  const env = { GIT_INDEX_FILE: put(root, ".git/invalid-index", "invalid") };
+  const args = ["check", "--base", "HEAD"];
+  for (const runtime of ["node", "python"]) ok(run(root, args, { runtime }));
+  put(root, "src/untracked.js", "change");
+  for (const runtime of ["node", "python"]) {
+    const detected = run(root, args, { runtime });
+    assert.equal(detected.status, 1, detected.stderr);
+    assert.match(detected.stdout, /未カバー:\n  src\/untracked\.js/);
+    for (const command of ["check", "affected"]) {
+      const failed = run(root, [command, "--base", "HEAD"], { runtime, env });
+      assert.equal(failed.status, 1, failed.stdout);
+      assert.match(failed.stderr, /git status に失敗しました/);
+      assert.doesNotMatch(failed.stdout, /変更パスがありません|自動検査に合格/);
+    }
+  }
+});
+
 test("local diffs keep both rename paths and filter each side independently", (t) => {
   const root = temp(t);
   init(root);

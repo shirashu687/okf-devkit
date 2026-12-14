@@ -499,10 +499,9 @@ def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, req
               file=sys.stderr)
 
     code, out = run("status", "--porcelain", "-z", "--untracked-files=all")
-    if code == 0:
-        paths.update(parse_porcelain_z(out))
-    elif require_history:
+    if code != 0:
         raise OkfError("git status に失敗しました")
+    paths.update(parse_porcelain_z(out))
     return sorted(paths)
 
 
