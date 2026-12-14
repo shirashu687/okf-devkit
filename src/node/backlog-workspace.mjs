@@ -1,0 +1,63 @@
+import fs from "node:fs";
+import path from "node:path";
+import { Bundle, OkfError, inside, sourceGit } from "./core.mjs";
+
+const key = "okf.backlogWorkspace";
+
+function validate(bundle, args) {
+  const tasks = bundle.backlogDir();
+  if (!fs.statSync(tasks).isDirectory()) throw new Error();
+  if (args.command === "new") {
+    const template = inside(bundle.root, path.resolve(bundle.root, bundle.cfg.templates["Backlog Item"]));
+    if (!fs.statSync(template).isFile() || /[\\/:]/.test(bundle.backlog.prefix)) throw new Error();
+  }
+
+  // Check every index destination before saving the item, including OKF 0.2.
+  const pending = args.index ? [bundle.root] : [];
+  for (const entry of fs.readdirSync(tasks, { withFileTypes: true }))
+    if (entry.isSymbolicLink()) throw new Error();
+  while (pending.length) {
+    const dir = pending.pop();
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) throw new Error();
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory() && bundle.includesDir(file)) pending.push(file);
+    }
+  }
+}
+
+function contains(parent, child) {
+  const relative = path.relative(parent, child);
+  return !path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep);
+}
+
+// Only read the selected clone's own configuration. Never chain bindings.
+export function localBacklog(project, args) {
+  if (args.config || !(["backlog", "status"].includes(args.command) ||
+      (args.command === "new" && args.kind === "backlog"))) return null;
+  for (let dir = project; ; dir = path.dirname(dir)) {
+    const marker = path.join(dir, ".git");
+    if (fs.statSync(marker, { throwIfNoEntry: false })?.isFile() || fs.existsSync(path.join(marker, "HEAD"))) break;
+    if (dir === path.dirname(dir)) return null;
+  }
+  const [rc, raw] = sourceGit(project, "config", "--local", "--no-includes", "--null", "--get-all", key);
+  if (rc === 1) return null;
+  if (rc) throw new OkfError(`Git のローカル設定 ${key} を確認できません`);
+  const values = raw.replace(/\0$/, "").split("\0");
+  if (values.length !== 1 || !values[0].trim() || /[\r\n]/.test(raw))
+    throw new OkfError(`${key} には外部の OKF ルートを一つだけ指定してください`);
+  try {
+    const [status, top] = sourceGit(project, "rev-parse", "--show-toplevel");
+    if (status || !top.trim()) throw new Error();
+    const code = fs.realpathSync.native(top.replace(/[\r\n]+$/, ""));
+    const workspace = fs.realpathSync.native(path.resolve(code, values[0]));
+    if (contains(code, workspace) || contains(workspace, code)) throw new Error();
+    if (!fs.lstatSync(path.join(workspace, "okf.yml")).isFile()) throw new Error();
+    const bundle = new Bundle(workspace);
+    validate(bundle, args);
+    return bundle;
+  } catch {
+    // Do not expose private paths or retry against the shared project.
+    throw new OkfError(`${key}: モノレポ外の okf.yml、バンドル、Backlog の配置を確認してください`);
+  }
+}

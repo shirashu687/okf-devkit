@@ -1823,3 +1823,119 @@ test("minimal init uses bundled docs, honors local edits and never masks a missi
     assert.deepEqual(snapshot(root), before);
   }
 });
+
+test("a local Git binding keeps Backlog commands and their indexes outside the code repository", (t) => {
+  const root = temp(t), workspace = path.join(temp(t), "個人 作業");
+  fs.mkdirSync(workspace);
+  init(root);
+  put(root, "src/example.ts", "initial");
+  ok(run(root, ["new", "backlog", "--title", "Shared", "--index"]));
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "initial");
+  const original = snapshot(root);
+  ok(run(workspace, ["init", "--site-name", "Private"]));
+  fs.appendFileSync(path.join(workspace, "okf.yml"),
+    "\nbacklog: {dir: tasks, prefix: T}\ncode_sources:\n  - name: app\n    path: missing\n    path_env: TEST_APP_ROOT\n");
+  const item = "docs/tasks/T-0042-keep.md";
+  const source = "---\ntype: Backlog Item\nstate: todo # keep\ntitle: Private task\n---\n\n本文は保持\n";
+  put(workspace, item, source);
+  put(workspace, "docs/api.md", document().replace("[src/**]", '["app:src/**"]'));
+  git(root, "config", "--local", "okf.backlogWorkspace", path.relative(root, workspace));
+  const before = snapshot(workspace);
+  const options = { cwd: path.join(root, "src") };
+  for (const runtime of ["node", "python"]) {
+    const opts = { ...options, runtime };
+    const status = ok(run(root, ["status", "--ready", "--format", "json"], opts));
+    assert.deepEqual(JSON.parse(status).ready, [{ id: "T-0042", title: "Private task", path: item }]);
+    assert.match(ok(run(root, ["backlog", "migrate", "T-0042"], opts)), /移行候補なし/);
+    assert.deepEqual(snapshot(workspace), before);
+    assert.match(ok(run(root, ["--config", path.join(root, "okf.yml"), "status", "--ready"], opts)), /Shared/);
+  }
+  const newItem = ok(run(root, ["new", "backlog", "--title", "Local follow-up", "--index"], options));
+  assert.match(newItem, /^docs\/tasks\/T-0043-local-follow-up\.md/m);
+  const update = ["backlog", "set", "T-0042", "--state", "doing", "--index"];
+  ok(run(root, update, { ...options, runtime: "python" }));
+  assert.equal(snapshot(workspace)[item], source.replace("state: todo", "state: doing"));
+  assert.match(snapshot(workspace)["docs/tasks/index.md"], /Local follow-up/);
+  git(root, "config", "--local", "okf.backlogWorkspace", workspace);
+  for (const runtime of ["node", "python"]) {
+    const summary = JSON.parse(ok(run(root, ["status", "--format", "json"], { runtime })));
+    assert.equal(summary.total, 2);
+    assert.equal(summary.doing[0].path, item);
+    ok(run(root, ["index", "--check"], { runtime }));
+    ok(run(root, ["render"], { runtime }));
+    const site = JSON.stringify(snapshot(root, "_site"));
+    assert.doesNotMatch(site, /Private task|Local follow-up|個人 作業/);
+    assert.deepEqual(snapshot(root), original);
+    assert.equal(git(root, "status", "--porcelain", "--untracked-files=all"), "");
+  }
+
+  // External Git history is still selected by code_sources on the documentation side.
+  put(root, "src/example.ts", "updated");
+  for (const runtime of ["node", "python"]) {
+    const affected = ok(run(workspace, ["affected", "--source", "app", "--base", "HEAD"],
+      { runtime, env: { TEST_APP_ROOT: root } }));
+    assert.match(affected, /docs\/api\.md\s+<- .*src\/example\.ts/);
+  }
+  git(root, "config", "--local", "--unset", "okf.backlogWorkspace");
+  assert.match(ok(run(root, ["status", "--ready"])), /Shared/);
+  assert.match(ok(run(workspace, ["status", "--ready"])), /Local follow-up/);
+});
+
+test("an invalid private workspace never falls back to shared files or initializes a folder", (t) => {
+  const root = temp(t), external = temp(t);
+  init(root);
+  const missing = path.join(external, "missing");
+  const bind = value => git(root, "config", "--local", "--replace-all", "okf.backlogWorkspace", value);
+  const before = snapshot(root);
+  const rejected = () => {
+    for (const runtime of ["node", "python"]) {
+      const result = run(root, ["new", "backlog", "--title", "Never write", "--index"], { runtime });
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /okf\.backlogWorkspace/);
+      assert.ok(!result.stderr.includes(external));
+    }
+    assert.deepEqual(snapshot(root), before);
+  };
+  for (const target of ["", missing, root, external]) {
+    bind(target);
+    rejected();
+    assert.deepEqual(fs.readdirSync(external), []);
+  }
+  ok(run(external, ["init"]));
+  rejected(); // init alone has not created the task directory
+  assert.equal(fs.existsSync(path.join(external, "docs/backlog")), false);
+  fs.mkdirSync(path.join(external, "docs/backlog"));
+  git(root, "config", "--local", "--add", "okf.backlogWorkspace", external);
+  rejected();
+  bind(external);
+  put(external, "okf.yml", "bundle_root: docs\nbacklog: {dir: ../outside}\n");
+  put(external, "outside/item.md", "unrelated\n");
+  rejected();
+  put(external, "okf.yml", "bundle_root: docs\n");
+  fs.symlinkSync(path.join(root, "docs"), path.join(external, "docs/linked"), "junction");
+  rejected();
+});
+
+test("a code-only clone reads its own binding from a subfolder without following other bindings", (t) => {
+  const root = temp(t), privateRoot = temp(t);
+  git(root, "init", "-q");
+  const nested = path.join(root, "src");
+  fs.mkdirSync(nested);
+  init(privateRoot);
+  git(privateRoot, "config", "--local", "okf.backlogWorkspace", "missing");
+  const task = put(privateRoot, "docs/backlog/B-0001.md", "---\ntype: Backlog Item\ntitle: Local only\nstate: todo\n---\n");
+  git(root, "config", "--local", "okf.backlogWorkspace", privateRoot);
+  for (const runtime of ["node", "python"]) {
+    const result = run(nested, ["status", "--ready"], {
+      runtime,
+      env: { GIT_DIR: path.join(privateRoot, ".git"), GIT_WORK_TREE: privateRoot },
+    });
+    assert.match(ok(result), /B-0001 Local only/);
+    assert.match(result.stderr, /okf\.backlogWorkspace/);
+    assert.ok(!result.stderr.includes(privateRoot));
+    assert.equal(fs.existsSync(path.join(root, "okf.yml")), false);
+    assert.equal(git(root, "status", "--porcelain", "--untracked-files=all"), "");
+  }
+  assert.equal(fs.readFileSync(task, "utf8").includes("state: todo"), true);
+});

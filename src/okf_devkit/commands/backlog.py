@@ -327,6 +327,6 @@ def cmd_backlog(bundle, args) -> int:
                 return 0
         except (OkfError, OSError, UnicodeError) as exc:
             print(exc, file=sys.stderr)
-        print("Markdown の状態は保存済みです。索引の問題を解消してから okf index --write を実行してください。", file=sys.stderr)
+        print("Markdown の状態は保存済みです。索引の問題を解消してから、対象の文書ルートで okf index --write を実行してください。", file=sys.stderr)
         return 1
     return 0

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "dab21441c9d32ccc4daaf31168ec33b4d1723c1e",
+  "worklog": "harness/state/journal/issue-114.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "外部 Backlog を両 CLI で操作し、モノレポへの混入や未設定時の書き込みを防ぐ回帰試験を追加する"
+    }
+  ]
+}

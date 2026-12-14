@@ -197,6 +197,6 @@ def cmd_new(bundle: Bundle, args, *, repo_root: Path | None = None, writer=None,
                 return 0
         except (OkfError, OSError, UnicodeError) as exc:
             print(exc, file=sys.stderr)
-        print("文書は作成済みです。索引の問題を解消してから okf index --write を実行してください。", file=sys.stderr)
+        print("文書は作成済みです。索引の問題を解消してから、対象の文書ルートで okf index --write を実行してください。", file=sys.stderr)
         return 1
     return 0

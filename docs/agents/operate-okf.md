@@ -7,8 +7,9 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-12T00:04:37Z"
+  at: "2026-12-14T05:11:23Z"
 code_globs:
+  - src/okf_devkit/backlog_workspace.py
   - tests/test_ai_operations.py
   - src/okf_devkit/cli.py
   - src/okf_devkit/commands/check.py
@@ -45,12 +46,50 @@ related:
 
 ## ローカルのBacklog
 
-機能単位で未共有のタスクを扱う場合は、対象リポジトリの課題管理ルールを先に確認する。共有済みのファイルにはローカルの除外設定が効かない。共有用の索引やログに非公開の件名を混ぜないため、既存バンドルと分ける。
+モノレポ `app/` と個人の作業場所 `my-work/` は別フォルダー。モノレポには設定ファイルもタスク用フォルダーも追加しない。最初に利用先の課題管理ルールを確認する。
 
-1. モノレポ内で未追跡の専用ディレクトリ（例 `.local-okf/`）を選び、作成前にリポジトリの `.git/info/exclude` に `/.local-okf/` を追加する。Git worktree では `git rev-parse --git-path info/exclude` で場所を確認する。
-2. 空の専用ディレクトリを作り、モノレポのルートから `okf --root .local-okf init --agent none`。以降は同じ `--root .local-okf` を付ける。既存の Backlog は移動しない。
-3. `okf --root .local-okf new backlog --title "価格の表示を直す" --index` で作成。本文を補い、`status --ready` で確認し、完了したら `backlog set B-0001 --state done --index` に実際の ID を渡す。
-4. `git check-ignore .local-okf/docs/index.md` と `git status --short --untracked-files=all` で確認する。共有側の `sync` ではこのバンドルを扱わない。ローカルのファイルは Git から復元できないため、必要なバックアップは別途保存する。
+### 1. 外部の既存データを確認
+
+モノレポのルートから、まず書き込まずに確認する。次の例は `../my-work/okf.yml` と、そこで指定した Backlog ディレクトリ（既定は `docs/backlog/`）が既にある場合。タスクを別途バックアップし、件数と着手可能な ID を控える。
+
+```text
+okf --root "../my-work" status --format json
+okf --root "../my-work" status --ready
+okf status --help
+```
+
+- `status --help` に `okf.backlogWorkspace` がなければ、以降もすべての操作に従来の `--root "../my-work"` を付ける。旧版は Git の設定を無視する。
+- Markdown だけがある場合は自動で移行しない。例えば `my-work/tasks/B-0001.md` が既存の OKF Backlog Item なら、作業場所の `okf.yml` に `bundle_root: .` と `backlog: {dir: tasks}` を別々の行に指定できる。接頭辞や語彙も合わせる。新規作成にはバンドル内の Backlog 雛形も必要。バンドル直下の他の文書も索引・HTML の対象になり得るため、専用の文書領域でのみ使う。
+- 空の専用フォルダーから始める場合に限り、`okf --root "../my-work" init --agent none` を行い、外部側の `docs/backlog/` を作る。既存の作業場所に `init --force` を使わない。
+
+### 2. クローンに一度だけ登録
+
+対応版の Git 作業ツリーで、次のうち配置に合う一つを使う。登録済みなら `git config --local --get-all okf.backlogWorkspace` を非公開の端末で確認してから変更する。パスを共有の設定・作業記録に貼らない。
+
+```powershell
+# Windows / PowerShell：空白を含む絶対パスの例
+git config --local okf.backlogWorkspace "D:/Work/My Tasks"
+```
+
+```bash
+# Linux：モノレポと並ぶフォルダーの例
+git config --local okf.backlogWorkspace "../my-work"
+```
+
+相対パスは実行中のサブフォルダーではなく、その Git 作業ツリーの最上位から解決する。ローカル設定は同じクローンの linked worktree 間で共有される。複数の作業ツリーから同じ場所を参照するなら、どの作業ツリーとも重ならない絶対パスを使う。別々に管理する場合は登録せず、毎回 `--root` を明示する。
+
+### 3. 参照先を確かめてから操作
+
+```text
+okf status --format json
+okf status --ready
+```
+
+標準エラーの「外部 Backlog を使用中」と 1 の結果が一致したら、`okf new backlog --title "価格の表示を直す" --index` で作成できる。完了時は実際の ID で `okf backlog set B-0001 --state done --index` を実行する。専用操作の `--index` は外部側の索引だけを更新する。`--config` を明示すると通常の設定が優先されるので、個人タスクの操作に共有の設定を渡さない。
+
+通常の `index`・`sync`・`render` は共有側を扱う。個人用の画面は `okf --root "../my-work" render` で外部側に生成し、`../my-work/_site/index.html` を開く。個人の出力や診断も共有しない。コード履歴は必要なときだけ、外部側の `code_sources` でモノレポを別途参照する。[コマンド仕様](/cli/commands.md)
+
+登録をやめるには `git config --local --unset okf.backlogWorkspace`。以前の値があるなら元に戻す。タスクは外部に残り、1 の手順で再確認できる。[移行と復旧](/agents/upgrade-existing-okf.md)
 
 ## コード変更後
 

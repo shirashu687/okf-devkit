@@ -11,6 +11,8 @@ from pathlib import Path
 from . import compat, parser, config as _config, yamlio as _yamlio
 from .doc import Doc as _Doc
 from .source_sync import cmd_mark_synced
+from .backlog_workspace import local_backlog
+from .commands import new, status
 from .commands.backlog import cmd_backlog
 from .commands.check import cmd_check
 from .commands.setup_checks import cmd_doctor, cmd_upgrade
@@ -68,6 +70,12 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_init(args)
         if args.command == "doctor":
             return cmd_doctor(REPO_ROOT, Path(args.config) if args.config else None)
+        private = local_backlog(REPO_ROOT, args)
+        if private is not None:
+            print("外部 Backlog を使用中 (okf.backlogWorkspace)", file=sys.stderr)
+            # Canonical owners take the workspace from Bundle. Legacy adapters
+            # intentionally still use the code project's REPO_ROOT.
+            return {"status": status.cmd_status, "new": new.cmd_new, "backlog": cmd_backlog}[args.command](private, args)
         bundle = Bundle(Path(args.config) if args.config else None)
         if not bundle.root.exists():
             raise OkfError(f"バンドルルートがありません: {bundle.root}")

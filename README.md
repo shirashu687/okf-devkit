@@ -92,7 +92,7 @@ okf lint
 
 `check` がない版では `affected` で影響を調べ、`lint`、`index --check`、`stale`、`render --check` を個別に実行します。[日常操作](docs/agents/operate-okf.md) · [外部ソースとコマンド仕様](docs/cli/commands.md)
 
-**モノレポでのローカルタスク管理**　`okf new backlog --title "価格の表示を直す" --index` で作成し、`okf status --ready` で着手可能な項目を確認します。完了後は実際の ID で `okf backlog set B-0001 --state done --index`。外部サービスへの登録は不要です。[ローカルだけに保存する場合](docs/agents/operate-okf.md#ローカルのbacklog)
+**モノレポ外にある個人の Backlog**　既存の OKF ワークスペースは `okf --root ../my-work status --ready` で直接確認できます。[#114 対応版](https://github.com/shirashu687/okf-devkit/issues/114)では、モノレポで一度 `git config --local okf.backlogWorkspace ../my-work` と設定すれば、以後の `okf status`・`new backlog`・`backlog set` などは外部のタスクだけを扱います。最初に [設定と復旧手順](docs/agents/operate-okf.md#ローカルのbacklog) で対応版・対象・件数を確認してください。
 
 ## エージェントと設定
 
