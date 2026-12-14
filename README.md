@@ -6,7 +6,7 @@
 
 **AIの基本操作**　初回は `init`、点検は `check`、本文を直したら `sync`。ローカルのタスクは引き続き Markdown の Backlog で管理できます。
 
-> `check` とエージェント登録の新しい既定値は開発版の機能です。公開版 v0.2.0 では下の従来手順を使えます。[既存プロジェクトの移行と復旧](docs/agents/upgrade-existing-okf.md)
+> **v0.3.0 へ更新する方へ**　新規の `init` は製品別の hook を登録せず、文書雛形は Backlog 用だけを配置します。従来の自動導入で全登録・全展開が必要なら `okf init --templates --agent all` を指定してください。既存の文書やタスクの変換は不要です。[変更点](docs/project/releases/v0.3.0.md) · [移行と復旧](docs/agents/upgrade-existing-okf.md)
 
 ## AIエージェントに導入を任せる
 
@@ -31,13 +31,15 @@ https://raw.githubusercontent.com/shirashu687/okf-devkit/main/docs/agents/instal
 
 Node.js 版の導入には npm と Git が必要です。`node --version` で実行環境の版を確認し、GitHub のプレリリースから使う版を選びます。
 
-- **Node.js 24 以上**。`v0.2.0` のプレリリースから `okf-devkit-0.2.0.tgz` を取得します。開発版を試す場合は、導入ガイドに沿ってレビュー済みの完全な Git コミット SHA を指定します。[v0.2.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.2.0) · [リリースノート](https://github.com/shirashu687/okf-devkit/blob/main/docs/project/releases/v0.2.0.md) · [開発版の取得](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#開発版の-git-sha-と-python-版)
-- **Node.js 22 を継続する場合**。対応する最後の公開配布物は v0.1.0 です。`okf-devkit-0.1.0.tgz` を取得し、下のコマンドのファイル名を置き換えます。v0.2.0 に更新する場合は、開発環境・CI・終了 hook を先に Node.js 24 以上へ更新します。[v0.1.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.1.0) · [更新ガイド](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/upgrade-existing-okf.md#v020-へ更新する前に)
+**Node.js 本体の更新**　動作要件は `>=24` です。24 系では 2026 年 12 月 9 日の修正を含む **24.24.0 以降の最新パッチ版**を推奨します。tgz を更新しても端末の Node.js は更新されません。開発端末・CI・終了 hook の各環境で Node.js を更新し、`node --version` を確認してください。[Node.js 公式のセキュリティ告知](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
+
+- **Node.js 24 以上**。[GitHub Releases](https://github.com/shirashu687/okf-devkit/releases) で v0.3.0 のプレリリースと配布ファイル3点を確認できたら、下の例を使います。公開前は [v0.2.0](https://github.com/shirashu687/okf-devkit/releases/tag/v0.2.0) の `okf-devkit-0.2.0.tgz` に読み替えるか、[確認済みの完全 Git SHA から導入](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#開発版の-git-sha-と-python-版)してください。
+- **Node.js 22 を継続する場合**。対応する最後の公開配布物は v0.1.0 です。`okf-devkit-0.1.0.tgz` を取得し、下のコマンドのファイル名を置き換えます。v0.2.0 以降に更新する場合は、開発環境・CI・終了 hook を先に Node.js 24 以上へ更新します。[v0.1.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.1.0) · [更新ガイド](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/upgrade-existing-okf.md#v020-へ更新する前に)
 
 Release の tgz を使う場合は、同じ Release から `release-manifest.json` と `SHA256SUMS` を取得し、SHA-256 を照合します。取得した tgz を `vendor/` に置き、導入先で `node_modules/` が Git の除外対象になっていることを確認してから実行します。[配布ファイルの確認手順](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#公開済み-tgz)
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.2.0.tgz"
+npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.3.0.tgz"
 ```
 
 次に、導入先の `package.json` に `okf` スクリプトを登録します。すでに `scripts.okf` がある場合は上書きされるため、内容を確認して別の名前を選んでください。
@@ -73,10 +75,11 @@ npm run okf -- render --check
 
 ### Python 版
 
-Python 3.11 以上と Git を使う場合は、仮想環境に Git ソースから導入できます。依存の取得には通信が必要です。以下は Git タグ `v0.2.0` を使う例です。開発版を試す場合は、`@v0.2.0` を確認済みの完全な Git コミット SHA に置き換えます。
+Python 3.11 以上と Git を使い、仮想環境で実行します。以下は v0.3.0 公開後の例です。公開前はタグを `v0.2.0` またはレビュー済みの完全 Git SHA に置き換えてください。
 
 ```bash
-python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@v0.2.0"
+python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@v0.3.0"
+okf --version
 okf init --agent none
 okf index --write
 okf lint
@@ -92,11 +95,13 @@ okf lint
 
 `check` がない版では `affected` で影響を調べ、`lint`、`index --check`、`stale`、`render --check` を個別に実行します。[日常操作](docs/agents/operate-okf.md) · [外部ソースとコマンド仕様](docs/cli/commands.md)
 
-**モノレポ外にある個人の Backlog**　既存の OKF ワークスペースは `okf --root ../my-work status --ready` で直接確認できます。[#114 対応版](https://github.com/shirashu687/okf-devkit/issues/114)では、モノレポで一度 `git config --local okf.backlogWorkspace ../my-work` と設定すれば、以後の `okf status`・`new backlog`・`backlog set` などは外部のタスクだけを扱います。最初に [設定と復旧手順](docs/agents/operate-okf.md#ローカルのbacklog) で対応版・対象・件数を確認してください。
+**モノレポ外にある個人の Backlog**　既存の OKF ワークスペースは `okf --root ../my-work status --ready` で直接確認できます。v0.3.0 では、共有文書・HTML 出力の範囲外に置き、モノレポで一度 `git config --local okf.backlogWorkspace ../my-work` と設定すれば、以後の `okf status`・`new backlog`・`backlog set` などは外部のタスクだけを扱います。最初に [設定と復旧手順](docs/agents/operate-okf.md#ローカルのbacklog) で対応版・対象・件数を確認してください。
+
+**判断の検索**　v0.3.0 で HTML を再生成すると、サイドバーで Decision Record の背景・課題・理由などを検索できます。[検索対象と文字数](docs/render/navigation.md)
 
 ## エージェントと設定
 
-開発版では標準の `init` で Backlog 用の雛形だけを配置します。通常文書は同梱の雛形で作成でき、既存のローカル雛形があれば優先します。v0.2.0 と同じ構成で新規作成するには `init --templates --agent all` を指定します。既存の文書は移動不要です。
+v0.3.0 では標準の `init` で Backlog 用の雛形だけを配置します。通常文書は同梱の雛形で作成でき、既存のローカル雛形があれば優先します。v0.2.0 と同じ構成で新規作成するには `init --templates --agent all` を指定します。既存の文書は移動不要です。
 
 初期化で生成される hook ラッパーは、作業終了時の HTML 更新に利用できます。導入版の `init --help` に `--agent` がある場合、生成するエージェント設定を選べます。製品側の信頼設定や実行環境は [終了 hook の手順](docs/agents/completion-hooks.md) を参照してください。
 

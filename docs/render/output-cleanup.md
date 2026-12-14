@@ -7,7 +7,7 @@ status: stable
 layer: render
 generated:
   by: process:codex
-  at: "2026-12-12T00:04:37Z"
+  at: "2026-12-14T11:00:13Z"
 code_globs:
   - src/okf_devkit/compat.py
   - src/okf_devkit/parser.py
@@ -49,7 +49,7 @@ okf render --output _site --cleanup-from docs --check
 okf render --output _site --cleanup-from docs
 ```
 
-`docs` は実際の旧出力先に合わせる。`--check` は新出力の生成可能性と移動・保持の計画を表示し、出力、manifest、退避先を一切作らない。内容と対象を確認してから `--check` を外す。開発版の `okf check` は通常の生成可否だけを調べるので、退避対象は上の専用コマンドで確認する。Stop hookには整理オプションを設定しない。`--hook` との併用は書込み前に拒否する。
+`docs` は実際の旧出力先に合わせる。`--check` は新出力の生成可能性と移動・保持の計画を表示し、出力、manifest、退避先を一切作らない。内容と対象を確認してから `--check` を外す。v0.3.0 の `okf check` は通常の生成可否だけを調べるので、退避対象は上の専用コマンドで確認する。Stop hookには整理オプションを設定しない。`--hook` との併用は書込み前に拒否する。
 
 ## 生成物の識別
 

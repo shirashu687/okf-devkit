@@ -7,7 +7,7 @@ status: stable
 layer: render
 generated:
   by: process:codex
-  at: "2026-12-12T00:04:37Z"
+  at: "2026-12-14T11:00:13Z"
 code_globs:
   - src/okf_devkit/renderer.py
   - src/node/renderer.mjs
@@ -23,7 +23,7 @@ related:
 
 # HTML の階層ナビと元ファイルを確認する
 
-`okf render` を実行して出力した HTML をブラウザーで開く。開発版の `okf check` や `render --check` ではページは更新されない。隣接出力でも `--output _site` の別出力でも同じナビを使える。
+`okf render` を実行して出力した HTML をブラウザーで開く。v0.3.0 の `okf check` や `render --check` ではページは更新されない。隣接出力でも `--output _site` の別出力でも同じナビを使える。
 
 サイドナビは実際のディレクトリ階層で表示し、三角印またはディレクトリ名から開閉できる。現在のページを含む祖先は初期状態で展開され、現在の項目を強調する。階層の順序は `okf.yml` の `layers` と `layer_dirs` に合わせる。複数の層が同じ親を持つ場合は設定順の最初の層を基準にし、設定外のディレクトリも名前順で表示する。層名とディレクトリ名が異なる場合は両方を表示する。
 

@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-14T09:41:14Z"
+  at: "2026-12-14T11:00:13Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/node/*.mjs
@@ -41,7 +41,7 @@ node node/cli.mjs --root "C:/path/to/project" lint
 
 ## 日常操作とhelp
 
-公開版 v0.2.0 と開発版の版表示が等しい場合もある。対象を固定した上で `check --help` と `init --help` を確認する。開発版の `check` は変更パスの逆引きと、プロジェクト規約を含む点検をまとめて実行できる。配布用ガイドの起動表記は導入先の npm スクリプトに合わせる。
+対象を固定した上で `check --help` と `init --help` を確認する。v0.3.0 の `check` は変更パスの逆引きと、プロジェクト規約を含む点検をまとめて実行できる。配布用ガイドの起動表記は導入先の npm スクリプトに合わせる。
 
 `<command> --help` でコマンドの用途、引数、実行例を確認する。新規作成の引数は `new doc --help` または `new backlog --help` で確認できる。初期化前でもヘルプを表示できる。`--root` と `--config` はサブコマンドの前に置くと Python 版でも同じ書き方を使える。[日常操作ガイド](/agents/operate-okf.md)
 

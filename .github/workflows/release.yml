@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+env:
+  OKF_NODE_VERSION: '24.24.0'
+
 concurrency:
   group: github-distribution-${{ github.ref }}
   cancel-in-progress: false
@@ -27,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: ${{ env.OKF_NODE_VERSION }}
           cache: npm
       - uses: actions/setup-python@v7
         with:
@@ -58,7 +61,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: ${{ env.OKF_NODE_VERSION }}
       - run: git fetch origin +refs/heads/main:refs/remotes/origin/main
       - run: npm ci --ignore-scripts
       # Only this job packs. Consumers download these exact bytes.
@@ -84,7 +87,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: ${{ env.OKF_NODE_VERSION }}
       - uses: actions/download-artifact@v4
         with:
           name: verified-release-bundle
@@ -103,7 +106,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: ${{ env.OKF_NODE_VERSION }}
       - uses: actions/download-artifact@v4
         with:
           name: verified-release-bundle
