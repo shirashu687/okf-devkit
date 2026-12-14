@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "74aa2c80a1591ff024c5747fcf06797c62926dbf",
+  "pull_request_base": "becf049888b7c5cda980d2a9facab897efa3670b",
+  "worklog": "harness/state/journal/release-v0.3.0-node.md",
+  "changes": [
+    {"path": ".github/workflows/ci.yml", "reason": "CI の通常ジョブで Node.js 24.24.0、非対応版の診断で 22.24.0 を選ぶ"},
+    {"path": ".github/workflows/release.yml", "reason": "配布検証・梱包・導入・ドラフト作成で同じ Node.js 24.24.0 を選ぶ"}
+  ]
+}

@@ -7,7 +7,7 @@ status: draft
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-14T11:00:58Z"
+  at: "2026-12-14T11:13:21Z"
 code_globs:
   - .github/workflows/release.yml
   - scripts/release-*.mjs
@@ -36,6 +36,10 @@ v0.2.0 もプレリリースとして公開済み。タグの完全 SHA と3点�
 
 対象mainのCIと変更検査、独立レビュー、Node/共通資産の整合性を確認する。ローカル検証成功をGitHub Actions成功へ読み替えない。
 Node.js 24+・npm・Gitと通常のGitHub認可を使い、private repoのアクセス権・可視性・Actions設定を変更して成立させない。新secretの設定は要求しない。
+
+## Node.js の修正版を維持する
+
+通常の CI とタグ配布は 24.24.0 を使う。次の修正版へ更新する際は `.github/workflows/ci.yml` と `.github/workflows/release.yml` の `OKF_NODE_VERSION` を同じ完全な版に揃える。CI の `unsupported-node` だけは 22.24.0 を指定し、22 系で移行案内を表示して終了することを確認する。固定値は自動更新されないので、各系列の修正を確認し、更新後は Ubuntu と Windows の `setup-node` ログで実際の版を照合する。[Node.js 公式のセキュリティ告知](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
 
 ## 2. 人が指定タグだけを作成してpushする
 

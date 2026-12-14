@@ -31,6 +31,8 @@ https://raw.githubusercontent.com/shirashu687/okf-devkit/main/docs/agents/instal
 
 Node.js 版の導入には npm と Git が必要です。`node --version` で実行環境の版を確認し、GitHub のプレリリースから使う版を選びます。
 
+**Node.js 本体の更新**　動作要件は `>=24` です。24 系では 2026 年 12 月 9 日の修正を含む **24.24.0 以降の最新パッチ版**を推奨します。tgz を更新しても端末の Node.js は更新されません。開発端末・CI・終了 hook の各環境で Node.js を更新し、`node --version` を確認してください。[Node.js 公式のセキュリティ告知](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
+
 - **Node.js 24 以上**。[GitHub Releases](https://github.com/shirashu687/okf-devkit/releases) で v0.3.0 のプレリリースと配布ファイル3点を確認できたら、下の例を使います。公開前は [v0.2.0](https://github.com/shirashu687/okf-devkit/releases/tag/v0.2.0) の `okf-devkit-0.2.0.tgz` に読み替えるか、[確認済みの完全 Git SHA から導入](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#開発版の-git-sha-と-python-版)してください。
 - **Node.js 22 を継続する場合**。対応する最後の公開配布物は v0.1.0 です。`okf-devkit-0.1.0.tgz` を取得し、下のコマンドのファイル名を置き換えます。v0.2.0 以降に更新する場合は、開発環境・CI・終了 hook を先に Node.js 24 以上へ更新します。[v0.1.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.1.0) · [更新ガイド](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/upgrade-existing-okf.md#v020-へ更新する前に)
 

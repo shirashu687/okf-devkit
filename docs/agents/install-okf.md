@@ -7,7 +7,7 @@ status: draft
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-14T11:00:13Z"
+  at: "2026-12-14T11:13:21Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - README.md
@@ -67,8 +67,10 @@ related:
 
 ### Node の版を選ぶ
 
+パッケージの動作要件は `engines.node >=24`。24 系を使う場合は、2026 年 12 月 9 日の修正を含む **24.24.0 以降の最新パッチ版**を推奨する。tgz の入れ替えでは Node.js 本体は更新されない。各端末・CI・終了 hook で Node.js を別途更新し、`node -p "process.execPath"` と `node --version` で実際の起動先と版を確認する。[Node.js 公式のセキュリティ告知](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
+
 - **Node.js 24 以上に移行できる場合**。開発環境、CI、hook の実行環境を先に更新し、対象版の固定 tgz を選ぶ。[更新手順](/agents/upgrade-existing-okf.md)
-- **Node.js 22 を継続する場合**。最後の公開配布物は v0.1.0 プレリリースの固定 tgz。OKF 0.3、`doctor`、`upgrade --check` が必要なら、切り替え前の完全 Git SHA `cee6f0558aa4a3cfb07857f0351def80ab1496a4` を「開発版の Git SHA」の手順に指定できる。この SHA は Linux の Node.js 22.23.5 で CLI 起動と既存 Node テストを確認した開発版。いずれの方法でも導入先の lockfile を保持する。
+- **Node.js 22 を継続する場合**。最後の公開配布物は v0.1.0 プレリリースの固定 tgz。OKF 0.3、`doctor`、`upgrade --check` が必要なら、切り替え前の完全 Git SHA `cee6f0558aa4a3cfb07857f0351def80ab1496a4` を「開発版の Git SHA」の手順に指定できる。旧 CLI を使い続ける場合も 22 系は 22.24.0 以降の最新パッチ版へ更新する。v0.3.0 は 22 系では起動できない。いずれの方法でも導入先の lockfile を保持する。
 
 Node.js 22 の公式サポート終了予定日は 2027年4月30日。タグ作成から公開までは配布担当者向けの手順に従う。[Node.js 公式日程](https://github.com/nodejs/Release#release-schedule) · [公開手順](/agents/release-node.md)
 
