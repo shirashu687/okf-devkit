@@ -100,11 +100,11 @@ export function changedPaths(root, base, { requireHistory = false } = {}) {
     const [rc, mb] = run(root, "merge-base", ref, "HEAD");
     if (requireHistory && (rc || !mb.trim()))
       throw new OkfError(`共通祖先を特定できませんでした（base: ${base}）`);
-    const options = requireHistory ? ["--no-renames"] : [];
+    // Classify the old and new paths independently, even across skipped layers.
     const [diffRc, out] =
       rc === 0
-        ? run(root, "diff", "--name-only", "-z", ...options, mb.trim(), "HEAD")
-        : run(root, "diff", "--name-only", "-z", ref);
+        ? run(root, "diff", "--name-only", "-z", "--no-renames", mb.trim(), "HEAD")
+        : run(root, "diff", "--name-only", "-z", "--no-renames", ref);
     if (diffRc) throw new OkfError(`git diff に失敗しました（base: ${base}）`);
     paths.push(...out.split("\0").filter(Boolean).map(slash));
   } else if (requireHistory) {
@@ -150,6 +150,8 @@ export function cmdAffected(b, args, { failUncovered = false } = {}) {
       }
     }
   } else {
+    if (args.paths?.some((file) => slash(file).endsWith("/")))
+      throw new OkfError("--paths にはディレクトリではなくファイルのパスを指定してください");
     changed = args.paths || changedPaths(b.repo, args.base || "main");
   }
   const paths = source !== null && args.base === undefined

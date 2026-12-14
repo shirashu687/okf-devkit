@@ -59,6 +59,8 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_
     else:
         base = "main" if args.base is None else args.base
         if args.paths:
+            if any(p.endswith(("/", "\\")) for p in args.paths):
+                raise OkfError("--paths にはディレクトリではなくファイルのパスを指定してください")
             paths = list(args.paths)
         elif path_provider is None:
             paths = gitutil.changed_paths(bundle.repo_root, base, runner=runner)
