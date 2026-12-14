@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_init(args)
         if args.command == "doctor":
             return cmd_doctor(REPO_ROOT, Path(args.config) if args.config else None)
-        private = local_backlog(REPO_ROOT, args)
+        private = local_backlog(REPO_ROOT if args.root else Path.cwd(), args)
         if private is not None:
             print("外部 Backlog を使用中 (okf.backlogWorkspace)", file=sys.stderr)
             # Canonical owners take the workspace from Bundle. Legacy adapters

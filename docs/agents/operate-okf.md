@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-14T05:11:23Z"
+  at: "2026-12-14T09:17:39Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - tests/test_ai_operations.py
@@ -76,7 +76,7 @@ git config --local okf.backlogWorkspace "D:/Work/My Tasks"
 git config --local okf.backlogWorkspace "../my-work"
 ```
 
-相対パスは実行中のサブフォルダーではなく、その Git 作業ツリーの最上位から解決する。ローカル設定は同じクローンの linked worktree 間で共有される。複数の作業ツリーから同じ場所を参照するなら、どの作業ツリーとも重ならない絶対パスを使う。別々に管理する場合は登録せず、毎回 `--root` を明示する。
+登録先の `..` は `../my-work` のように相対パスの先頭だけで使う。`link/../tasks` はリンク先によって解釈が分かれるため、目的のフォルダーの絶対パスなどに直す。相対パスは実行中のサブフォルダーではなく、その Git 作業ツリーの最上位から解決する。ローカル設定は同じクローンの linked worktree 間で共有される。複数の作業ツリーから同じ場所を参照するなら、どの作業ツリーとも重ならない絶対パスを使う。別々に管理する場合は登録せず、毎回 `--root` を明示する。
 
 ### 3. 参照先を確かめてから操作
 

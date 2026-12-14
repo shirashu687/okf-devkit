@@ -51,12 +51,16 @@ def local_backlog(project: Path, args) -> Bundle | None:
     values = raw.removesuffix("\0").split("\0")
     if len(values) != 1 or not values[0].strip() or "\n" in raw:
         raise OkfError(f"{_KEY} には外部の OKF ルートを一つだけ指定してください")
+    # Resolving a link before or after ".." can select different workspaces.
+    target = Path(values[0])
+    if any(part == ".." and prev != ".." for prev, part in zip(target.parts, target.parts[1:])):
+        raise OkfError(f"{_KEY}: .. は相対パスの先頭でのみ使用できます")
     try:
         rc, top = source_git(project, "rev-parse", "--show-toplevel")
         if rc or not top.strip():
             raise ValueError
         code = Path(top.rstrip("\r\n")).resolve(strict=True)
-        workspace = (code / values[0]).resolve(strict=True)
+        workspace = (code / target).resolve(strict=True)
         if workspace.is_relative_to(code) or code.is_relative_to(workspace):
             raise ValueError
         config = workspace / CONFIG_FILENAME

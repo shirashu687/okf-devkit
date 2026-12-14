@@ -571,7 +571,7 @@ export async function main(argv = process.argv.slice(2)) {
     if (args.command === "init") return cmdInit(root, args);
     const config = args.config ? path.resolve(args.config) : undefined;
     if (args.command === "doctor") return cmdDoctor(root, config);
-    const workspace = localBacklog(root, args);
+    const workspace = localBacklog(args.root ? root : process.cwd(), args);
     if (workspace) console.error("外部 Backlog を使用中 (okf.backlogWorkspace)");
     const b = workspace ?? new Bundle(root, config);
     return await {

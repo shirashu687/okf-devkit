@@ -1939,3 +1939,56 @@ test("a code-only clone reads its own binding from a subfolder without following
   }
   assert.equal(fs.readFileSync(task, "utf8").includes("state: todo"), true);
 });
+
+for (const runtime of ["node", "python"]) {
+  test(`${runtime}: a binding in a code-only clone takes precedence over an ancestor okf.yml`, t => {
+    const parent = temp(t), code = path.join(parent, "app"), cwd = path.join(code, "src");
+    const workspace = temp(t);
+    init(parent);
+    init(workspace);
+    fs.mkdirSync(cwd, {recursive: true});
+    git(code, "init", "-q");
+    ok(run(parent, ["new", "backlog", "--title", "Shared", "--index"]));
+    ok(run(workspace, ["new", "backlog", "--title", "Private", "--index"]));
+    const before = snapshot(parent);
+    const invoke = (...args) => spawnSync(runtime === "python" ? python : process.execPath,
+      [...(runtime === "python" ? ["-m", "okf_devkit.cli"] : [cli]), ...args],
+      {cwd, encoding: "utf8", timeout: 20000});
+    assert.match(ok(invoke("status", "--ready")), /Shared/);
+    git(code, "config", "--local", "okf.backlogWorkspace", workspace);
+    assert.match(ok(invoke("status", "--ready")), /Private/);
+    assert.match(ok(invoke("--root", parent, "status", "--ready")), /Shared/);
+    ok(invoke("new", "backlog", "--title", "Only here", "--index"));
+    assert.match(snapshot(workspace)["docs/backlog/index.md"], /Only here/);
+    ok(invoke("index", "--check"));
+    ok(invoke("render"));
+    assert.doesNotMatch(JSON.stringify(snapshot(parent, "_site")), /Private|Only here/);
+    const saved = snapshot(workspace);
+    git(code, "config", "--local", "okf.backlogWorkspace", "../missing");
+    const result = invoke("backlog", "set", "B-0001", "--state", "done", "--index");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /okf\.backlogWorkspace/);
+    assert.deepEqual(snapshot(workspace), saved);
+    assert.deepEqual(snapshot(parent), before);
+    assert.equal(git(code, "status", "--porcelain"), "");
+  });
+
+  test(`${runtime}: reject a parent step after a directory in a Backlog binding`, t => {
+    const root = temp(t), base = temp(t), other = temp(t);
+    const first = path.join(base, "tasks"), second = path.join(other, "tasks");
+    init(root);
+    for (const dir of [first, second]) {
+      fs.mkdirSync(dir);
+      init(dir);
+      ok(run(dir, ["new", "backlog", "--title", "Existing"]));
+    }
+    fs.mkdirSync(path.join(other, "sub"));
+    fs.symlinkSync(path.join(other, "sub"), path.join(base, "jump"), "junction");
+    const before = [snapshot(first), snapshot(second)];
+    git(root, "config", "--local", "okf.backlogWorkspace", base + "/jump/../tasks");
+    const result = run(root, ["backlog", "set", "B-0001", "--state", "done"], {runtime});
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /okf\.backlogWorkspace/);
+    assert.deepEqual([snapshot(first), snapshot(second)], before);
+  });
+}

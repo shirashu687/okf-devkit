@@ -46,6 +46,10 @@ export function localBacklog(project, args) {
   const values = raw.replace(/\0$/, "").split("\0");
   if (values.length !== 1 || !values[0].trim() || /[\r\n]/.test(raw))
     throw new OkfError(`${key} には外部の OKF ルートを一つだけ指定してください`);
+  // Only leading parent steps are unambiguous across symlink resolution rules.
+  const parts = values[0].split(path.sep === "/" ? /\// : /[\\/]/).filter(p => p && p !== ".");
+  if (parts.some((part, i) => part === ".." && (i ? parts[i - 1] !== ".." : path.isAbsolute(values[0]))))
+    throw new OkfError(`${key}: .. は相対パスの先頭でのみ使用できます`);
   try {
     const [status, top] = sourceGit(project, "rev-parse", "--show-toplevel");
     if (status || !top.trim()) throw new Error();
