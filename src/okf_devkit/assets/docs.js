@@ -19,11 +19,40 @@
   });
 
   const search = document.querySelector("#doc-search");
+  function matchDecision(item, pattern) {
+    const excerpt = item.querySelector(".decision-match");
+    excerpt.replaceChildren();
+    if (!pattern) return false;
+    for (const line of item.dataset.decision.split("\n")) {
+      const hit = pattern.exec(line);
+      if (!hit) continue;
+      const before = [...line.slice(0, hit.index).split(/[。！？]/).pop().trimStart()];
+      const after = [...line.slice(hit.index + hit[0].length).match(/^[^。！？]*[。！？]?/)[0]];
+      const mark = document.createElement("mark");
+      mark.textContent = hit[0];
+      excerpt.replaceChildren(
+        (before.length > 32 ? "…" : "") + before.slice(-32).join(""),
+        mark,
+        after.slice(0, 32).join("") + (after.length > 32 ? "…" : ""),
+      );
+      return true;
+    }
+    return false;
+  }
+
   search?.addEventListener("input", () => {
-    const query = search.value.trim().toLocaleLowerCase("ja");
+    const input = search.value.trim();
+    const query = input.toLocaleLowerCase("ja");
+    // Match literally on the original text: Unicode lowercasing can change character offsets.
+    const pattern = input && input.length <= 320 && new RegExp(input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu");
+    let matches = 0;
     document.querySelectorAll(".site-nav li[data-search]").forEach((item) => {
-      item.hidden = query !== "" && !item.dataset.search.includes(query);
+      const inDecision = item.dataset.decision && matchDecision(item, pattern);
+      item.hidden = !inDecision && !item.dataset.search.includes(query);
+      if (!item.hidden) matches++;
     });
+    const status = document.querySelector("#doc-search-status");
+    if (status) status.textContent = query ? `${matches} 件が一致` : "";
     document.querySelectorAll(".site-nav details").forEach((directory) => {
       const visible = [...directory.querySelectorAll("li[data-search]")].some((item) => !item.hidden);
       directory.parentElement.hidden = !visible;

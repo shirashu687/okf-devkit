@@ -64,6 +64,9 @@ button, input { font: inherit; }
 }
 .search-label { display: block; margin-bottom: .35rem; color: var(--muted); font-size: .75rem; font-weight: 700; }
 #doc-search { width: 100%; padding: .65rem .75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); }
+#doc-search-status { color: var(--muted); font-size: .8rem; }
+.decision-match:not(:empty) { display: block; margin-top: .45rem; padding-left: .5rem; border-left: 2px solid var(--accent); color: var(--text); font-size: .8rem; line-height: 1.6; font-weight: 400; overflow-wrap: anywhere; }
+.decision-match mark { background: var(--accent-soft); color: var(--text); font-weight: 700; }
 .site-nav h2 { margin: 1.25rem .5rem .35rem; color: var(--muted); font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; }
 .site-nav ul { margin: 0; padding: 0; list-style: none; }
 .site-nav a { display: block; padding: .38rem .55rem; border-radius: 8px; color: var(--text); font-size: .86rem; line-height: 1.4; text-decoration: none; }

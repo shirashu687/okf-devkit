@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "e746572adce24f3c9f252e9ecdfdd54dc6ba9b32",
+  "worklog": "harness/state/journal/issue-116.md",
+  "changes": [
+    {"path": "tests/test_render.py", "reason": "判断記録の抜粋範囲と旧形式の扱いを追加検証する。"},
+    {"path": "tests/node/native.test.mjs", "reason": "課題語の一致表示と解除をサイドバーの操作で検証する。"},
+    {"path": "tests/node/compatibility.test.mjs", "reason": "日本語の判断検索、後継文書、欠損参照、非公開データの除外を両 CLI で比較する。"}
+  ]
+}

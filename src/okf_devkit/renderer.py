@@ -54,6 +54,7 @@ class Page:
     output_rel: str
     tokens: list[Any] = field(default_factory=list)
     headings: list[Heading] = field(default_factory=list)
+    decision_text: str = ""
     body_html: str = ""
     char_count: int = 0
     outbound: set[str] = field(default_factory=set)
@@ -234,9 +235,38 @@ def _markdown(okf03: bool = False) -> Any:
     return md
 
 
+def _decision_text(tokens: list[Any]) -> str:
+    """ナビは全ページに入るため、節ごとに先頭160文字まで。旧形式は冒頭の段落のみ。"""
+    sections = {"背景", "課題", "制約", "課題・制約", "決定", "判断", "理由", "理由と境界", "理由と影響"}
+    excerpts: dict[str, str] = {}
+    section = None
+    intro = ""
+    for previous, inline in zip(tokens, tokens[1:]):
+        if inline.type != "inline":
+            continue
+        if previous.type == "heading_open" and previous.tag != "h1":
+            section = inline.content.strip() if previous.tag == "h2" else ""
+            continue
+        if previous.type != "paragraph_open":
+            continue
+        text = "".join(
+            part.content if part.type in {"text", "code_inline"} else " "
+            for part in inline.children or []
+            if part.type in {"text", "code_inline", "softbreak", "hardbreak"}
+        )
+        text = " ".join(text.split())
+        if section is None and previous.level == 0 and not intro:
+            intro = text[:160]
+        elif section in sections and text:
+            excerpts[section] = (excerpts.get(section, "") + " " + text).strip()[:160]
+    return intro if section is None else "\n".join(excerpts.values())
+
+
 def _prepare_page(page: Page, md: Any) -> None:
     source = AUTO_MARKER_RE.sub("", page.doc.body)
     page.tokens = md.parse(source)
+    if page.doc.type == "Decision Record":
+        page.decision_text = _decision_text(page.tokens)
     used: dict[str, int] = {}
     text_parts: list[str] = []
     for idx, token in enumerate(page.tokens):
@@ -359,15 +389,19 @@ def _render_navigation(pages: list[Page], current: Page, bundle: Any) -> str:
             href = quote(_relative_html(current.output_rel, page.source_rel), safe="/:@-._~!$&'()*+,;=")
             tags = page.doc.get("tags", [])
             state = _backlog_state(page) if page.doc.type == "Backlog Item" else ""
+            if page.doc.type == "Decision Record":
+                state = page.doc.status
             search = " ".join(str(value) for value in (
                 page.doc.title, page.doc.description, page.doc.type, page.source_rel, state,
                 " ".join(tag for tag in tags if isinstance(tag, str)) if isinstance(tags, list)
                 else tags if bundle.okf03 and isinstance(tags, str) else "",
             )).lower()
             progress = f" · {html.escape(state)}" if state else ""
-            chunks.append(f'<li data-search="{html.escape(search, quote=True)}">'
+            decision = f' data-decision="{html.escape(page.decision_text)}"' if page.decision_text else ""
+            preview = '<span class="decision-match"></span>' if decision else ""
+            chunks.append(f'<li data-search="{html.escape(search, quote=True)}"{decision}>'
                           f'<a href="{html.escape(href, quote=True)}"{active}>{html.escape(page.doc.title)}'
-                          f'<small><code>{html.escape(page.doc.name)}</code>{progress}</small></a></li>')
+                          f'<small><code>{html.escape(page.doc.name)}</code>{progress}</small>{preview}</a></li>')
         for child in sorted(children.get(directory, []), key=rank):
             contains_current = current.source_rel.startswith(child + "/")
             expanded = ' open' if contains_current else ''

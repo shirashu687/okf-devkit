@@ -1078,6 +1078,38 @@ test("Python and Node hierarchical nav and source metadata remain identical", t 
   assert.equal(nav(read(py)),nav(read(js)));assert.equal(source(read(py)),source(read(js)));
 });
 
+test("decision search uses only rendered records and keeps evidence and replacements on the page", t => {
+  const root = temp(t);
+  init(root);
+  put(root, "docs/index.md", '---\nokf_version: "0.3"\n---\n# Docs\n');
+  const record = (name, body, metadata = "") => put(root, `docs/api/${name}.md`,
+    `---\ntype: Decision Record\ntitle: ${name}\n${metadata}---\n\n# 記録\n\n${body}\n`);
+  record("old", "スラッグを変更。[根拠](./basis.md)", "status: deprecated\nsuperseded_by: ./new.md\n");
+  record("new", "## 背景\n\n**同名**の項目がある。\n\n## 理由と境界\n\n- 移動時の `ID` を維持。\n\n" +
+    "## 影響\n\n無関係な話。\n");
+  record("missing", "## 理由\n\n[合意](./absent.md)を参照。 `\"><img>`", "status: deprecated\nsuperseded_by: ./absent.md\n");
+  put(root, "docs/api/basis.md", document("", "## 背景\n\n別種の本文。\n"));
+  put(root, ".local-okf/docs/backlog/B-0001.md", "---\ntype: Backlog Item\ntitle: 非公開タスク\n---\n非公開本文");
+  const results = [];
+  for (const runtime of ["node", "python"]) {
+    const rendered = run(root, ["render", "--output", runtime], {runtime});
+    ok(rendered);
+    assert.match(rendered.stderr + rendered.stdout, /absent\.md/);
+    const files = snapshot(root, runtime);
+    assert.doesNotMatch(Object.values(files).join(""), /非公開タスク|非公開本文/);
+    const nav = files[`${runtime}/index.html`].split('<nav class="site-nav"')[1].split("</nav>")[0];
+    for (const term of ["スラッグ", "同名の項目", "移動時の ID", "合意を参照"]) assert.ok(nav.includes(term));
+    assert.doesNotMatch(nav, /別種の本文|無関係な話|absent/);
+    assert.match(nav, /&quot;&gt;&lt;img&gt;/);
+    assert.match(nav, /href="api\/old\.html"[^>]*>old.*?deprecated/s);
+    assert.match(files[`${runtime}/api/old.html`], /href="basis\.html">根拠/);
+    assert.match(files[`${runtime}/api/old.html`], /後継文書 — <a href="new\.html"/);
+    assert.match(files[`${runtime}/api/missing.html`], /後継文書 — \.\/absent\.md/);
+    results.push(nav);
+  }
+  assert.equal(results[0], results[1]);
+});
+
 test("default render output and explicit legacy layout agree across runtimes", (t) => {
   const root = temp(t);
   init(root);
