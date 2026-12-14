@@ -133,14 +133,20 @@ function decisionText(items) {
     const previous = items[i - 1], inline = items[i];
     if (inline.type !== "inline") continue;
     if (previous.type === "heading_open" && previous.tag !== "h1") {
+      if (previous.level !== 0) continue;
       section = previous.tag === "h2" ? inline.content.trim() : "";
       continue;
     }
     if (previous.type !== "paragraph_open") continue;
-    const text = (inline.children || [])
-      .filter(t => ["text", "code_inline", "softbreak", "hardbreak"].includes(t.type))
-      .map(t => ["text", "code_inline"].includes(t.type) ? t.content : " ")
-      .join("").trim().replace(/\s+/g, " ");
+    const parts = [];
+    let autolink = false;
+    for (const part of inline.children || []) {
+      if (part.type === "link_open") autolink = part.markup === "autolink";
+      else if (part.type === "link_close") autolink = false;
+      else if (!autolink && ["text", "code_inline"].includes(part.type)) parts.push(part.content);
+      else if (["softbreak", "hardbreak"].includes(part.type)) parts.push(" ");
+    }
+    const text = parts.join("").trim().replace(/\s+/g, " ");
     if (section === null && previous.level === 0 && !intro) intro = limit(text);
     else if (sections.has(section) && text)
       excerpts.set(section, limit(((excerpts.get(section) || "") + " " + text).trim()));

@@ -245,16 +245,24 @@ def _decision_text(tokens: list[Any]) -> str:
         if inline.type != "inline":
             continue
         if previous.type == "heading_open" and previous.tag != "h1":
+            if previous.level != 0:
+                continue
             section = inline.content.strip() if previous.tag == "h2" else ""
             continue
         if previous.type != "paragraph_open":
             continue
-        text = "".join(
-            part.content if part.type in {"text", "code_inline"} else " "
-            for part in inline.children or []
-            if part.type in {"text", "code_inline", "softbreak", "hardbreak"}
-        )
-        text = " ".join(text.split())
+        parts = []
+        autolink = False
+        for part in inline.children or []:
+            if part.type == "link_open":
+                autolink = part.markup == "autolink"
+            elif part.type == "link_close":
+                autolink = False
+            elif not autolink and part.type in {"text", "code_inline"}:
+                parts.append(part.content)
+            elif part.type in {"softbreak", "hardbreak"}:
+                parts.append(" ")
+        text = " ".join("".join(parts).split())
         if section is None and previous.level == 0 and not intro:
             intro = text[:160]
         elif section in sections and text:

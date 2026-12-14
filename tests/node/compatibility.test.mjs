@@ -1110,6 +1110,27 @@ test("decision search uses only rendered records and keeps evidence and replacem
   assert.equal(results[0], results[1]);
 });
 
+for (const runtime of ["node", "python"]) {
+  test(`${runtime}: decision excerpts skip autolinks and keep the outer section`, t => {
+    const root = temp(t);
+    init(root);
+    put(root, "docs/index.md", "# Docs\n");
+    const url = "https://example.invalid/" + "x".repeat(180);
+    const record = (name, body) => put(root, `docs/api/${name}.md`,
+      `---\ntype: Decision Record\ntitle: ${name}\n---\n\n# 記録\n\n${body}\n`);
+    record("links", `## 理由\n\n<${url}> [合意内容](${url})を保存。\n`);
+    record("quote", "## 背景\n\n> ### 引用\n\n引用後の課題。\n\n- ### メモ\n\n箇条書き後の制約。\n\n## 影響\n\n節外の情報。");
+    record("legacy", `> ## 補足\n\n<${url}>\n\n従来の事情。\n\n次の段落。\n`);
+    ok(run(root, ["render"], {runtime}));
+    const site = snapshot(root, "_site");
+    const nav = site["_site/index.html"].split('<nav class="site-nav"')[1].split("</nav>")[0];
+    assert.doesNotMatch(nav, /example\.invalid|節外の情報|次の段落/);
+    for (const term of ["合意内容を保存", "引用後の課題", "箇条書き後の制約", "従来の事情"])
+      assert.ok(nav.includes(term), term);
+    assert.ok(site["_site/api/links.html"].includes(`href="${url}"`));
+  });
+}
+
 test("default render output and explicit legacy layout agree across runtimes", (t) => {
   const root = temp(t);
   init(root);
