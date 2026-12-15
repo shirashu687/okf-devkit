@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "3d11e15c0c84a367eb9ec92336a3f78877060816",
+  "pull_request_base": "3d11e15c0c84a367eb9ec92336a3f78877060816",
+  "worklog": "harness/state/journal/release-windows-tar-first.md",
+  "changes": [
+    {
+      "path": ".github/workflows/release.yml",
+      "reason": "Windowsのtar候補を先頭1件に限定して実際に選ばれる標準tarを照合する。"
+    }
+  ]
+}
