@@ -3,6 +3,16 @@ name: Verified GitHub distribution
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '配布タグ（例: v0.3.0）'
+        required: true
+        type: string
+      commit:
+        description: 'main CI を確認済みの完全コミット SHA（40 桁）'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -11,11 +21,83 @@ env:
   OKF_NODE_VERSION: '24.24.0'
 
 concurrency:
-  group: github-distribution-${{ github.ref }}
+  group: github-distribution-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.identity.outputs.tag }}
+      commit: ${{ steps.identity.outputs.commit }}
+      create_tag: ${{ steps.identity.outputs.create_tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: identity
+        name: Verify release target and immutable tag
+        shell: bash
+        env:
+          MANUAL_TAG: ${{ inputs.tag }}
+          MANUAL_COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          commit="$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Run from main only"; exit 1; }
+            tag="$MANUAL_TAG"
+            commit="$MANUAL_COMMIT"
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]] || { echo "Invalid release tag"; exit 1; }
+          [[ "$commit" =~ ^[a-f0-9]{40}$ ]] || { echo "Expected full commit SHA"; exit 1; }
+          [[ "$(git cat-file -t "$commit")" == commit ]] || { echo "Target must be a commit"; exit 1; }
+          git merge-base --is-ancestor "$commit" origin/main
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            ci="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f branch=main -f event=push -f "head_sha=$commit" -F per_page=1 --jq '.workflow_runs[0].conclusion // "not-found"')"
+            [[ "$ci" == success ]] || { echo "The target commit needs a successful main CI run"; exit 1; }
+          fi
+          git show "$commit:package.json" > "$RUNNER_TEMP/release-package.json"
+          version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$RUNNER_TEMP/release-package.json")"
+          [[ "$tag" == "v$version" ]] || { echo "Tag does not match package version"; exit 1; }
+          refs="$(git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}")"
+          direct="$(awk -v ref="refs/tags/$tag" '$2 == ref {print $1}' <<< "$refs")"
+          peeled="$(awk -v ref="refs/tags/$tag^{}" '$2 == ref {print $1}' <<< "$refs")"
+          create_tag=false
+          if [[ -n "$direct" ]]; then
+            [[ "${peeled:-$direct}" == "$commit" ]] || { echo "Existing tag points to a different commit"; exit 1; }
+          else
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -z "$peeled" ]] || { echo "Expected tag was not found"; exit 1; }
+            create_tag=true
+          fi
+          printf 'tag=%s\ncommit=%s\ncreate_tag=%s\n' "$tag" "$commit" "$create_tag" >> "$GITHUB_OUTPUT"
+
+  tag:
+    needs: resolve
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create only the verified missing tag
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.resolve.outputs.create_tag == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.commit }}
+        run: |
+          # POST is create-only. A concurrent creation is an error, never a force update.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$RELEASE_COMMIT" --silent
+
   validate:
+    needs: [resolve, tag]
     name: Release tests (${{ matrix.os }} / Python ${{ matrix.python }})
     strategy:
       fail-fast: false
@@ -26,6 +108,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.resolve.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -36,9 +119,13 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Verify tag, version and main ancestry
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.commit }}
         run: |
           git fetch origin +refs/heads/main:refs/remotes/origin/main
-          node scripts/release-bundle.mjs source
+          env GITHUB_REF_NAME="$RELEASE_TAG" GITHUB_SHA="$RELEASE_COMMIT" node scripts/release-bundle.mjs source
       - run: npm ci --ignore-scripts
       - run: python -m pip install -e .
       - run: python tests/run_all.py
@@ -52,11 +139,12 @@ jobs:
       - run: okf render --check
 
   bundle:
-    needs: validate
+    needs: [resolve, validate]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.resolve.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -65,7 +153,12 @@ jobs:
       - run: git fetch origin +refs/heads/main:refs/remotes/origin/main
       - run: npm ci --ignore-scripts
       # Only this job packs. Consumers download these exact bytes.
-      - run: node scripts/release-bundle.mjs prepare dist
+      - name: Build the verified archive
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.commit }}
+        run: env GITHUB_REF_NAME="$RELEASE_TAG" GITHUB_SHA="$RELEASE_COMMIT" node scripts/release-bundle.mjs prepare dist
       - uses: actions/upload-artifact@v4
         with:
           name: verified-release-bundle
@@ -74,7 +167,7 @@ jobs:
           retention-days: 30
 
   install:
-    needs: bundle
+    needs: [resolve, bundle]
     name: Same archive install (${{ matrix.os }} / Node.js 24)
     strategy:
       fail-fast: false
@@ -84,6 +177,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.resolve.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -92,16 +186,22 @@ jobs:
         with:
           name: verified-release-bundle
           path: dist/
-      - run: node scripts/release-bundle.mjs smoke dist
+      - name: Install the same archive
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.commit }}
+        run: env GITHUB_REF_NAME="$RELEASE_TAG" GITHUB_SHA="$RELEASE_COMMIT" node scripts/release-bundle.mjs smoke dist
 
   draft:
-    needs: [bundle, install]
+    needs: [resolve, bundle, install]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.resolve.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -113,6 +213,9 @@ jobs:
           path: dist/
       - run: git fetch origin +refs/heads/main:refs/remotes/origin/main
       - name: Create or resume draft without replacing assets
+        shell: bash
         env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.commit }}
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/release-github.mjs dist
+        run: env GITHUB_REF_NAME="$RELEASE_TAG" GITHUB_SHA="$RELEASE_COMMIT" node scripts/release-github.mjs dist
