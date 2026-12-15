@@ -204,7 +204,7 @@ jobs:
           $system32 = Join-Path $env:SystemRoot System32
           $env:Path = "$system32;$env:Path"
           $expectedTar = Join-Path $system32 tar.exe
-          $resolvedTar = (Get-Command tar.exe -CommandType Application -ErrorAction Stop).Source
+          $resolvedTar = (Get-Command tar.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
           if ($resolvedTar -ne $expectedTar) {
             throw "Expected Windows tar at $expectedTar; found $resolvedTar"
           }
