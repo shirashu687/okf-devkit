@@ -186,12 +186,32 @@ jobs:
         with:
           name: verified-release-bundle
           path: dist/
-      - name: Install the same archive
+      - name: Install the same archive (Ubuntu)
+        if: runner.os == 'Linux'
         shell: bash
         env:
           RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
           RELEASE_COMMIT: ${{ needs.resolve.outputs.commit }}
         run: env GITHUB_REF_NAME="$RELEASE_TAG" GITHUB_SHA="$RELEASE_COMMIT" node scripts/release-bundle.mjs smoke dist
+      - name: Install the same archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.commit }}
+        run: |
+          # Git Bash's GNU tar treats the colon in absolute drive paths as a remote host.
+          $system32 = Join-Path $env:SystemRoot System32
+          $env:Path = "$system32;$env:Path"
+          $expectedTar = Join-Path $system32 tar.exe
+          $resolvedTar = (Get-Command tar.exe -CommandType Application -ErrorAction Stop).Source
+          if ($resolvedTar -ne $expectedTar) {
+            throw "Expected Windows tar at $expectedTar; found $resolvedTar"
+          }
+          $env:GITHUB_REF_NAME = $env:RELEASE_TAG
+          $env:GITHUB_SHA = $env:RELEASE_COMMIT
+          node scripts/release-bundle.mjs smoke dist
+          exit $LASTEXITCODE
 
   draft:
     needs: [resolve, bundle, install]
