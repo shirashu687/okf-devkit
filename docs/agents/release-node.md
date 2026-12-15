@@ -41,7 +41,17 @@ Node.js 24+・npm・Gitと通常のGitHub認可を使い、private repoのアク
 
 通常の CI とタグ配布は 24.24.0 を使う。次の修正版へ更新する際は `.github/workflows/ci.yml` と `.github/workflows/release.yml` の `OKF_NODE_VERSION` を同じ完全な版に揃える。CI の `unsupported-node` だけは 22.24.0 を指定し、22 系で移行案内を表示して終了することを確認する。固定値は自動更新されないので、各系列の修正を確認し、更新後は Ubuntu と Windows の `setup-node` ログで実際の版を照合する。[Node.js 公式のセキュリティ告知](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
 
-## 2. 人が指定タグだけを作成してpushする
+## 2. 配布を開始する
+
+### GitHubの画面から開始する（PC・個人トークン不要）
+
+変更がmainへ統合されたら、GitHubの **Actions → Verified GitHub distribution → Run workflow** で実行ブランチを `main` にし、`tag` に `v0.3.0` のような版、`commit` に配布対象の完全SHAを入力します。配布対象にはワークフローを変更したコミットではなく、配布する版の確認済みコミットを指定できます。
+
+指定したSHAがmainの履歴にあり、そのSHAのmain CIが成功し、タグと `package.json` の版が一致する場合だけ、新しいタグを作ります。同じSHAのタグがある場合は再利用し、異なるSHAを指すタグは上書きせず停止します。タグ作成後に検証が失敗してもタグは残るため、同じSHAで原因を切り分けます。
+
+タグを作った後も、同じ実行の中で既存の配布検証とドラフト作成まで進みます。`GITHUB_TOKEN` で作ったタグから別のworkflowが起動することには依存しません。ここでは公開しません。
+
+### 従来どおり、手元でタグをpushする
 
 ローカルとremoteに同名タグがないこと、同名Releaseがないことを読み取り確認する。既存タグの移動・削除・force pushはしない。
 人が配布対象SHAと版を確認し、認可されたGit操作としてそのタグだけをpushする。`git push --tags` で無関係なタグを送らない。
@@ -53,7 +63,7 @@ git tag -a vVERSION FULL_COMMIT_SHA -m "Release vVERSION"
 git push origin refs/tags/vVERSION:refs/tags/vVERSION
 ```
 
-workflowは `v*` タグのpushで動く。GITHUB_TOKENによる操作は後続workflowを起動しない場合があるため、CIが自動でタグを作る方式へ置き換えない。
+workflowは `v*` タグのpushで動く。手動実行は別のタグpush実行を待たず、同じ実行で後続ジョブへ進む。
 既存タグやReleaseが見つかったら新規配布を停止し、手順5の再開・不一致処理へ進む。
 
 ## 3. Actionsの検証と同一配布物を確認する
@@ -67,10 +77,10 @@ workflowは `v*` タグのpushで動く。GITHUB_TOKENによる操作は後続wo
 | install | bundleの同じバイト列を2環境（Windows/Ubuntu の Node.js 24）で導入・動作確認。再packしない |
 | draft | repo-sourceとread-sourceを再確認し、検証した同じ3assetでDraftを作成または安全に再開 |
 
-通常jobの権限はcontents:read、最後のdraft jobだけcontents:write。workflowはnpm publishやRelease公開を行わない。
+通常jobはcontents:read。タグを作るジョブとドラフトを作るジョブだけcontents:write。workflowはnpm publishやRelease公開を行わない。
 artifactは `verified-release-bundle` として30日保存される。必要な検査・再開は保存期間内に行い、同名ファイルをローカルで再packして同じ成果と扱わない。
 
-実行されるjobはvalidateの4環境、bundle、installの2環境、draftの計8件。main/準備PRのCIとは別のタグ用runであり、初回の実行結果を対象タグと完全SHAで記録する。ローカルのrelease guardsやpackage検証成功をこの初回runの成功と扱わない。
+配布検証はvalidateの4環境、bundle、installの2環境、draftの計8件。加えて対象確認とタグ確認／作成の2ジョブがある。main/準備PRのCIとは別のタグ用runであり、初回の実行結果を対象タグと完全SHAで記録する。ローカルのrelease guardsやpackage検証成功をこの初回runの成功と扱わない。
 tgz検査では manifest の Node.js 要件と、CLI・共有資産・ライセンス・README の必須パスを確認する。導入検査はローカルdevDependencyと一時的な専用prefixのglobal導入を扱い、実利用者のglobal設定を変更しない。WindowsでもUbuntuのbundle jobが作った同一tgzを使い、Windowsでpackし直さない。
 Release assetはNode向けnpm tgzであり、Python wheel/sdistやnpm/PyPI公開物を作る経路ではない。Python版はソース導入と既存CLIの検証対象として継続し、[導入ガイド](/agents/install-okf.md) のPython経路を参照する。
 
