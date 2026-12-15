@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "4d9cd6cc5e846f54450a6347c35def35de63ee9a",
+  "pull_request_base": "4d9cd6cc5e846f54450a6347c35def35de63ee9a",
+  "worklog": "harness/state/journal/release-windows-tar.md",
+  "changes": [
+    {
+      "path": ".github/workflows/release.yml",
+      "reason": "Windowsで標準tarを使い同一配布物の導入検証を続ける。"
+    }
+  ]
+}
