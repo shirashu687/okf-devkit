@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "d76bcdd7b27360368c2ac64506c4699f41952f9a",
+  "pull_request_base": "d76bcdd7b27360368c2ac64506c4699f41952f9a",
+  "worklog": "harness/state/journal/release-dispatch.md",
+  "changes": [
+    {
+      "path": ".github/workflows/release.yml",
+      "reason": "手動実行から承認済みSHAのタグ作成・既存の配布検証・ドラフト作成を同じ実行で行う。旧タグpushと公開確認を維持する。"
+    }
+  ]
+}
