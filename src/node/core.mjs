@@ -353,9 +353,9 @@ export function projectRoot(start = process.cwd()) {
     if (path.dirname(d) === d) break;
   }
   const [code, out] = git(start, "rev-parse", "--show-toplevel");
-  return code === 0 && out.trim()
-    ? path.resolve(out.trim())
-    : path.resolve(start);
+  // Only Git's record terminator can be removed safely from a directory name.
+  const top = out.replace(/\n$/, "");
+  return code === 0 && top ? path.resolve(top) : path.resolve(start);
 }
 export function merge(base, override) {
   const result = { ...base };

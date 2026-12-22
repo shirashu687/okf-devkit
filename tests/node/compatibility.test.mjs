@@ -2516,3 +2516,22 @@ for (const runtime of ["node", "python"]) {
     });
   }
 }
+
+for (const runtime of ["node", "python"]) {
+  test(`implicit init preserves a trailing newline in the Git root (${runtime})`,
+    { skip: process.platform === "win32" }, (t) => {
+      const neighbor = path.join(temp(t), "repo"), root = neighbor + "\n";
+      for (const dir of [neighbor, root]) {
+        fs.mkdirSync(dir);
+        git(dir, "init", "-q");
+      }
+      const [exe, ...args] = runtime === "node"
+        ? [process.execPath, cli] : [python, "-m", "okf_devkit.cli"];
+      const result = spawnSync(exe, [...args, "init", "--agent", "all"],
+        { cwd: root, encoding: "utf8", timeout: 20000 });
+      assert.equal(fs.existsSync(path.join(neighbor, "okf.yml")), false);
+      assert.match(ok(result) + result.stderr, /警告.*改行/);
+      assert.ok(fs.existsSync(path.join(root, "okf.yml")));
+      assert.equal(fs.existsSync(path.join(root, ".codex/hooks.json")), false);
+    });
+}
