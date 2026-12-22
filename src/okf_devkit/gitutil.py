@@ -506,7 +506,7 @@ def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, req
             code, out = run("diff", "--name-only", "-z", "--no-renames", *relative, ref)
         if code != 0:
             raise OkfError(f"git diff に失敗しました（base: {base}）")
-        paths.update(p.replace("\\", "/") for p in out.split("\0") if p.strip())
+        paths.update(p.replace("\\", "/") for p in out.split("\0") if p)
     elif require_history:
         raise OkfError("外部ソースにコミットがありません")
     else:

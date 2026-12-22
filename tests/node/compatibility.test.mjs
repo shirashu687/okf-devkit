@@ -2407,3 +2407,25 @@ test("nested init does not wire new settings to a retained legacy wrapper", (t) 
     assert.equal(fs.existsSync(path.join(root, ".github/hooks/okf-render.json")), false);
   }
 });
+
+for (const runtime of ["node", "python"]) {
+  test(`check keeps a fullwidth whitespace filename before and after commit (${runtime})`, (t) => {
+    const repo = temp(t), root = path.join(repo, "app");
+    git(repo, "init", "-q");
+    fs.mkdirSync(root);
+    ok(run(root, ["init"], { runtime }));
+    ok(run(root, ["index", "--write"], { runtime }));
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "initial");
+    put(root, "\u3000", "content");
+    for (const base of ["HEAD", "HEAD~1"]) {
+      if (base === "HEAD~1") {
+        git(root, "add", ".");
+        git(root, "commit", "-qm", "add whitespace");
+      }
+      const result = run(root, ["check", "--base", base], { runtime });
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.match(result.stdout + result.stderr, /未カバー:\n +\u3000\n/);
+    }
+  });
+}
