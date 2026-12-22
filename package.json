@@ -1,6 +1,6 @@
 {
   "name": "okf-devkit",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Keep an OKF 0.2 or 0.3 documentation bundle in sync with code, without Python.",
   "type": "module",
   "bin": {
