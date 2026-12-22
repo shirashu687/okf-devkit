@@ -1,0 +1,22 @@
+try {
+  $ErrorActionPreference = 'Stop';
+  $env:GIT_DIR = $env:GIT_COMMON_DIR = $env:GIT_WORK_TREE = $env:GIT_PREFIX = $null;
+  [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false);
+  $root = git rev-parse --show-toplevel 2>$null;
+  if ($LASTEXITCODE -ne 0 -or -not $root) { throw 'git root unavailable' };
+  $prefix = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{PREFIX}}'));
+  $project = $root + '/' + $prefix;
+  $actual = git -C $project rev-parse --show-prefix 2>$null;
+  if ($LASTEXITCODE -ne 0 -or [string]$actual -cne $prefix) { throw 'wrong project' };
+  $dir = $root;
+  foreach ($part in ($prefix + '.okf/hooks').Split('/')) {
+    $dir = Join-Path $dir $part;
+    if ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'linked hook path' }
+  };
+  & ($project + '.okf/hooks/agent_stop.ps1');
+  if ($LASTEXITCODE -ne 0) { throw 'hook failed' }
+} catch {
+  [Console]::Error.WriteLine('okf-devkit: hook unavailable');
+  [Console]::Out.WriteLine('{}');
+  exit 0
+}

@@ -1,0 +1,13 @@
+unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_PREFIX;
+prefix=$(printf '%b' '{{PREFIX}}');
+if repo=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$repo" ] &&
+  base=$(CDPATH= cd -P -- "$repo" && pwd -P) &&
+  hooks=$(CDPATH= cd -P -- "$repo/$prefix.okf/hooks" && pwd -P) &&
+  [ "$hooks" = "${base%/}/$prefix.okf/hooks" ] &&
+  actual=$(git -C "$repo/$prefix" rev-parse --show-prefix 2>/dev/null) &&
+  [ "$actual" = "$prefix" ] &&
+  sh "$repo/$prefix.okf/hooks/agent_stop.sh" >/dev/null;
+then :;
+else echo 'okf-devkit: hook unavailable' >&2;
+fi;
+printf '{}\n'

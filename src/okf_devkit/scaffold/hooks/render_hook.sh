@@ -6,23 +6,29 @@
 # モデルの継続実行が発生することはない。
 set -eu
 
-repo_root=$(git rev-parse --show-toplevel)
+# The script owns the project. The invoking directory may be anywhere in this worktree.
+unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_PREFIX
+CDPATH= cd -P -- "${0%/*}/../.." || exit 1
+repo_root=$(pwd -P)
+if [ ! -f "$repo_root/okf.yml" ]; then
+  echo "okf-devkit: missing project okf.yml" >&2
+  exit 1
+fi
 
-# git worktree で作業している場合、.venv は主ワークツリー側にあることが多い。
-common_git_dir=$(git rev-parse --git-common-dir)
+# Only borrow dependencies from the same project in the primary worktree.
+prefix=$(git rev-parse --show-prefix) || exit 1
+common_git_dir=$(git rev-parse --git-common-dir) || exit 1
+common_git_dir=$(CDPATH= cd -P -- "$common_git_dir" && pwd -P) || exit 1
+primary_project=$repo_root
 case "$common_git_dir" in
-  /* | [A-Za-z]:/*) ;;
-  *) common_git_dir="$repo_root/$common_git_dir" ;;
+  */.git) primary_project="${common_git_dir%/*}/${prefix%/}" ;;
 esac
-primary_worktree=${common_git_dir%/*}
-
-cd "$repo_root"
 
 # Node.js のローカルインストール、主ワークツリー、開発チェックアウト。
 if command -v node >/dev/null 2>&1; then
   for candidate in \
     "$repo_root/node_modules/okf-devkit/node/cli.mjs" \
-    "$primary_worktree/node_modules/okf-devkit/node/cli.mjs"
+    "$primary_project/node_modules/okf-devkit/node/cli.mjs"
   do
     if [ -f "$candidate" ]; then
       if node "$candidate" --root "$repo_root" render --hook; then exit 0; else exit 1; fi
@@ -34,11 +40,11 @@ fi
 for candidate in \
   "$repo_root/.venv/bin/okf" \
   "$repo_root/.venv/Scripts/okf.exe" \
-  "$primary_worktree/.venv/bin/okf" \
-  "$primary_worktree/.venv/Scripts/okf.exe"
+  "$primary_project/.venv/bin/okf" \
+  "$primary_project/.venv/Scripts/okf.exe"
 do
   if [ -x "$candidate" ]; then
-    exec "$candidate" render --hook
+    exec "$candidate" --root "$repo_root" render --hook
   fi
 done
 
@@ -46,27 +52,27 @@ done
 for candidate in \
   "$repo_root/.venv/bin/python" \
   "$repo_root/.venv/Scripts/python.exe" \
-  "$primary_worktree/.venv/bin/python" \
-  "$primary_worktree/.venv/Scripts/python.exe"
+  "$primary_project/.venv/bin/python" \
+  "$primary_project/.venv/Scripts/python.exe"
 do
   if [ -x "$candidate" ] && "$candidate" -c 'import okf_devkit' >/dev/null 2>&1; then
-    exec "$candidate" -m okf_devkit render --hook
+    exec "$candidate" -m okf_devkit --root "$repo_root" render --hook
   fi
 done
 
 # 3. PATH 上の okf / python
 if command -v okf >/dev/null 2>&1; then
-  exec okf render --hook
+  exec okf --root "$repo_root" render --hook
 fi
 for candidate in python3 python; do
   if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import okf_devkit' >/dev/null 2>&1; then
-    exec "$candidate" -m okf_devkit render --hook
+    exec "$candidate" -m okf_devkit --root "$repo_root" render --hook
   fi
 done
 
 # Development checkouts come after all installed runtimes.
 if command -v node >/dev/null 2>&1; then
-  for checkout in "$repo_root" "$primary_worktree"; do
+  for checkout in "$repo_root" "$primary_project"; do
     if [ -f "$checkout/src/okf_devkit/defaults.yml" ] && [ -f "$checkout/node/cli.mjs" ]; then
       if node "$checkout/node/cli.mjs" --root "$repo_root" render --hook; then exit 0; else exit 1; fi
     fi

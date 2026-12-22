@@ -4,6 +4,7 @@ import {
   compare,
   git,
   matches,
+  projectPrefix,
   read,
   rel,
   resolveCommit,
@@ -74,13 +75,6 @@ export function parseLog(out, count, literalPaths = false) {
     i += n + 1;
   }
   return records;
-}
-export function projectPrefix(root, run = git) {
-  const [rc, out] = run(root, "rev-parse", "--show-prefix");
-  const prefix = out.replace(/\r?\n$/, "");
-  if (rc || !out.endsWith("\n") || (prefix && !prefix.endsWith("/")))
-    throw new OkfError("git rev-parse --show-prefix に失敗しました");
-  return prefix;
 }
 export function statusPaths(out, prefix = "") {
   const tokens = out.split("\0"),

@@ -315,6 +315,14 @@ function runSourceGit(root, args, snapshot = false) {
 export const sourceGit = (root, ...args) => runSourceGit(root, args);
 export const sourceSnapshotGit = (root, ...args) => runSourceGit(root, args, true);
 
+export function projectPrefix(root, run = git) {
+  const [rc, out] = run(root, "rev-parse", "--show-prefix");
+  const prefix = out.replace(/\r?\n$/, "");
+  if (rc || !out.endsWith("\n") || (prefix && !prefix.endsWith("/")))
+    throw new OkfError("git rev-parse --show-prefix に失敗しました");
+  return prefix;
+}
+
 export function resolveCommit(root, ref, run = git) {
   const [rc, out] = run(root, "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`);
   return rc === 0 ? out.trim() : null;

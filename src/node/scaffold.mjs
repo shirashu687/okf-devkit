@@ -11,6 +11,8 @@ import {
   flow,
   inside,
   now,
+  projectPrefix,
+  sourceGit,
   read,
   rel,
   scalar,
@@ -195,12 +197,29 @@ export function scaffoldPlan(repo, args, layers = parseLayers(args.layer), { com
     .readdirSync(path.join(dataDir, "scaffold/hooks"))
     .sort(compare))
     plan.push([`.okf/hooks/${file}`, scaffold(`hooks/${file}`)]);
-  if (agents.length)
+  let prefix = "";
+  if (agents.length) {
     for (const file of ["agent_stop.sh", "agent_stop.ps1"])
       plan.push([`.okf/hooks/${file}`, scaffold(`agent-hooks/${file}`)]);
+    try {
+      prefix = projectPrefix(repo, sourceGit);
+    } catch (error) {
+      if (comparing || !(error instanceof OkfError)) throw error;
+      prefix = null;
+    }
+  }
+  // Keep paths out of shell syntax, including cmd.exe expansion on Windows.
+  const launch = (file, encoded) => JSON.stringify(scaffold(`agent-hooks/${file}.tmpl`)
+    .trim().split("\n").map((line) => line.trim()).join(" ")
+    .replace("{{PREFIX}}", encoded)).slice(1, -1);
+  const bytes = Buffer.from(prefix ?? "");
   for (const name of agents) {
     const template = name === "claude" && process.platform === "win32" ? "claude-windows" : name;
-    plan.push([agentSettings.get(name), scaffold(`agent-hooks/${template}.json`), "settings"]);
+    const settings = prefix === null ? null : scaffold(`agent-hooks/${template}.json`)
+      .replace("{{LAUNCH_SH}}", () => launch("launch.sh",
+        Array.from(bytes, (b) => "\\0" + b.toString(8).padStart(3, "0")).join("")))
+      .replace("{{LAUNCH_PS}}", () => launch("launch.ps1", bytes.toString("base64")));
+    plan.push([agentSettings.get(name), settings, "settings"]);
   }
   const hasNodeDeps = fs.statSync(path.join(repo, "package.json"), { throwIfNoEntry: false })?.isFile() &&
     fs.statSync(path.join(repo, "node_modules"), { throwIfNoEntry: false })?.isDirectory();
@@ -211,13 +230,22 @@ export function scaffoldPlan(repo, args, layers = parseLayers(args.layer), { com
   for (const l of layers)
     plan.push([`${bundle}/${l.dir}/log.md`, emptyLog(l.name)]);
   plan.push([`${bundle}/log.md`, emptyLog("shared")]);
-  return { plan, bundle, runner, agents, hasNodeDeps };
+  return { plan, bundle, runner, agents, hasNodeDeps, prefix };
 }
 
 export function cmdInit(repo, args) {
-  const { plan, bundle, runner, agents, hasNodeDeps } = scaffoldPlan(repo, args);
+  const { plan, bundle, runner, agents, hasNodeDeps, prefix } = scaffoldPlan(repo, args);
   // Validate the entire plan (including symlinks) before the first write.
   for (const [file] of plan) inside(repo, path.resolve(repo, file));
+  // A v0.3.0 wrapper would render the parent, even with a corrected launcher.
+  const legacy = prefix && !args.force && plan.some(([file, content]) => {
+    if (!file.startsWith(".okf/hooks/")) return false;
+    const target = path.join(repo, file);
+    const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+    return stat && (!stat.isFile() || read(target) !== content);
+  });
+  if (legacy)
+    console.error("警告: 既存の render_hook または agent_stop が同梱版と異なるため、新規登録を省きました。upgrade --check --agent all で差分を確認してください。");
   const skipped = [];
   const skippedSettings = [];
   const skippedIgnore = [];
@@ -231,6 +259,9 @@ export function cmdInit(repo, args) {
     }
     if (exists && (preserve || !args.force))
       (preserve === "settings" ? skippedSettings : preserve === "ignore" ? skippedIgnore : skipped).push(file);
+    else if (legacy && preserve === "settings") continue;
+    else if (content === null)
+      console.error(`警告: Git 内の位置を確認できないため ${file} の登録を省きました。Git 初期化後に --agent を再指定してください。`);
     else {
       write(out, content);
       console.log(`作成: ${file}`);
@@ -243,7 +274,7 @@ export function cmdInit(repo, args) {
   if (skippedSettings.length) {
     console.log("既存のエージェント設定は保持しました（--force でも上書きしません）:");
     skippedSettings.forEach((p) => console.log(`  ${p}`));
-    console.log("必要なら既存設定に .okf/hooks/agent_stop を手動で登録してください。");
+    console.log("既存設定は upgrade --check --agent all で差分を確認し、プロジェクトの位置に合わせて手動で更新してください。");
   }
   if (skippedIgnore.length)
     console.log("既存の .gitignore は保持しました。/_site/、/.okf/render-backups/" +

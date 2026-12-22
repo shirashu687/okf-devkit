@@ -2315,3 +2315,95 @@ for (const runtime of ["node", "python"]) {
     }
   });
 }
+
+function completionCommands(root) {
+  const settings = (file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8")).hooks;
+  const claude = settings(".claude/settings.json").Stop[0].hooks[0];
+  const codex = settings(".codex/hooks.json").Stop[0].hooks[0];
+  const copilot = settings(".github/hooks/okf-render.json").agentStop[0];
+  const ps = (command) => ["powershell.exe", ["-NoProfile", "-Command", command]];
+  if (process.platform === "win32")
+    return [ps(claude.command), [codex.commandWindows, [], true], ps(copilot.powershell)];
+  return [claude.command, codex.command, copilot.bash].map((command) => ["sh", ["-c", command]]);
+}
+
+for (const runtime of ["node", "python"]) {
+  test(`generated completion commands render only their own project and worktree (${runtime})`, (t) => {
+    const repo = temp(t), prefix = "apps/日本語 a'b & $(echo OOPS) %PATH%";
+    const root = path.join(repo, prefix), linked = path.join(temp(t), "wt");
+    fs.mkdirSync(root, { recursive: true });
+    git(repo, "init", "-qb", "main");
+    const agents = ["--agent", "all"];
+    for (const [project, name] of [[repo, "Outer"], [root, "Inner"]]) {
+      ok(run(project, ["init", ...agents, "--site-name", name], { runtime }));
+      ok(run(project, ["index", "--write"], { runtime }));
+    }
+    assert.match(ok(run(root, ["upgrade", "--check", ...agents], { runtime })),
+      /一致: \.codex\/hooks.json/);
+    git(repo, "add", ".");
+    git(repo, "commit", "-qm", "projects");
+    git(repo, "worktree", "add", "-q", "--detach", linked);
+    // Only the primary checkout has dependencies. The linked checkout owns its output.
+    if (runtime === "node") {
+      put(root, "node_modules/okf-devkit/node/cli.mjs",
+        `import { main } from ${JSON.stringify(new URL("../../node/cli.mjs", import.meta.url).href)};\n` +
+        'process.exitCode = await main();\n');
+    } else {
+      const name = process.platform === "win32" ? "okf.exe" : "okf";
+      const exe = [path.dirname(python), path.join(path.dirname(python), "Scripts")]
+        .map((p) => path.join(p, name)).find((p) => fs.existsSync(p));
+      const local = put(root, process.platform === "win32" ? ".venv/Scripts/okf.exe" : ".venv/bin/okf", "");
+      fs.copyFileSync(exe, local);
+      if (process.platform !== "win32") fs.chmodSync(local, 0o755);
+    }
+    const page = (dir) => path.join(dir, "_site/index.html");
+    function launch([exe, args, shell = false], cwd) {
+      const result = spawnSync(exe, args, {
+        shell, cwd, input: "{}", encoding: "utf8", timeout: 30000, windowsHide: true,
+        env: { ...process.env, PSExecutionPolicyPreference: "Bypass", PYTHONIOENCODING: "utf-8" },
+      });
+      assert.equal(ok(result).trim(), "{}");
+      return result.stderr;
+    }
+    const commands = completionCommands(root);
+    for (const cwd of [root, repo]) {
+      for (const command of commands) {
+        assert.equal(launch(command, cwd), "");
+        assert.match(fs.readFileSync(page(root), "utf8"), /Inner/);
+        assert.equal(fs.existsSync(page(repo)), false);
+        fs.unlinkSync(page(root));
+      }
+    }
+    const target = path.join(linked, prefix);
+    assert.equal(launch(commands[0], linked), "");
+    assert.match(fs.readFileSync(page(target), "utf8"), /Inner/);
+    assert.equal(fs.existsSync(page(root)), false);
+    assert.equal(fs.existsSync(page(linked)), false);
+    fs.renameSync(path.join(root, "okf.yml"), path.join(root, "saved.yml"));
+    assert.match(launch(commands[0], repo), /failed|unavailable/);
+    assert.equal(fs.existsSync(page(root)), false);
+    assert.equal(fs.existsSync(page(repo)), false);
+  });
+
+  test(`init warns and skips unsafe agent registration outside Git (${runtime})`, (t) => {
+    const root = temp(t);
+    const result = run(root, ["init", "--agent", "claude"], { runtime });
+    assert.match(ok(result) + result.stderr, /警告.*Git/);
+    assert.equal(fs.existsSync(path.join(root, ".claude/settings.json")), false);
+  });
+}
+
+test("nested init does not wire new settings to a retained legacy wrapper", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const repo = temp(t), root = path.join(repo, "inner");
+    git(repo, "init", "-q");
+    const legacy = put(root, ".okf/hooks/render_hook.sh", "cd \"$(git rev-parse --show-toplevel)\"\n");
+    const before = fs.readFileSync(legacy, "utf8");
+    const result = run(root, ["init", "--agent", "all"], { runtime });
+    assert.match(ok(result) + result.stderr, /警告.*render_hook/);
+    assert.equal(fs.readFileSync(legacy, "utf8"), before);
+    assert.equal(fs.existsSync(path.join(root, ".claude/settings.json")), false);
+    assert.equal(fs.existsSync(path.join(root, ".codex/hooks.json")), false);
+    assert.equal(fs.existsSync(path.join(root, ".github/hooks/okf-render.json")), false);
+  }
+});

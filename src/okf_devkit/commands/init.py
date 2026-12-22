@@ -1,12 +1,16 @@
 """Project scaffolding using explicit project and installed-package asset roots."""
 from __future__ import annotations
+import base64
+import json
 import os
 import re
+from functools import partial
 from pathlib import Path
+from ..gitutil import project_prefix, source_git
 from ..config import CONFIG_FILENAME
 from ..diagnostics import SCAFFOLD_DOCS, scaffold_hash
 from ..errors import OkfError
-from ..fsutil import now_iso, write_if_changed
+from ..fsutil import now_iso, read_text, write_if_changed
 from ..yamlio import yaml_flow_list, yaml_scalar
 
 SCAFFOLD_DIR = Path(__file__).resolve().parents[1] / "scaffold"
@@ -120,9 +124,9 @@ def scaffold_plan(repo_root: Path, args, *, layers=None, scaffold_dir: Path | No
     if not runner or re.search(r"[|\x00-\x1f\x60\x7f]", runner):
         raise OkfError("--runner には1行の実行表記を指定してください（バッククォートと | は使用不可）")
     has_node_deps = (repo_root / "package.json").is_file() and (repo_root / "node_modules").is_dir()
-    plan: list[tuple[str, str, str]] = []
+    plan: list[tuple[str, str | None, str]] = []
 
-    def emit(rel: str, text: str, *, preserve: str = "") -> None:
+    def emit(rel: str, text: str | None, *, preserve: str = "") -> None:
         plan.append((rel, text, preserve))
 
     layer_table = "\n".join(
@@ -160,12 +164,31 @@ def scaffold_plan(repo_root: Path, args, *, layers=None, scaffold_dir: Path | No
         emit(f"{bundle_root}/_templates/{tmpl.name}", expand(scaffold_reader(f"templates/{tmpl.name}")))
     for hook in sorted((scaffold_dir / "hooks").iterdir()):
         emit(f".okf/hooks/{hook.name}", scaffold_reader(f"hooks/{hook.name}"))
+    prefix = b""
     if agents:
         for name in ("agent_stop.sh", "agent_stop.ps1"):
             emit(f".okf/hooks/{name}", scaffold_reader(f"agent-hooks/{name}"))
+        try:
+            prefix = project_prefix(partial(source_git, repo_root)).encode("utf-8")
+        except OkfError:
+            if comparing:
+                raise
+            prefix = None
+    # Keep paths out of shell syntax, including cmd.exe expansion on Windows.
+    def launch(file: str, encoded: str) -> str:
+        script = scaffold_reader(f"agent-hooks/{file}.tmpl")
+        command = " ".join(line.strip() for line in script.strip().splitlines())
+        return json.dumps(command.replace("{{PREFIX}}", encoded), ensure_ascii=False)[1:-1]
+
     for name in agents:
         template = "claude-windows" if name == "claude" and os.name == "nt" else name
-        emit(AGENT_SETTINGS[name], scaffold_reader(f"agent-hooks/{template}.json"), preserve="settings")
+        settings = None
+        if prefix is not None:
+            sh = launch("launch.sh", "".join(f"\\0{b:03o}" for b in prefix))
+            ps = launch("launch.ps1", base64.b64encode(prefix).decode("ascii"))
+            settings = (scaffold_reader(f"agent-hooks/{template}.json")
+                        .replace("{{LAUNCH_SH}}", sh).replace("{{LAUNCH_PS}}", ps))
+        emit(AGENT_SETTINGS[name], settings, preserve="settings")
     ignore = "/_site/\n/.okf/render-backups/\n" + ("/node_modules/\n" if has_node_deps else "")
     emit(".gitignore", ignore, preserve="ignore")
 
@@ -180,13 +203,13 @@ def scaffold_plan(repo_root: Path, args, *, layers=None, scaffold_dir: Path | No
     for name, _glob, directory in layers:
         emit(f"{bundle_root}/{directory}/log.md", empty_log(name))
     emit(f"{bundle_root}/log.md", empty_log("shared"))
-    return plan, bundle_root, runner, agents, has_node_deps
+    return plan, bundle_root, runner, agents, has_node_deps, prefix
 
 
 def cmd_init(repo_root: Path, args, *, scaffold_dir: Path | None = None, scaffold_reader=None, writer=None, config_renderer=None) -> int:
     """リポジトリに OKF バンドルと設定一式を生成する。"""
     repo_root = Path(repo_root)
-    plan, bundle_root, runner, agents, has_node_deps = scaffold_plan(
+    plan, bundle_root, runner, agents, has_node_deps, prefix = scaffold_plan(
         repo_root, args, scaffold_dir=scaffold_dir, scaffold_reader=scaffold_reader,
         config_renderer=config_renderer,
     )
@@ -196,6 +219,20 @@ def cmd_init(repo_root: Path, args, *, scaffold_dir: Path | None = None, scaffol
         except (ValueError, RuntimeError) as exc:
             raise OkfError(f"指定範囲の外には作成できません: {rel}") from exc
 
+    # A v0.3.0 wrapper would render the parent, even with a corrected launcher.
+    legacy = False
+    if prefix and not args.force:
+        for rel, expected, _ in plan:
+            if not rel.startswith(".okf/hooks/"):
+                continue
+            target = repo_root / rel
+            try:
+                if target.is_symlink() or (target.exists() and read_text(target) != expected):
+                    legacy = True
+            except (OSError, UnicodeError):
+                legacy = True
+        if legacy:
+            print("警告: 既存の render_hook または agent_stop が同梱版と異なるため、新規登録を省きました。upgrade --check --agent all で差分を確認してください。")
     created: list[str] = []
     skipped: list[str] = []
     skipped_settings: list[str] = []
@@ -204,6 +241,11 @@ def cmd_init(repo_root: Path, args, *, scaffold_dir: Path | None = None, scaffol
         path = repo_root / rel
         if (path.exists() or path.is_symlink()) and (preserve or not args.force):
             (skipped_settings if preserve == "settings" else skipped_ignore if preserve == "ignore" else skipped).append(rel)
+            continue
+        if legacy and preserve == "settings":
+            continue
+        if text is None:
+            print(f"警告: Git 内の位置を確認できないため {rel} の登録を省きました。Git 初期化後に --agent を再指定してください。")
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
         (write_if_changed if writer is None else writer)(path, text)
@@ -219,7 +261,7 @@ def cmd_init(repo_root: Path, args, *, scaffold_dir: Path | None = None, scaffol
         print("既存のエージェント設定は保持しました（--force でも上書きしません）:")
         for rel in skipped_settings:
             print(f"  {rel}")
-        print("必要なら既存設定に .okf/hooks/agent_stop を手動で登録してください。")
+        print("既存設定は upgrade --check --agent all で差分を確認し、プロジェクトの位置に合わせて手動で更新してください。")
     if skipped_ignore:
         paths = "/_site/、/.okf/render-backups/" + ("、/node_modules/" if has_node_deps else "")
         print(f"既存の .gitignore は保持しました。{paths} の除外を確認してください。")
