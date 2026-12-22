@@ -2316,6 +2316,11 @@ for (const runtime of ["node", "python"]) {
   });
 }
 
+function hookShell(repo) {
+  return process.platform === "win32"
+    ? path.resolve(git(repo, "--exec-path"), "../../../bin/sh.exe") : "sh";
+}
+
 function completionCommands(root) {
   const settings = (file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8")).hooks;
   const claude = settings(".claude/settings.json").Stop[0].hooks[0];
@@ -2380,8 +2385,7 @@ for (const runtime of ["node", "python"]) {
     }
     const target = path.join(linked, prefix);
     // Exercise the installed sh wrapper as a native caller would, without shell interpolation.
-    const sh = process.platform === "win32"
-      ? path.resolve(git(repo, "--exec-path"), "../../../bin/sh.exe") : "sh";
+    const sh = hookShell(repo);
     for (const [cwd, project] of [[repo, root], [linked, target]]) {
       const script = path.join(project, ".okf/hooks/render_hook.sh");
       for (const argument of [script, path.relative(cwd, script)]) {
@@ -2523,6 +2527,12 @@ for (const runtime of ["node", "python"]) {
       });
       const before = readState();
       const strict = runHook(root);
+      if (process.platform === "win32") {
+        const manual = spawnSync(hookShell(repo), [path.join(root, ".okf/hooks/render_hook.sh")],
+          { cwd: repo, encoding: "utf8", timeout: 30000 });
+        assert.equal(manual.status, 1, manual.stderr);
+        assert.match(manual.stderr, /linked hook/i);
+      }
       const attempts = [[], ["--force"]].map((flags) =>
         run(root, ["init", "--agent", "all", ...flags], { runtime }));
       assertNoHookWrites(other, root);

@@ -8,8 +8,17 @@ set -eu
 
 # The script owns the project. The invoking directory may be anywhere in this worktree.
 unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_PREFIX
+# Native Windows callers can pass backslashes to Git Bash. On POSIX they
+# are literal filename characters and may identify a different project.
+script_path=$0
+case "$script_path" in
+  *\\*)
+    case "$(uname -s)" in
+      MINGW*|MSYS*|CYGWIN*) script_path=$(printf '%s' "$0" | tr '\\' '/') || exit 1 ;;
+    esac ;;
+esac
 # Inspect the logical path before following either directory to another project.
-CDPATH= cd -L -- "${0%/*}" || exit 1
+CDPATH= cd -L -- "${script_path%/*}" || exit 1
 if [ -L "$PWD" ] || [ -L "${PWD%/*}" ]; then
   echo "okf-devkit: linked hook directory" >&2
   exit 1
