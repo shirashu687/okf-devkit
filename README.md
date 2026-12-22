@@ -6,7 +6,7 @@
 
 **AIの基本操作**　初回は `init`、点検は `check`、本文を直したら `sync`。ローカルのタスクは引き続き Markdown の Backlog で管理できます。
 
-> **v0.3.1 への更新**　Git ルートより下に `okf.yml` を置く場合の変更検知と終了 hook を修正しました。v0.3.0 の登録は自動更新されません。旧登録を停止し、設定のコマンドとラッパーを一緒に更新してください。[v0.3.1 の変更点](docs/project/releases/v0.3.1.md) · [更新と復旧](https://github.com/shirashu687/okf-devkit/blob/8934246f69766e68f303ed437c624869af9f3685/docs/agents/upgrade-existing-okf.md#v030-導入済みの終了-hook-を更新する)
+> **v0.3.1 への更新**　Git ルートより下に `okf.yml` を置く場合の変更検知と終了 hook を修正しました。v0.3.0 の登録は自動更新されません。旧登録を停止し、設定のコマンドとラッパーを一緒に更新してください。[v0.3.1 の変更点](https://github.com/shirashu687/okf-devkit/blob/8037a87c11f64665890182b4e95ef8d9c10f9f58/docs/project/releases/v0.3.1.md) · [更新と復旧](https://github.com/shirashu687/okf-devkit/blob/8934246f69766e68f303ed437c624869af9f3685/docs/agents/upgrade-existing-okf.md#v030-導入済みの終了-hook-を更新する)
 
 > **v0.2.0 からの更新**　新規の `init` は製品別の hook を登録せず、文書雛形は Backlog 用だけを配置します。従来の自動導入で全登録・全展開が必要なら `okf init --templates --agent all` を指定してください。既存の文書やタスクの変換は不要です。[変更点](docs/project/releases/v0.3.0.md) · [移行と復旧](docs/agents/upgrade-existing-okf.md)
 

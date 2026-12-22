@@ -7,7 +7,7 @@ status: draft
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-22T10:55:44Z"
+  at: "2026-12-22T15:16:25Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - README.md
@@ -114,10 +114,11 @@ $assetBase = "https://github.com/shirashu687/okf-devkit/releases/download/v0.3.1
 foreach ($assetName in @("okf-devkit-0.3.1.tgz", "release-manifest.json", "SHA256SUMS")) {
     Invoke-WebRequest "$assetBase/$assetName" -OutFile $assetName
 }
-$releaseManifest = Get-Content release-manifest.json -Raw | ConvertFrom-Json
-Get-FileHash okf-devkit-0.3.1.tgz,release-manifest.json -Algorithm SHA256
+Get-FileHash okf-devkit-0.3.1.tgz,release-manifest.json -Algorithm SHA256 |
+    ForEach-Object { "{0}  {1}" -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path) }
 Get-Content SHA256SUMS
-$releaseManifest
+"tgz (bytes) = {0}" -f (Get-Item -LiteralPath okf-devkit-0.3.1.tgz).Length
+Get-Content release-manifest.json -Raw
 ```
 
 manifest の repository は `shirashu687/okf-devkit`、tag は `v0.3.1`、version は `0.3.1`。次のコマンドでタグを確認する。末尾が `^{}` の行があればその SHA を、なければ `refs/tags/v0.3.1` の行の SHA を manifest の commit と照合する。出力がなければ導入を止める。
@@ -126,7 +127,7 @@ manifest の repository は `shirashu687/okf-devkit`、tag は `v0.3.1`、versio
 git ls-remote --tags https://github.com/shirashu687/okf-devkit.git "refs/tags/v0.3.1" "refs/tags/v0.3.1^{}"
 ```
 
-tgz の名前・サイズ・SHA-256 を manifest と比較し、tgz と manifest の SHA-256 を `SHA256SUMS` と照合する。POSIX では `sha256sum -c SHA256SUMS` を使える。すべて一致した場合のみ進む。
+tgz のファイル名・バイト数・SHA-256 を manifest の `files[0]` の `name`・`size`・`sha256` と比較する。先頭2行の SHA-256 全64桁とファイル名を `SHA256SUMS` の各行と照合する。POSIX では `sha256sum -c SHA256SUMS` を使える。すべて一致した場合のみ進む。
 
 旧版に戻す場合、v0.3.0 の commit は `4d9cd6cc5e846f54450a6347c35def35de63ee9a`、`okf-devkit-0.3.0.tgz` の SHA-256 は `1b71808ddb147d2c98fd1413dec3e3dc767da5902c438b3ea5963496d8695a3c`。v0.2.0 の commit は `e746572adce24f3c9f252e9ecdfdd54dc6ba9b32`、`okf-devkit-0.2.0.tgz` の SHA-256 は `4fd544e0926cd22357a8a06e5334549dcc9d66bd9aaaddfe1c6ac16a1caed6dd`。旧版の3ファイルを別の空ディレクトリで照合する。
 
@@ -166,7 +167,8 @@ Python 3.11 以上では、v0.3.1 公開後は仮想環境で `python -m pip ins
 
 ```powershell
 # 取得済みファイルの確認。EXPECTED_SHA256との一致を確認してからインストール
-Get-FileHash "C:/approved/path/okf-devkit-VERSION.tgz" -Algorithm SHA256
+Get-FileHash "C:/approved/path/okf-devkit-VERSION.tgz" -Algorithm SHA256 |
+    ForEach-Object { "{0}  {1}" -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path) }
 npm.cmd install --save-dev --save-exact --ignore-scripts "C:/approved/path/okf-devkit-VERSION.tgz"
 ```
 
