@@ -7,7 +7,7 @@ status: draft
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-22T05:27:20Z"
+  at: "2026-12-22T10:15:13Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - README.md
@@ -201,7 +201,7 @@ node node_modules/okf-devkit/node/cli.mjs index --check
 node node_modules/okf-devkit/node/cli.mjs render --check
 ```
 
-Git ルートより下で新規作成する場合は、修正を含む版で対象のディレクトリへ移動し、初回は `okf --root . init --agent claude` のように作成先を指定する。終了 hook を使う場合は改行のないパスを選び、`.okf` と `.okf/hooks` はリンクやジャンクションにしない。公開版 v0.3.0 の制約と既存 hook の移行は [更新ガイド](/agents/upgrade-existing-okf.md) を確認する。
+Git ルートより下で新規作成する場合は、修正を含む版で対象のディレクトリへ移動し、初回は `okf --root . init --agent claude` のように作成先を指定する。終了 hook を使う場合は改行のないパスを選び、`.okf` と `.okf/hooks` はリンクやジャンクションにしない。POSIX ではバックスラッシュを含むディレクトリ名も避ける。公開版 v0.3.0 の制約と既存 hook の移行は [更新ガイド](/agents/upgrade-existing-okf.md) を確認する。
 
 使えるオプションは導入した版の `init --help` で確認する。対応版では `--agent codex` のように選んだ製品の設定を新規作成する。v0.3.0 の既定は登録なしで、文書雛形は Backlog のみ配置する。すべての雛形を編集したい場合は `--templates` も指定する。v0.2.0 では全製品が既定なので、登録しない場合は `--agent none` を明示する。`--runner "node node_modules/okf-devkit/node/cli.mjs"` を渡すと、生成する案内の起動表記を揃えられる。
 

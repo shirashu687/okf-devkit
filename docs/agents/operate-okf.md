@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-22T05:28:24Z"
+  at: "2026-12-22T10:15:13Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - tests/test_ai_operations.py
@@ -122,7 +122,7 @@ backlogは採用している利用先だけで使う。このrepoの課題はGit
 
 `render --check` はメモリ内で HTML を生成できるか点検する。生成済みのファイルとの比較が必要な場合は、出力先を確認して別途差分を調べる。
 `stale` は指摘があってもexit0。`sync --gate` は同じlint errorの再検出でexit0になり得る。終了0だけで指摘なし・文書更新完了・CI成功と判定せず、lint、stale、警告、logの各診断を確認する。
-`render --hook` はHTMLを書き込む終了hook用操作、`sync --gate` は書き込みと差戻し回数管理を伴う。通常の読み取り点検やCIの合格判定には使わない。advisory終了adapterのexit0はモデルを止めないための扱いで、render成功の証明ではない。初回の `init` は近くに設定がなければ Git ルートを選ぶので、サブディレクトリへの導入時には `--root` を明示する。終了 hook が失敗し、`doctor` がパスの改行やリンクを警告したら、登録を停止して対象プロジェクトを確認する。
+`render --hook` はHTMLを書き込む終了hook用操作、`sync --gate` は書き込みと差戻し回数管理を伴う。通常の読み取り点検やCIの合格判定には使わない。advisory終了adapterのexit0はモデルを止めないための扱いで、render成功の証明ではない。初回の `init` は近くに設定がなければ Git ルートを選ぶので、サブディレクトリへの導入時には `--root` を明示する。終了 hook が失敗し、`doctor` がパスの改行、リンク、POSIX のバックスラッシュを警告したら、登録を停止して対象プロジェクトを確認する。
 エラー、未知の既存ファイル、logスキップ、未カバーの影響、ユーザー編集との競合があれば、対象と未完了を報告して必要な修正・調整を行う。無関係なファイルや設定を上書きして進めない。
 HTML保存や旧出力整理は [cleanup手順](/render/output-cleanup.md)、実AIイベントの対応・未検証範囲は [終了hook手順](/agents/completion-hooks.md) を確認する。
 

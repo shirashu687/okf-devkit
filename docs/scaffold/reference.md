@@ -7,7 +7,7 @@ status: stable
 layer: scaffold
 generated:
   by: process:codex
-  at: "2026-12-22T05:26:30Z"
+  at: "2026-12-22T10:15:13Z"
 code_globs:
   - tests/test_init.py
   - src/okf_devkit/compat.py
@@ -54,7 +54,7 @@ Python の `cmd_init()` は `src/okf_devkit/scaffold/` の素材からプロジ�
 
 `--bundle-root` は既定 docs で、プロジェクト内の相対パスへ制限する。`--site-name` の既定はルート名。`--layer NAME=GLOB[:DIR]` を複数指定して層・コード配置・文書配置を対応させる。例えば `appclient=src/appClient/**:appClient` のように小文字の層名と実際のディレクトリ名を指定できる。既存ファイルは通常スキップする。`--force` は多くの生成物を置き換えるが、既存のエージェント設定と `.gitignore` は保持する。
 
-`--agent codex,copilot` のように終了 hook の登録先を選べる。既定は `--agent none` でエージェント設定を生成しない。全製品を選ぶ場合は `--agent all`。起動コマンドは Git の作業ツリー内のプロジェクト位置を使って生成し、`upgrade --check` も同じ位置で比較する。Git で位置を確認できないとき、パスに改行があるとき、サブディレクトリで旧ラッパーを保持するときは、新規登録を省いて警告する。`.okf` または `.okf/hooks` がリンクやジャンクションなら、`--force` でも書き込み前に初期化を中止する。既存設定へ追加する方法は [終了 hook の手順](/agents/completion-hooks.md) を参照する。
+`--agent codex,copilot` のように終了 hook の登録先を選べる。既定は `--agent none` でエージェント設定を生成しない。全製品を選ぶ場合は `--agent all`。起動コマンドは Git の作業ツリー内のプロジェクト位置を使って生成し、`upgrade --check` も同じ位置で比較する。Git で位置を確認できないとき、パスに改行があるとき、サブディレクトリで旧ラッパーを保持するときは、新規登録を省いて警告する。`.okf` または `.okf/hooks` がリンクやジャンクションなら、`--force` でも書き込み前に初期化を中止する。POSIX のパスにバックスラッシュがある場合は警告して設定の生成を続け、起動時に PowerShell 経路を拒否する。既存設定へ追加する方法は [終了 hook の手順](/agents/completion-hooks.md) を参照する。
 
 概要文書（Project Overview）の初期状態は `draft`。本文と `code_globs` を補完し、実コードを `check --paths` に渡して対応を確かめる。文書専用の構成ではパス指定を省略できる。
 

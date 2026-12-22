@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-22T05:28:24Z"
+  at: "2026-12-22T10:15:13Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/commands/check.py
@@ -53,7 +53,7 @@ related:
 
 コミット履歴や変更パス、ファイルの更新時刻を調べる処理は `gitutil.py` にある。ローカルでは Git の diff と log は `--relative` で取得し、status の移動元・移動先はそれぞれ `--show-prefix` の範囲に絞って接頭辞を除く。呼び出し元がプロジェクトルートを渡し、`CommitTimesCache` を管理する。`main()` を再度呼ぶと Git の時刻キャッシュを初期化するため、同じリポジトリでも新しいコミットを参照できる。
 
-Python のエントリーポイントは `run()` → `main()`。`build_parser()` が引数を解釈し、`resolve_root()` がプロジェクトルートを決める。`--version` はルート探索前に終了する。`init` は Bundle を作る前に処理し、`doctor` は設定や Bundle の不備も診断する。両コマンドは hook の配置を検査する。リンク先がプロジェクト内でも別の出力先を選び得るため、`.okf` と `.okf/hooks` はリンクを解決する前に各ディレクトリを調べる。他のコマンドは Bundle を確認して `cmd_*` に振り分ける。
+Python のエントリーポイントは `run()` → `main()`。`build_parser()` が引数を解釈し、`resolve_root()` がプロジェクトルートを決める。`--version` はルート探索前に終了する。`init` は Bundle を作る前に処理し、`doctor` は設定や Bundle の不備も診断する。両コマンドは hook の配置を検査する。リンク先がプロジェクト内でも別の出力先を選び得るため、`.okf` と `.okf/hooks` はリンクを解決する前に各ディレクトリを調べる。また、POSIX ではルート名のバックスラッシュを PowerShell が区切りと解釈するため、両コマンドがこの配置を警告する。他のコマンドは Bundle を確認して `cmd_*` に振り分ける。
 
 `--help` と各サブコマンドのhelpは引数・用途・実行例を表示し、設定読取やBundle構築より前に終了する。`new --help` はkind一覧、`new doc --help` / `new backlog --help` は各操作の引数を示す。`backlog set --help` は ID と編集項目を示し、`backlog migrate --help` は一件ずつ移行する引数を示す。Python/Nodeのhelpと非書込みを共通入力で検証する。
 
