@@ -103,6 +103,8 @@ okf lint
 
 v0.3.0 では標準の `init` で Backlog 用の雛形だけを配置します。通常文書は同梱の雛形で作成でき、既存のローカル雛形があれば優先します。v0.2.0 と同じ構成で新規作成するには `init --templates --agent all` を指定します。既存の文書は移動不要です。
 
+Git ルートより下の `app/` に初めて配置するときは、修正を含む開発版で `app/` に移動し、`okf --root . init --agent claude` のように作成先を指定します。公開版 v0.3.0 ではこの配置で変更を見落としたり、親の hook を呼び出したりすることがあります。[既存設定の更新と復旧](docs/agents/upgrade-existing-okf.md#v030-導入済みの終了-hook-を更新する) を確認してください。
+
 初期化で生成される hook ラッパーは、作業終了時の HTML 更新に利用できます。導入版の `init --help` に `--agent` がある場合、生成するエージェント設定を選べます。製品側の信頼設定や実行環境は [終了 hook の手順](docs/agents/completion-hooks.md) を参照してください。
 
 まず既定の `shared` 層で始められます。コードと層の対応など、プロジェクト固有の設定は `okf.yml` に置き、共通の語彙はパッケージから読み込みます。複数層や設定の詳細は [初期化と同梱雛形](docs/scaffold/reference.md) と [コマンド仕様](docs/cli/commands.md) を参照してください。

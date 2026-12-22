@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-14T11:00:13Z"
+  at: "2026-12-22T10:15:13Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/node/*.mjs
@@ -83,7 +83,7 @@ Node.js 版では `--root` と `--config` をサブコマンドの後にも指�
 
 ## 既存hookの更新
 
-対応版の `init` は、Node.js を探して起動するラッパーと、選んだエージェントの未作成の設定ファイルを配置する。導入済みのプロジェクトでは `doctor` と `upgrade --check` で状態を確認し、必要な差分を反映する。ラッパーを置き換える場合は、既存ファイルに独自の変更があるか確認してから以下の 2 ファイルをコピーする。[更新ガイド](/agents/upgrade-existing-okf.md) · [終了 hook の手順](/agents/completion-hooks.md)
+対応版の `init` は、Node.js を探して起動するラッパーと、選んだエージェントの未作成の設定ファイルを配置する。導入済みのプロジェクトでは `doctor` と `upgrade --check` で状態を確認し、必要な差分を反映する。POSIX のパスにバックスラッシュが含まれると、PowerShell が別のディレクトリを選んだり Node.js がモジュールを読み込めなかったりする。`doctor` がこの配置や改行、hook ディレクトリのリンクを警告する場合は、以下のコピーを実行せず、先に配置を見直す。ラッパーを置き換える場合は、既存ファイルに独自の変更があるか確認してから以下の 2 ファイルをコピーする。[更新ガイド](/agents/upgrade-existing-okf.md) · [終了 hook の手順](/agents/completion-hooks.md)
 
 ```powershell
 # 導入先プロジェクトで、npmパッケージをインストールした後に実行
@@ -91,7 +91,7 @@ Copy-Item node_modules/okf-devkit/src/okf_devkit/scaffold/hooks/render_hook.ps1 
 Copy-Item node_modules/okf-devkit/src/okf_devkit/scaffold/hooks/render_hook.sh .okf/hooks/render_hook.sh
 ```
 
-POSIXでは `cp` で同じ2ファイルをコピーする。探索順はローカルnpmパッケージ、主ワークツリーのnpmパッケージ、従来のPython経路、開発チェックアウト。
+POSIXでは `cp` で同じ2ファイルをコピーする。Git ルートより下のプロジェクトは生成した設定の起動コマンドも更新する。ラッパーは自身の `.okf/hooks/` の2階層上にある `okf.yml` を確認し、すべての CLI にそのプロジェクトを `--root` で渡す。linked worktree で主 worktree の依存を使う場合も、同じ相対位置から実行環境だけを借りる。探索順はローカルnpmパッケージ、主ワークツリーのnpmパッケージ、従来のPython経路、開発チェックアウト。
 開発チェックアウトは `src/okf_devkit/defaults.yml` がある場合だけ候補にする。npm依存が未導入でも既存Python環境を優先して利用できる。
 hook実行時にnpmレジストリへアクセスしない。Windows PowerShell 5.1でもUTF-8 BOMなしのhookを読めるよう、ps1のソースはASCIIで記述する。
 

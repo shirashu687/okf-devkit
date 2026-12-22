@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-14T09:31:33Z"
+  at: "2026-12-22T10:15:13Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - tests/test_ai_operations.py
@@ -32,7 +32,7 @@ related:
 
 作業前に、対象リポジトリの指示とバンドルの執筆規約を読む。コマンドの引数、書き込み先、終了コードは [コマンド仕様](/cli/commands.md) で確認できる。
 
-例の `okf` は導入済みの CLI に読み替える。ローカルの Node 版ならリポジトリルートから `node node_modules/okf-devkit/node/cli.mjs`、Python 版なら導入済みの環境で `python -m okf_devkit.cli` を使う。対応版の `--version` と `doctor` で起動した CLI と設定を確認できる。`npx okf` は未導入時に別のパッケージを取得する場合がある。利用先にはこのリポジトリの開発用 `harness/` のコピーは不要。
+例の `okf` は導入済みの CLI に読み替える。Git ルートより下に `okf.yml` がある場合はそのディレクトリから実行するか、サブコマンドの前に `--root app` などを付ける。ローカルの Node 版ならプロジェクトルートから `node node_modules/okf-devkit/node/cli.mjs`、Python 版なら導入済みの環境で `python -m okf_devkit.cli` を使う。対応版の `--version` と `doctor` で起動した CLI と設定を確認できる。`npx okf` は未導入時に別のパッケージを取得する場合がある。利用先にはこのリポジトリの開発用 `harness/` のコピーは不要。
 
 | 目的 | 最小経路 | 次に読む |
 | --- | --- | --- |
@@ -97,7 +97,7 @@ okf status --ready
 
 ## コード変更後
 
-`check --base <固定SHA>`（旧版は `affected --base <固定SHA>`）で変更したコードを調べ、`code_globs` が一致する文書の本文を実装と照合する。対応する文書がない変更パス、`code_globs` のない文書、README などバンドル外の文書も確認する。
+`check --base <固定SHA>`（旧版は `affected --base <固定SHA>`）で変更したコードを調べ、`code_globs` が一致する文書の本文を実装と照合する。`--paths` で直接指定するときも、対象プロジェクトから見たファイル名を渡す。対応する文書がない変更パス、`code_globs` のない文書、README などバンドル外の文書も確認する。
 
 外部コードは `okf.yml` の `code_sources` に登録する。反映済み SHA がある場合は `affected --source <ソース名>` で文書と未カバーパスを調べる。基準を明示して調べる場合は `affected --source <ソース名> --base <固定SHA>` を使う。「差分未確認」が出た場合は、対象のチェックアウトと比較対象が手元にあるか確認する。 [外部コードソースの設定](/cli/commands.md)
 
@@ -122,7 +122,7 @@ backlogは採用している利用先だけで使う。このrepoの課題はGit
 
 `render --check` はメモリ内で HTML を生成できるか点検する。生成済みのファイルとの比較が必要な場合は、出力先を確認して別途差分を調べる。
 `stale` は指摘があってもexit0。`sync --gate` は同じlint errorの再検出でexit0になり得る。終了0だけで指摘なし・文書更新完了・CI成功と判定せず、lint、stale、警告、logの各診断を確認する。
-`render --hook` はHTMLを書き込む終了hook用操作、`sync --gate` は書き込みと差戻し回数管理を伴う。通常の読み取り点検やCIの合格判定には使わない。advisory終了adapterのexit0はモデルを止めないための扱いで、render成功の証明ではない。
+`render --hook` はHTMLを書き込む終了hook用操作、`sync --gate` は書き込みと差戻し回数管理を伴う。通常の読み取り点検やCIの合格判定には使わない。advisory終了adapterのexit0はモデルを止めないための扱いで、render成功の証明ではない。初回の `init` は近くに設定がなければ Git ルートを選ぶので、サブディレクトリへの導入時には `--root` を明示する。終了 hook が失敗し、`doctor` がパスの改行、リンク、POSIX のバックスラッシュを警告したら、登録を停止して対象プロジェクトを確認する。
 エラー、未知の既存ファイル、logスキップ、未カバーの影響、ユーザー編集との競合があれば、対象と未完了を報告して必要な修正・調整を行う。無関係なファイルや設定を上書きして進めない。
 HTML保存や旧出力整理は [cleanup手順](/render/output-cleanup.md)、実AIイベントの対応・未検証範囲は [終了hook手順](/agents/completion-hooks.md) を確認する。
 

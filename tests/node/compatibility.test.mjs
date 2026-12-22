@@ -2222,3 +2222,397 @@ for (const runtime of ["node", "python"]) {
     assert.match(snapshot(b)["docs/backlog/B-0001-original.md"], /state: done/);
   });
 }
+
+for (const runtime of ["node", "python"]) {
+  test(`project Git paths in a nested worktree (${runtime})`, (t) => {
+    const repo = temp(t), other = temp(t), prefix = " 日本語 app";
+    const root = path.join(repo, prefix);
+    fs.mkdirSync(root);
+    git(repo, "init", "-qb", "main");
+    const call = (...args) => run(root, args, { runtime });
+    ok(call("init", "--layer", "api=src/**"));
+    init(other);
+    fs.appendFileSync(path.join(root, "okf.yml"),
+      '\ncode_sources:\n  - name: ext\n    path_env: TEST_OTHER\n    path: missing\n');
+    put(root, "docs/api/local.md", document());
+    put(root, "docs/api/ext.md", document().replace("[src/**]", '["ext:src/**"]'));
+    put(root, "src/main.js", "main");
+    put(root, "src/to move.js", "out");
+    put(root, "src/old.js", "in project");
+    put(repo, prefix + "2/src/main.js", "in");
+    git(repo, "add", ".");
+    git(repo, "commit", "-qm", "initial");
+    put(root, "src/main.js", "new");
+    git(repo, "commit", "-qam", "change app");
+    put(repo, prefix + "2/src/sibling.js", "other");
+    git(repo, "add", ".");
+    git(repo, "commit", "-qm", "sibling only");
+    const expected = /docs\/api\/local\.md\s+<- src\/main\.js/;
+    const changed = ok(call("affected", "--base", "HEAD~2"));
+    assert.match(changed, expected);
+    assert.doesNotMatch(changed, /sibling|未カバー/);
+    assert.match(call("check", "--base", "HEAD~2").stdout, expected);
+    assert.match(ok(call("affected", "--paths", "src/main.js")), expected);
+    assert.doesNotMatch(ok(call("affected", "--paths", prefix + "/src/main.js")), expected);
+    assert.match(ok(call("stale")), /outdated/);
+    assert.match(ok(call("log", "--layer", "api", "--dry-run")), /change app/);
+    assert.doesNotMatch(ok(call("log", "--layer", "shared", "--dry-run")), /sibling only|change app/);
+    assert.notEqual(call("affected", "--base", "missing").status, 0);
+
+    git(other, "add", ".");
+    git(other, "commit", "-qm", "initial");
+    put(other, "src/external.js", "external");
+    const external = ok(run(root, ["affected", "--source", "ext", "--base", "HEAD"],
+      { runtime, env: { TEST_OTHER: other } }));
+    assert.match(external, /docs\/api\/ext\.md\s+<- src\/external.js/);
+    assert.doesNotMatch(external, /local.md/);
+
+    const linked = path.join(temp(t), "linked");
+    git(repo, "worktree", "add", "-q", "--detach", linked);
+    assert.match(ok(run(path.join(linked, prefix), ["affected", "--base", "HEAD~2"], { runtime })), expected);
+    put(repo, prefix + "2/src/dirty.js", "new");
+    put(repo, prefix + "2/src/sibling.js", "edited");
+    assert.match(ok(call("affected", "--base", "HEAD~1")), /変更パスがありません/);
+    const before = snapshot(root);
+    assert.equal(ok(call("sync", "--gate", "--session-id", "test")), "");
+    assert.deepEqual(snapshot(root), before);
+
+    git(repo, "mv", prefix + "/src/to move.js", prefix + "2/out.js");
+    git(repo, "mv", prefix + "2/src/main.js", prefix + "/src/流入.js");
+    git(root, "mv", "src/old.js", "src/new.js");
+    put(root, "src/追加 ファイル.js", "untracked");
+    put(root, "src/main.js", "unstaged");
+    const checkMoves = (output) => {
+      for (const name of ["to move", "流入", "old", "new"])
+        assert.ok(output.includes(`src/${name}.js`), output);
+      assert.doesNotMatch(output, /日本語 app|sibling|dirty|out\.js|未カバー/);
+    };
+    for (const renames of ["true", "false"]) {
+      git(repo, "config", "status.renames", renames);
+      const staged = ok(call("affected", "--base", "HEAD"));
+      checkMoves(staged);
+      assert.match(staged, /src\/追加 ファイル.js/);
+      assert.match(staged, /src\/main.js/);
+    }
+    git(repo, "commit", "-qm", "move both ways");
+    checkMoves(ok(call("affected", "--base", "HEAD~1")));
+    assert.match(ok(call("log", "--layer", "api", "--dry-run")), /move both ways/);
+    assert.doesNotMatch(ok(call("log", "--layer", "shared", "--dry-run")), /move both ways/);
+    assert.match(call("sync", "--gate", "--session-id", "test").stdout, /index/);
+  });
+
+  test(`sync gate isolates identical errors in sibling projects (${runtime})`, (t) => {
+    const repo = temp(t);
+    git(repo, "init", "-qb", "main");
+    for (const name of ["one", "two"]) {
+      const root = path.join(repo, name);
+      fs.mkdirSync(root);
+      ok(run(root, ["init", "--layer", "api=src/**"], { runtime }));
+      put(root, "docs/api/error.md", document().replace("Reference", "BadType"));
+      const gate = () => run(root, ["sync", "--gate", "--session-id", "same"], { runtime });
+      assert.equal(gate().status, 2);
+      ok(gate());
+    }
+  });
+}
+
+function completionCommands(root) {
+  const settings = (file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8")).hooks;
+  const claude = settings(".claude/settings.json").Stop[0].hooks[0];
+  const codex = settings(".codex/hooks.json").Stop[0].hooks[0];
+  const copilot = settings(".github/hooks/okf-render.json").agentStop[0];
+  const ps = (command) => ["powershell.exe", ["-NoProfile", "-Command", command]];
+  if (process.platform === "win32")
+    return [ps(claude.command), [codex.commandWindows, [], true], ps(copilot.powershell)];
+  return [claude.command, codex.command, copilot.bash].map((command) => ["sh", ["-c", command]]);
+}
+
+for (const runtime of ["node", "python"]) {
+  test(`generated completion commands render only their own project and worktree (${runtime})`, (t) => {
+    const repo = temp(t), prefix = "apps/日本語 a'b & $(echo OOPS) %PATH%";
+    const root = path.join(repo, prefix), linked = path.join(temp(t), "wt");
+    fs.mkdirSync(root, { recursive: true });
+    git(repo, "init", "-qb", "main");
+    const agents = ["--agent", "all"];
+    for (const [project, name] of [[repo, "Outer"], [root, "Inner"]]) {
+      ok(run(project, ["init", ...agents, "--site-name", name], { runtime }));
+      ok(run(project, ["index", "--write"], { runtime }));
+    }
+    assert.match(ok(run(root, ["upgrade", "--check", ...agents], { runtime })),
+      /一致: \.codex\/hooks.json/);
+    git(repo, "add", ".");
+    git(repo, "commit", "-qm", "projects");
+    git(repo, "worktree", "add", "-q", "--detach", linked);
+    // Only the primary checkout has dependencies. The linked checkout owns its output.
+    if (runtime === "node") {
+      put(root, "node_modules/okf-devkit/node/cli.mjs",
+        `import { main } from ${JSON.stringify(new URL("../../node/cli.mjs", import.meta.url).href)};\n` +
+        'process.exitCode = await main();\n');
+    } else {
+      const name = process.platform === "win32" ? "okf.exe" : "okf";
+      const exe = [path.dirname(python), path.join(path.dirname(python), "Scripts")]
+        .map((p) => path.join(p, name)).find((p) => fs.existsSync(p));
+      const local = put(root, process.platform === "win32" ? ".venv/Scripts/okf.exe" : ".venv/bin/okf", "");
+      fs.copyFileSync(exe, local);
+      if (process.platform !== "win32") fs.chmodSync(local, 0o755);
+    }
+    const page = (dir) => path.join(dir, "_site/index.html");
+    function launch([exe, args, shell = false], cwd) {
+      const result = spawnSync(exe, args, {
+        shell, cwd, input: "{}", encoding: "utf8", timeout: 30000, windowsHide: true,
+        env: {
+          ...process.env, PSExecutionPolicyPreference: "Bypass", PYTHONIOENCODING: "utf-8",
+          ...(exe === "pwsh" ? { PATH: path.dirname(python) + path.delimiter + process.env.PATH } : {}),
+        },
+      });
+      assert.equal(ok(result).trim(), "{}");
+      return result.stderr;
+    }
+    const commands = completionCommands(root);
+    if (linuxPowerShell) commands.push(["pwsh", ["-NoProfile", "-Command", copilotPowerShell(root)]]);
+    for (const cwd of [root, repo]) {
+      for (const command of commands) {
+        assert.equal(launch(command, cwd), "");
+        assert.match(fs.readFileSync(page(root), "utf8"), /Inner/);
+        assert.equal(fs.existsSync(page(repo)), false);
+        fs.unlinkSync(page(root));
+      }
+    }
+    const target = path.join(linked, prefix);
+    if (linuxPowerShell) {
+      assert.equal(launch(commands.at(-1), linked), "");
+      assert.match(fs.readFileSync(page(target), "utf8"), /Inner/);
+      fs.unlinkSync(page(target));
+    }
+    assert.equal(launch(commands[0], linked), "");
+    assert.match(fs.readFileSync(page(target), "utf8"), /Inner/);
+    assert.equal(fs.existsSync(page(root)), false);
+    assert.equal(fs.existsSync(page(linked)), false);
+    fs.renameSync(path.join(root, "okf.yml"), path.join(root, "saved.yml"));
+    assert.match(launch(commands[0], repo), /failed|unavailable/);
+    assert.equal(fs.existsSync(page(root)), false);
+    assert.equal(fs.existsSync(page(repo)), false);
+  });
+
+  test(`init warns and skips unsafe agent registration outside Git (${runtime})`, (t) => {
+    const root = temp(t);
+    const result = run(root, ["init", "--agent", "claude"], { runtime });
+    assert.match(ok(result) + result.stderr, /警告.*Git/);
+    assert.equal(fs.existsSync(path.join(root, ".claude/settings.json")), false);
+  });
+}
+
+test("nested init does not wire new settings to a retained legacy wrapper", (t) => {
+  for (const runtime of ["node", "python"]) {
+    const repo = temp(t), root = path.join(repo, "inner");
+    git(repo, "init", "-q");
+    const legacy = put(root, ".okf/hooks/render_hook.sh", "cd \"$(git rev-parse --show-toplevel)\"\n");
+    const before = fs.readFileSync(legacy, "utf8");
+    const result = run(root, ["init", "--agent", "all"], { runtime });
+    assert.match(ok(result) + result.stderr, /警告.*render_hook/);
+    assert.equal(fs.readFileSync(legacy, "utf8"), before);
+    assert.equal(fs.existsSync(path.join(root, ".claude/settings.json")), false);
+    assert.equal(fs.existsSync(path.join(root, ".codex/hooks.json")), false);
+    assert.equal(fs.existsSync(path.join(root, ".github/hooks/okf-render.json")), false);
+  }
+});
+
+for (const runtime of ["node", "python"]) {
+  test(`check keeps a fullwidth whitespace filename before and after commit (${runtime})`, (t) => {
+    const repo = temp(t), root = path.join(repo, "app");
+    git(repo, "init", "-q");
+    fs.mkdirSync(root);
+    ok(run(root, ["init"], { runtime }));
+    ok(run(root, ["index", "--write"], { runtime }));
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "initial");
+    put(root, "\u3000", "content");
+    for (const base of ["HEAD", "HEAD~1"]) {
+      if (base === "HEAD~1") {
+        git(root, "add", ".");
+        git(root, "commit", "-qm", "add whitespace");
+      }
+      const result = run(root, ["check", "--base", base], { runtime });
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.match(result.stdout + result.stderr, /未カバー:\n +\u3000\n/);
+    }
+  });
+}
+
+function hookFixture(root, runtime) {
+  fs.mkdirSync(root, { recursive: true });
+  const result = run(root, ["init", "--agent", "all", "--site-name", "Fixture"], { runtime });
+  ok(result);
+  ok(run(root, ["index", "--write"], { runtime }));
+  put(root, "node_modules/okf-devkit/node/cli.mjs",
+    `import { main } from ${JSON.stringify(new URL("../../node/cli.mjs", import.meta.url).href)};\n` +
+    'process.exitCode = await main();\n');
+  return result.stdout + result.stderr;
+}
+
+function assertNoHookWrites(...roots) {
+  for (const root of roots) {
+    assert.equal(fs.existsSync(path.join(root, "_site")), false, JSON.stringify(root));
+  }
+}
+
+for (const runtime of ["node", "python"]) {
+  test(`newline project skips registration and refuses manual rendering (${runtime})`,
+    { skip: process.platform === "win32" }, (t) => {
+      const repo = temp(t), neighbor = path.join(repo, "app"), root = neighbor + "\n";
+      git(repo, "init", "-q");
+      hookFixture(neighbor, runtime);
+      const output = hookFixture(root, runtime);
+      const strict = runHook(root);
+      assertNoHookWrites(neighbor, root);
+      assert.equal(strict.status, 1);
+      assert.match(strict.stderr, /newline/);
+      assert.match(output, /警告.*改行/);
+      assert.match(ok(run(root, ["doctor"], { runtime })), /警告.*改行/);
+      for (const file of [".claude/settings.json", ".codex/hooks.json", ".github/hooks/okf-render.json"])
+        assert.equal(fs.existsSync(path.join(root, file)), false);
+    });
+
+  test(`generated sh refuses a renamed newline worktree (${runtime})`,
+    { skip: process.platform === "win32" }, (t) => {
+      const neighbor = path.join(temp(t), "checkout"), root = neighbor + "\n";
+      fs.mkdirSync(neighbor);
+      git(neighbor, "init", "-q");
+      hookFixture(neighbor, runtime);
+      const commands = completionCommands(neighbor);
+      fs.renameSync(neighbor, root);
+      fs.mkdirSync(neighbor);
+      git(neighbor, "init", "-q");
+      hookFixture(neighbor, runtime);
+      for (const [exe, args] of commands) {
+        const result = spawnSync(exe, args, { cwd: root, encoding: "utf8", timeout: 20000 });
+        assertNoHookWrites(neighbor, root);
+        assert.equal(ok(result).trim(), "{}");
+        assert.match(result.stderr, /hook unavailable/);
+      }
+      assert.match(ok(run(root, ["doctor"], { runtime })), /警告.*改行/);
+    });
+
+  for (const dir of [".okf", ".okf/hooks"]) {
+    test(`linked ${dir} blocks init and manual rendering (${runtime})`, (t) => {
+      const repo = temp(t), root = path.join(repo, "app"), other = path.join(root, "other");
+      git(repo, "init", "-q");
+      hookFixture(other, runtime);
+      ok(run(root, ["init", "--site-name", "Existing"], { runtime }));
+      const config = put(root, ".claude/settings.json", '{"custom":true}');
+      const link = path.join(root, dir);
+      fs.renameSync(link, path.join(repo, "original"));
+      fs.symlinkSync(path.join(other, dir), link, "junction");
+      const readState = () => ({
+        entries: fs.readdirSync(root).sort(), hooks: snapshot(other, ""),
+        config: fs.readFileSync(config, "utf8"), yaml: fs.readFileSync(path.join(root, "okf.yml"), "utf8"),
+        docs: snapshot(root),
+      });
+      const before = readState();
+      const strict = runHook(root);
+      const attempts = [[], ["--force"]].map((flags) =>
+        run(root, ["init", "--agent", "all", ...flags], { runtime }));
+      assertNoHookWrites(other, root);
+      assert.equal(strict.status, 1);
+      assert.match(strict.stderr, /linked hook/i);
+      for (const result of attempts) {
+        assert.notEqual(result.status, 0);
+        assert.match(result.stdout + result.stderr, /警告.*リンク/);
+      }
+      assert.match(ok(run(root, ["doctor"], { runtime })), /警告.*リンク/);
+      assert.deepEqual(readState(), before);
+      assert.ok(fs.lstatSync(link).isSymbolicLink());
+    });
+  }
+}
+
+for (const runtime of ["node", "python"]) {
+  test(`implicit init preserves a trailing newline in the Git root (${runtime})`,
+    { skip: process.platform === "win32" }, (t) => {
+      const neighbor = path.join(temp(t), "repo"), root = neighbor + "\n";
+      for (const dir of [neighbor, root]) {
+        fs.mkdirSync(dir);
+        git(dir, "init", "-q");
+      }
+      const [exe, ...args] = runtime === "node"
+        ? [process.execPath, cli] : [python, "-m", "okf_devkit.cli"];
+      const result = spawnSync(exe, [...args, "init", "--agent", "all"],
+        { cwd: root, encoding: "utf8", timeout: 20000 });
+      assert.equal(fs.existsSync(path.join(neighbor, "okf.yml")), false);
+      assert.match(ok(result) + result.stderr, /警告.*改行/);
+      assert.ok(fs.existsSync(path.join(root, "okf.yml")));
+      assert.equal(fs.existsSync(path.join(root, ".codex/hooks.json")), false);
+    });
+}
+
+// Ubuntu CI must execute the PowerShell path. Local Linux installs may lack pwsh.
+const linuxPowerShell = process.platform === "linux" && (process.env.GITHUB_ACTIONS === "true" ||
+  spawnSync("pwsh", ["-Version"]).status === 0);
+
+function copilotPowerShell(root) {
+  const file = path.join(root, ".github/hooks/okf-render.json");
+  return JSON.parse(fs.readFileSync(file, "utf8")).hooks.agentStop[0].powershell;
+}
+
+function pwsh(cwd, ...args) {
+  return spawnSync("pwsh", ["-NoProfile", ...args], {
+    cwd, encoding: "utf8", input: "{}", timeout: 30000,
+  });
+}
+
+function assertPowerShellRefuses(repo, project, neighbor) {
+  const command = copilotPowerShell(project);
+  for (const cwd of [repo, project]) {
+    const script = (name) => path.join(cwd === project ? "." : project, ".okf/hooks", name);
+    const result = pwsh(cwd, "-Command", command);
+    assertNoHookWrites(neighbor, project);
+    assert.equal(ok(result).trim(), "{}");
+    assert.match(result.stderr, /hook unavailable/);
+    const manual = pwsh(cwd, "-File", script("render_hook.ps1"));
+    assertNoHookWrites(neighbor, project);
+    assert.equal(manual.status, 1, manual.stderr);
+    assert.match(manual.stderr, /okf-devkit:/);
+    const adapter = pwsh(cwd, "-File", script("agent_stop.ps1"));
+    assertNoHookWrites(neighbor, project);
+    assert.equal(ok(adapter).trim(), "{}");
+    assert.match(adapter.stderr, /okf-devkit:/);
+  }
+}
+
+for (const runtime of ["node", "python"]) {
+  test(`Linux PowerShell refuses a Git root renamed with trailing CR (${runtime})`,
+    { skip: !linuxPowerShell }, (t) => {
+      const parent = temp(t), original = path.join(parent, "initial");
+      const neighbor = path.join(parent, "repo"), renamed = neighbor + "\r";
+      for (const root of [original, neighbor]) {
+        fs.mkdirSync(root);
+        git(root, "init", "-q");
+        hookFixture(path.join(root, "app"), runtime);
+      }
+      fs.renameSync(original, renamed);
+      assertPowerShellRefuses(renamed, path.join(renamed, "app"), path.join(neighbor, "app"));
+    });
+
+  test(`Linux PowerShell refuses literal backslashes without disabling sh (${runtime})`,
+    { skip: !linuxPowerShell }, (t) => {
+      const repo = temp(t), project = path.join(repo, "outer\\inner");
+      const neighbor = path.join(repo, "outer/inner");
+      git(repo, "init", "-q");
+      hookFixture(neighbor, runtime);
+      const output = hookFixture(project, runtime);
+      assertPowerShellRefuses(repo, project, neighbor);
+      assert.match(output, /警告.*バックスラッシュ.*PowerShell/);
+      assert.match(ok(run(project, ["doctor"], { runtime })), /警告.*バックスラッシュ.*PowerShell/);
+      // Node's ESM loader rejects a physical module path containing %5C.
+      // Keep the CLI outside that path, as with a linked npm installation.
+      const modules = path.join(project, "node_modules");
+      fs.renameSync(modules, path.join(repo, "node_modules"));
+      fs.symlinkSync(path.join(repo, "node_modules"), modules);
+      const [exe, args] = completionCommands(project)[2];
+      const result = spawnSync(exe, args, { cwd: repo, encoding: "utf8", timeout: 30000 });
+      assert.equal(ok(result).trim(), "{}");
+      assert.equal(result.stderr, "");
+      assert.ok(fs.existsSync(path.join(project, "_site/index.html")));
+      assertNoHookWrites(neighbor);
+    });
+}

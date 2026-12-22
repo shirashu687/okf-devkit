@@ -177,7 +177,9 @@ def install_legacy_exports(ns: dict) -> None:
             if (candidate / ns['CONFIG_FILENAME']).is_file():
                 return candidate
         try:
-            out = ns['subprocess'].run(['git', 'rev-parse', '--show-toplevel'], cwd=str(here), capture_output=True, text=True, check=True).stdout.strip()
+            # Preserve whitespace and CR in path names, including a trailing LF.
+            raw = ns['subprocess'].run(['git', 'rev-parse', '--show-toplevel'], cwd=str(here), capture_output=True, check=True).stdout
+            out = os.fsdecode(raw.removesuffix(b'\n'))
             if out:
                 return ns['Path'](out).resolve()
         except Exception:

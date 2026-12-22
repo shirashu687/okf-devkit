@@ -20,12 +20,12 @@
 | IMP-0010 | 観測 | 2026-10-03 | 1 | automated checks | 低 | Issue #9のshared log追記で新しい日付を末尾に置き、lint L8 warn1を検出した。 | 既存日付の降順を追記前に確認する候補 | OKF logの手動更新 | lintのL8と新規日付の位置を照合 | 未定（試行未開始） | 日付を先頭へ移して再lint error0/warn0。[Issue #9記録](state/journal/issue-9-repo-stop-hook.md)。恒久採用は未判断。 |
 | IMP-0012 | 観測 | 2026-10-03 | 2 | automated checks | 低 | Issue21の新規比較fixtureにroot indexがなく失敗し、新規文書Actor語彙にlint警告が出た。 | fixture前提と既存テストscript対象を明示する候補 | 新規HTML表示テスト・OKF文書 | npm test/compatで追加名と件数、lint error0/warn0を確認 | 未定（試行なし） | [Issue21 worklog](state/journal/issue-21-backlog-progress.md)と[Issue #9記録](state/journal/issue-9-repo-stop-hook.md)。2026-10-04に実HTML hook fixtureの必須config不足を追加観測。修正確認済み、恒久採用なし。 |
 | IMP-0001 | 観測 | 2026-09-06 | 1 | automated checks | 中 | T-0004の作業記録に、検査スクリプトの期待文言不一致による初回2回の失敗と、期待条件修正後の再実行成功が記録されている。 | 未定（期待条件を対象文書と同期する方法と、失敗履歴を保持する負担を次回同形式の検証で確認） | okf-devkitの文書契約・検証プローブ | 同形式の検証で、期待条件の不一致と再試行を対象版・出力つきで比較する | 未定（試行未開始） | T-0004 worklogから得た実作業の観測要約と根拠参照のみ。演習の入力・出力は保存していない。試行・改善効果・採用承認なし。 |
-| IMP-0005 | 観測 | 2026-09-10 | 8 | automated checks | 中 | Node追加の初回検証でPowerShell文字コード・symlink起動を検出し、レビューでPythonのみ導入済みのhook優先順位回帰を検出した。 | 導入状態ごとの起動経路を互換テストへ含める候補 | 複数ランタイムのCLI/hookの実行環境 | Pythonのみ・Nodeのみ・開発checkoutとnpm依存の有無を分けて成功と終了値を確認 | 未定（改善試行は未開始） | [B-0007 worklog](state/journal/B-0007-node-runtime.md)。Issue #34 と #61 では、意図した実行先が継承された環境変数に左右されるケースを修正。恒久ルール採用・改善効果は未判定。 |
+| IMP-0005 | 観測 | 2026-09-10 | 9 | automated checks | 中 | Node追加の初回検証でPowerShell文字コード・symlink起動を検出し、レビューでPythonのみ導入済みのhook優先順位回帰を検出した。 | 導入状態ごとの起動経路を互換テストへ含める候補 | 複数ランタイムのCLI/hookの実行環境 | Pythonのみ・Nodeのみ・開発checkoutとnpm依存の有無を分けて成功と終了値を確認 | 未定（改善試行は未開始） | [B-0007 worklog](state/journal/B-0007-node-runtime.md)。Issue #34 と #61 では、意図した実行先が継承された環境変数に左右されるケースを修正。恒久ルール採用・改善効果は未判定。 |
 | IMP-0004 | 観測 | 2026-09-07 | 3 | automated checks | 中 | タスク単位の変更宣言を含む統合PRで、異なる比較元・重複・PR全体の未宣言によりCIがテスト前に停止した。 | 未定（今回のCI修正後、同様の統合で保持と検査を再確認する） | okf-devkitのタスク履歴を含むPR変更検査 | 同じPR base/headで宣言範囲・全対象・CI結果を比較する | 未定（改善試行は未開始） | 根拠: [PR #2 CI修正worklog](state/journal/PR-0002-ci-declarations.md)。本件修正と別プロジェクトへの改善効果・採用は区別する。Issue #58で保護対象へのrename旧名宣言漏れを検出・修正（[記録](state/journal/issue-58-layout.md)）。 |
 | IMP-0003 | 観測 | 2026-09-06 | 1 | information access | 中 | 指定された `.venv\Scripts\python.exe` が通常権限ではプロセス起動に失敗し、同じ既存テストを昇格環境で再試行する必要があった。 | 未定（開始時の起動可否確認、実行不能の記録、許可された再試行の負担を次回Windows作業で比較） | okf-devkit Windowsローカルの既存テスト実行 | 通常権限と許可された再試行の対象版・終了状態・負担を記録して比較する。権限設定は変更しない | 未定（試行未開始） | 初回は実行不能、同じコマンドの昇格再試行は成功。環境改善効果・採用承認なし。根拠: 本worklogの `project-required` と再試行履歴。 |
 | IMP-0009 | 観測 | 2026-10-03 | 4 | coding standards / review | 低 | Issue #11の独立reviewでlog接頭辞・commit参照不足とNode起動検知範囲の説明差を検出した。 | log書式とAPI保証範囲をreview時に現物照合する候補 | CLI変更の利用者文書・層別log | 独立二軸reviewと最終diffで文書契約を照合 | 未定（試行未開始） | Issue #83 と #102 で CLI の振る舞いと文書の差を追加観測。根拠と対処は詳細を参照。 |
 | IMP-0014 | 観測 | 2026-10-03 | 1 | coding standards / review | 高 | 旧生成物退避の独立reviewで復元hash・receipt原子的保存とpartialcopy識別の不足を検出した。 | 障害境界ごとの復旧証拠を実装と注入テストで照合する候補 | Python/Node render cleanup | copy/unlink/receipt/restore各失敗で原本保持と記録を照合 | 未定（試行未開始） | [cleanup worklog](state/journal/issue-17-output-cleanup.md)。公開前に本件修正、恒久採用なし。 |
-| IMP-0015 | 観測 | 2026-10-03 | 2 | automated checks | 高 | Windows の別表記で、文字列比較と実ディレクトリの同一性が食い違った。 | OS のパス別名と実体の同一性を CLI で照合する候補 | render cleanup と外部コードソースのルート境界 | 同じ実体を指す別表記と、別のディレクトリを指すパスを用意して CLI の判定を確認 | 未定（試行未開始） | [cleanup worklog](state/journal/issue-17-output-cleanup.md)・[Issue #61 worklog](state/journal/issue-61.md)。個別に修正し、恒久採用なし。 |
+| IMP-0015 | 観測 | 2026-10-03 | 4 | automated checks | 高 | Windows の別表記で、文字列比較と実ディレクトリの同一性が食い違った。 | OS のパス別名と実体の同一性を CLI で照合する候補 | render cleanup、外部コードソース、終了 hook のルート境界 | 同じ実体を指す別表記と、別のディレクトリを指すパスを用意して CLI の判定を確認 | 未定（試行未開始） | [cleanup worklog](state/journal/issue-17-output-cleanup.md)・[Issue #61 worklog](state/journal/issue-61.md)。個別に修正し、恒久採用なし。 |
 
 ## 採用済み
 
@@ -50,6 +50,8 @@
 
 
 ### IMP-0005
+
+- 2026-12-22、独立事象9。PR #125 のレビューで Git 差分の全角空白名を Python だけが除外した。NUL 区切り要素の空白除去が原因。未追跡時とコミット後の両 CLI の `check` 終了値・未カバー表示を実 Git で比較した。根拠は [#123 / #124 作業記録](state/journal/issue-123-124.md)。観測を継続。
 
 - 2026-11-29、独立事象8: Issue #78 後続のレビューで、重複した `blocked_by` を Node.js 版は拒否し、Python 版は後の値を使うため、着手可能一覧が一致しなかった。後続機能の YAML 読み取りで重複キーを拒否し、比較テストに追加した。同レビューで判明した並行編集の循環は、両 CLI で同じロックを使って検証から保存まで直列化し、同時実行を比較テストに含めた。既存の検証境界を使い、恒久ルールや試行は追加しない。根拠は [Issue #78 後続 worklog](state/journal/issue-78-backlog-relationships.md)。
 
@@ -199,7 +201,11 @@
 
 ### IMP-0015
 
-- 初回2026-10-03、独立発生2回。receipt故障のIMP-0014とは症状・適用範囲が異なるため別ID。mainと未統合npmに同IDなしを確認。
+- 2026-12-22、独立事象4。PR #125 第2回レビューで、Linux の PowerShell 独自の行末処理とパス区切りの変換により、手動または生成コマンドから隣へ出力した。第1回の sh と異なる実行経路。両 CLI の Linux 互換テストで pwsh の生成コマンド・手動実行・双方の出力先を照合し、通常配置での成功も検査する。根拠は [#123 / #124 作業記録](state/journal/issue-123-124.md)。観測を継続。
+
+- 2026-12-22、独立事象3。PR #125 のレビューで、末尾改行が消えるコマンド置換と内部リンクの解決で別プロジェクトが出力先になった。誤書き込みのため高。生成設定と手動経路の両方で、意図した対象と取り違える対象のどちらにも書かないことを検査した。根拠は [#123 / #124 作業記録](state/journal/issue-123-124.md)。試行・恒久採用なし。
+
+- 初回2026-10-03、独立発生4回。receipt故障のIMP-0014とは症状・適用範囲が異なるため別ID。mainと未統合npmに同IDなしを確認。
 - 事実・根拠: [cleanup worklog](state/journal/issue-17-output-cleanup.md)。011ae5eのCI確認中、親の追加点検でWindowsのdocs/DOCSや末尾dot/spaceが別lexical rootでも同じ実ディレクトリを指し、新出力を旧生成物として退避し得ることを確認。独立reviewもP1と確認。
 - 原因仮説: パスのlexical比較とOS実体の同一性の差が初期fixtureに含まれなかった可能性。Node拒否fixtureのsnapshotもdocsだけを既定対象としていたため、old/new生成物まで確認するよう拡大した。
 - 候補・重要度: automated checks / 高。旧新の分離という安全条件に直結する。OS固有の別名、同一実体、manifestの大小文字重複をCLI check/実行双方と全fixture snapshotで検証する候補。

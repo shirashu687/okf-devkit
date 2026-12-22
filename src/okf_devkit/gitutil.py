@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import errno
+import hashlib
 import os
 import posixpath
 import re
@@ -168,7 +169,16 @@ def _consume_change(tokens: list[str], i: int, out: list[tuple[str, str]], *, li
     return i + 2
 
 
-def parse_porcelain_z(out: str) -> list[str]:
+def project_prefix(run: GitRunner) -> str:
+    """Porcelain paths always start at the worktree root, even with a pathspec."""
+    code, out = run("rev-parse", "--show-prefix")
+    prefix = out.removesuffix("\n")
+    if code or not out.endswith("\n") or (prefix and not prefix.endswith("/")):
+        raise OkfError("git rev-parse --show-prefix に失敗しました")
+    return prefix
+
+
+def parse_porcelain_z(out: str, *, prefix: str = "") -> list[str]:
     """`git status --porcelain -z` を解析する（rename は新旧の両方を返す）。"""
     tokens = out.split("\0")
     paths: list[str] = []
@@ -181,14 +191,14 @@ def parse_porcelain_z(out: str) -> list[str]:
         xy = rec[:2]
         path = rec[3:] if len(rec) > 3 else ""
         if path:
-            paths.append(path.replace("\\", "/"))
+            paths.append(path)
         if "R" in xy or "C" in xy:
             if i + 1 < len(tokens) and tokens[i + 1]:
-                paths.append(tokens[i + 1].replace("\\", "/"))
+                paths.append(tokens[i + 1])
             i += 2
         else:
             i += 1
-    return paths
+    return [p[len(prefix):].replace("\\", "/") for p in paths if p.startswith(prefix)]
 
 
 def path_commit_times(root: Path, cache: CommitTimesCache, *, runner: GitRunner | None = None, revision: str | None = None) -> dict[str, str]:
@@ -196,7 +206,7 @@ def path_commit_times(root: Path, cache: CommitTimesCache, *, runner: GitRunner 
 
     `git log -1 -- <paths>` をパス集合ごとに呼ぶ方式だと、パス数が増えるほど
     git プロセスが増え、引数上限で切り捨てる必要も出てくる。ここでは
-    1 回の `git log --name-only -z` から全件の対応表を作る。
+    1 回の `git log --name-status -z` から全件の対応表を作る。
     """
     run = runner if runner is not None else partial(git, root)
     current_root = root.resolve()
@@ -207,6 +217,8 @@ def path_commit_times(root: Path, cache: CommitTimesCache, *, runner: GitRunner 
         args = ["log", "-z", "--pretty=format:@@@%cI", "--name-status"]
         if revision is not None:
             args += ["--first-parent", "--diff-merges=first-parent", "--root", "--no-renames", revision, "--"]
+        else:
+            args += ["--relative", "--no-renames"]
         code, out = run(*args)
         if code != 0 and revision is not None:
             raise OkfError("git log に失敗しました")
@@ -431,6 +443,8 @@ def collect_commits(root: Path, rev_range: str | None, exclude: str | None = Non
         if rev_range and rev_range.startswith("-"):
             raise OkfError("不正なリビジョン範囲です")
         args += ["--root", "--diff-merges=first-parent", "--no-renames"]
+    else:
+        args += ["--relative", "--no-renames"]
     args.append(rev_range if rev_range else "HEAD")
     if exclude:
         args.append(f"^{exclude}")
@@ -481,27 +495,29 @@ def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, req
             )
         code, out = run("merge-base", ref, "HEAD")
         merge_base = out.strip() if code == 0 else ""
+        relative = [] if require_history else ["--relative"]
         if merge_base:
             # 移動元・移動先を個別に層判定するため、削除と追加に分ける。
-            code, out = run("diff", "--name-only", "-z", "--no-renames", merge_base, "HEAD")
+            code, out = run("diff", "--name-only", "-z", "--no-renames", *relative, merge_base, "HEAD")
         elif require_history:
             raise OkfError(f"共通祖先を特定できませんでした（base: {base}）")
         else:
             # 履歴が交わらない（shallow / 別ルート）ときは直接比較にフォールバック
-            code, out = run("diff", "--name-only", "-z", "--no-renames", ref)
+            code, out = run("diff", "--name-only", "-z", "--no-renames", *relative, ref)
         if code != 0:
             raise OkfError(f"git diff に失敗しました（base: {base}）")
-        paths.update(p.replace("\\", "/") for p in out.split("\0") if p.strip())
+        paths.update(p.replace("\\", "/") for p in out.split("\0") if p)
     elif require_history:
         raise OkfError("外部ソースにコミットがありません")
     else:
         print("[okf affected] コミットがまだないため、作業ツリーの変更のみを対象にします。",
               file=sys.stderr)
 
-    code, out = run("status", "--porcelain", "-z", "--untracked-files=all")
+    prefix = "" if require_history else project_prefix(run)
+    code, out = run("status", "--porcelain", "-z", "--untracked-files=all", "--", ".")
     if code != 0:
         raise OkfError("git status に失敗しました")
-    paths.update(parse_porcelain_z(out))
+    paths.update(parse_porcelain_z(out, prefix=prefix))
     return sorted(paths)
 
 
@@ -512,9 +528,12 @@ def gate_state_dir(root: Path, *, runner: GitRunner | None = None) -> Path:
     「変更が無ければ即終了」が機能しなくなるため git ディレクトリ配下に置く。
     """
     run = runner if runner is not None else partial(git, root)
-    code, out = run("rev-parse", "--git-path", "okf-gate")
-    if code == 0 and out.strip():
-        path = Path(out.strip())
+    code, out = run("rev-parse", "--git-path", "okf-gate", "--show-prefix")
+    directory, _, prefix = out.removesuffix("\n").partition("\n")
+    if code == 0 and directory:
+        path = Path(directory)
+        if prefix:
+            path /= hashlib.sha256(prefix.encode("utf-8")).hexdigest()
         if not path.is_absolute():
             path = root / path
         return path
@@ -523,7 +542,7 @@ def gate_state_dir(root: Path, *, runner: GitRunner | None = None) -> Path:
 
 def _has_local_changes(root: Path, *, runner: GitRunner | None = None) -> bool:
     run = runner if runner is not None else partial(git, root)
-    code, out = run("status", "--porcelain")
+    code, out = run("status", "--porcelain", "--", ".")
     if code != 0:
         return True  # git が使えないときは判断できないので処理を続ける
     return bool(out.strip())

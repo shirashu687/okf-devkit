@@ -4,6 +4,7 @@ import {
   compare,
   git,
   matches,
+  projectPrefix,
   read,
   rel,
   resolveCommit,
@@ -75,16 +76,17 @@ export function parseLog(out, count, literalPaths = false) {
   }
   return records;
 }
-export function statusPaths(out) {
+export function statusPaths(out, prefix = "") {
   const tokens = out.split("\0"),
     paths = [];
   for (let i = 0; i < tokens.length; i++) {
     if (!tokens[i]) continue;
-    paths.push(slash(tokens[i].slice(3)));
+    paths.push(tokens[i].slice(3));
     if (/[RC]/.test(tokens[i].slice(0, 2)) && tokens[i + 1])
-      paths.push(slash(tokens[++i]));
+      paths.push(tokens[++i]);
   }
-  return paths;
+  // Porcelain paths are worktree-relative. Scope both sides of every move.
+  return paths.filter((p) => p.startsWith(prefix)).map((p) => slash(p.slice(prefix.length)));
 }
 export function changedPaths(root, base, { requireHistory = false } = {}) {
   const run = requireHistory ? sourceGit : git;
@@ -101,10 +103,11 @@ export function changedPaths(root, base, { requireHistory = false } = {}) {
     if (requireHistory && (rc || !mb.trim()))
       throw new OkfError(`共通祖先を特定できませんでした（base: ${base}）`);
     // Classify the old and new paths independently, even across skipped layers.
+    const relative = requireHistory ? [] : ["--relative"];
     const [diffRc, out] =
       rc === 0
-        ? run(root, "diff", "--name-only", "-z", "--no-renames", mb.trim(), "HEAD")
-        : run(root, "diff", "--name-only", "-z", "--no-renames", ref);
+        ? run(root, "diff", "--name-only", "-z", "--no-renames", ...relative, mb.trim(), "HEAD")
+        : run(root, "diff", "--name-only", "-z", "--no-renames", ...relative, ref);
     if (diffRc) throw new OkfError(`git diff に失敗しました（base: ${base}）`);
     paths.push(...out.split("\0").filter(Boolean).map(slash));
   } else if (requireHistory) {
@@ -114,15 +117,17 @@ export function changedPaths(root, base, { requireHistory = false } = {}) {
       "[okf affected] コミットがまだないため、作業ツリーの変更のみを対象にします。",
     );
   }
+  const prefix = requireHistory ? "" : projectPrefix(root);
   const [rc, out] = run(
     root,
     "status",
     "--porcelain",
     "-z",
     "--untracked-files=all",
+    "--", ".",
   );
   if (rc) throw new OkfError("git status に失敗しました");
-  return [...new Set([...paths, ...statusPaths(out)])].sort(compare);
+  return [...new Set([...paths, ...statusPaths(out, prefix)])].sort(compare);
 }
 export function cmdAffected(b, args, { failUncovered = false } = {}) {
   const source = args.source ?? null;
@@ -223,7 +228,7 @@ export function pathTimes(root, revision = null) {
     "-z",
     "--pretty=format:@@@%cI",
     "--name-status",
-    ...(revision === null ? [] : ["--first-parent", "--diff-merges=first-parent", "--root", "--no-renames", revision, "--"]),
+    ...(revision === null ? ["--relative", "--no-renames"] : ["--first-parent", "--diff-merges=first-parent", "--root", "--no-renames", revision, "--"]),
   );
   if (rc) throw new OkfError("git log に失敗しました");
   for (const rec of parseLog(out, 1, revision !== null))
@@ -308,7 +313,7 @@ export function cmdLog(b, args = {}) {
     "-z",
     "--pretty=format:@@@%H\t%h\t%cs\t%s",
     "--name-status",
-    ...(source === null ? [] : ["--root", "--diff-merges=first-parent", "--no-renames"]),
+    ...(source === null ? ["--relative", "--no-renames"] : ["--root", "--diff-merges=first-parent", "--no-renames"]),
     range,
     ...(baseline ? [`^${baseline}`] : []),
     "--",
