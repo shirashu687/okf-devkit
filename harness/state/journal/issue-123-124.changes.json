@@ -4,7 +4,7 @@
   "base": "f6be68c37a234f6c0999e81d96d73e27ea2f661f",
   "worklog": "harness/state/journal/issue-123-124.md",
   "changes": [
-    {"path": "tests/node/compatibility.test.mjs", "reason": "両 CLI を実 Git で実行し、変更・履歴・鮮度・gate、生成設定からの HTML 出力、旧ラッパーと worktree の境界を検証"},
+    {"path": "tests/node/compatibility.test.mjs", "reason": "両 CLI を実 Git で実行し、変更・履歴・鮮度・gate、生成設定からの HTML 出力、旧ラッパーと worktree の境界、全角空白名、改行と内部リンク経由の誤出力防止を検証"},
     {"path": "tests/test_gitutil.py", "reason": "境界を越す rename の両端と Git 失敗時の例外を検証"}
   ]
 }

@@ -3,6 +3,9 @@
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
 ## 2026-12-22
+- **Update** 初回 init の自動探索で Git ルート名の末尾の空白や改行を保持するようにした。 ([#124](https://github.com/shirashu687/okf-devkit/issues/124), `15aa010`)
+- **Update** init と doctor が改行やリンクを含む危険な hook 配置を警告し、内部リンク経由の初期化を中止するようにした。 ([#124](https://github.com/shirashu687/okf-devkit/issues/124), `5d5207b`)
+- **Update** Python 版でコミット後も全角空白だけのファイル名を検出するようにした。 ([#123](https://github.com/shirashu687/okf-devkit/issues/123), `be8948a`)
 - **Update** init と upgrade で同じプロジェクト相対位置から終了 hook を組み立て、旧ラッパーの混在を検出するようにした。 ([#124](https://github.com/shirashu687/okf-devkit/issues/124), `394eca8`)
 - **Update** Git ルートより下のプロジェクトで、変更候補・履歴・鮮度・sync の判定範囲を揃えた。 ([#123](https://github.com/shirashu687/okf-devkit/issues/123), `daa5a25`)
 

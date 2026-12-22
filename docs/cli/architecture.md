@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-22T05:06:47Z"
+  at: "2026-12-22T05:28:24Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/commands/check.py
@@ -53,7 +53,7 @@ related:
 
 コミット履歴や変更パス、ファイルの更新時刻を調べる処理は `gitutil.py` にある。ローカルでは Git の diff と log は `--relative` で取得し、status の移動元・移動先はそれぞれ `--show-prefix` の範囲に絞って接頭辞を除く。呼び出し元がプロジェクトルートを渡し、`CommitTimesCache` を管理する。`main()` を再度呼ぶと Git の時刻キャッシュを初期化するため、同じリポジトリでも新しいコミットを参照できる。
 
-Python のエントリーポイントは `run()` → `main()`。`build_parser()` が引数を解釈し、`resolve_root()` がプロジェクトルートを決める。`--version` はルート探索前に終了する。`init` は Bundle を作る前に処理し、`doctor` は設定や Bundle の不備も診断する。他のコマンドは Bundle を確認して `cmd_*` に振り分ける。
+Python のエントリーポイントは `run()` → `main()`。`build_parser()` が引数を解釈し、`resolve_root()` がプロジェクトルートを決める。`--version` はルート探索前に終了する。`init` は Bundle を作る前に処理し、`doctor` は設定や Bundle の不備も診断する。両コマンドは hook の配置を検査する。リンク先がプロジェクト内でも別の出力先を選び得るため、`.okf` と `.okf/hooks` はリンクを解決する前に各ディレクトリを調べる。他のコマンドは Bundle を確認して `cmd_*` に振り分ける。
 
 `--help` と各サブコマンドのhelpは引数・用途・実行例を表示し、設定読取やBundle構築より前に終了する。`new --help` はkind一覧、`new doc --help` / `new backlog --help` は各操作の引数を示す。`backlog set --help` は ID と編集項目を示し、`backlog migrate --help` は一件ずつ移行する引数を示す。Python/Nodeのhelpと非書込みを共通入力で検証する。
 
@@ -61,7 +61,7 @@ Python のエントリーポイントは `run()` → `main()`。`build_parser()`
 
 YAML の読み書きは `yamlio.py` に集約している。通常のDoc/frontmatterとBundle/configは `yamlio.parse_yaml` を呼び、現在の `yamlio._pyyaml` がbackendを決める。旧 `cli.parse_yaml` は旧 `cli._pyyaml` を明示backendとして渡す互換アダプターなので、直接呼出しの差替えと通常経路の所有者を区別する。例外・serializer・内蔵parserの旧cli名前は同じ実装を再exportする。
 
-`--root`、`--config` の親、自動探索の順でルートを決める。自動探索は最も近い `okf.yml` を優先し、Git のトップディレクトリへフォールバックする。`Bundle` は `_read_configs()` で同梱設定とプロジェクト設定を別々に読み、`merge_config()` で合成する。明示されたテンプレートの欠落と既定値の未配置を区別できる。旧入口の `load_merged_config()` は合成済みの辞書を返す。辞書は再帰マージし、リストとスカラーは置き換える。
+`--root`、`--config` の親、自動探索の順でルートを決める。自動探索は最も近い `okf.yml` を優先し、Git のトップディレクトリへフォールバックする。Git の出力からはレコードの終端だけを除き、ディレクトリ名の末尾の空白や改行を残す。`Bundle` は `_read_configs()` で同梱設定とプロジェクト設定を別々に読み、`merge_config()` で合成する。明示されたテンプレートの欠落と既定値の未配置を区別できる。旧入口の `load_merged_config()` は合成済みの辞書を返す。辞書は再帰マージし、リストとスカラーは置き換える。
 
 `config.py` の `Bundle` は設定を読み込み、バンドルの Markdown を列挙する。`.repo_root` はプロジェクトルート、`.root` は文書ルートを指す。`doc.py` の `Doc` は frontmatter と本文を読み込む。`index.md`、`log.md`、除外ディレクトリを列挙に含めるかどうかは、各コマンドが指定する。OKF 0.3 かどうかの判定には、バンドルルートの `index.md` の版宣言を使う。
 

@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-22T05:06:47Z"
+  at: "2026-12-22T05:28:24Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
@@ -82,7 +82,7 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 | render | Markdown とアセットから HTML を作る。`--open` は生成先のトップページを開く | 既定は `_site/`。`--output docs` で従来の隣接配置を指定。`--check` / hook 時はブラウザを起動しない |
 | sync | index → log → lint → stale をまとめて実行 | index/log 更新。log失敗は警告で継続し得る。`--gate` は差戻し判定で状態を書き込む |
 
-`init --agent` の起動コマンドには作業ツリー内のプロジェクト位置が入る。既存設定は保持されるので、移動後は同じ登録先を指定した `upgrade --check --agent all` などで差分を確認する。[終了 hook の手順](/agents/completion-hooks.md)
+`init --agent` の起動コマンドには作業ツリー内のプロジェクト位置が入る。初回の自動探索で使う Git ルート名の末尾の改行も含め、パスに改行がある場合は新規登録を省き、`.okf`・`.okf/hooks` がリンクやジャンクションの場合は初期化を中止する。`doctor` でも両方を警告する。既存設定は保持されるので、移動後は同じ登録先を指定した `upgrade --check --agent all` などで差分を確認する。[終了 hook の手順](/agents/completion-hooks.md)
 
 ## 外部 Backlog の選択
 
@@ -95,7 +95,7 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 ## 結果と書き込みの境界
 
 `affected` は対応文書に加えて未カバーパスも読む。`code_globs` がない文書とバンドル外のREADME等は自動逆引きの保証外なので、変更内容から別途確認する。
-ローカルの変更はプロジェクトルート（通常は `okf.yml` の親）を起点にする。たとえば Git の `app/okf.yml` を使う場合、`app/src/main.js` は `src/main.js` として `layer_map` と `code_globs` に照合する。`affected --base` と `check --base` はコミット済みの差分にステージ済み・未ステージ・未追跡の変更を加える。内外をまたぐ移動では内側のパスだけを調べる。`log` と `stale` の履歴もこの範囲に限定する。隣のディレクトリだけが変更されていれば `sync --gate` は書き込み前に終了する。名前付きの外部ソースは引き続きその Git ルートを基準にする。
+ローカルの変更はプロジェクトルート（通常は `okf.yml` の親）を起点にする。たとえば Git の `app/okf.yml` を使う場合、`app/src/main.js` は `src/main.js` として `layer_map` と `code_globs` に照合する。`affected --base` と `check --base` はコミット済みの差分にステージ済み・未ステージ・未追跡の変更を加える。全角空白だけのファイル名も変更として扱う。内外をまたぐ移動では内側のパスだけを調べる。`log` と `stale` の履歴もこの範囲に限定する。隣のディレクトリだけが変更されていれば `sync --gate` は書き込み前に終了する。名前付きの外部ソースは引き続きその Git ルートを基準にする。
 
 初回コミット前は作業ツリーを調べ、`log` は追記をスキップする。`main` がない場合は実在する基準の SHA を `affected --base` へ指定するか、`affected --paths src/main.js` のように変更を渡す。
 `sync` のlogはGitのコミット済み履歴だけを扱う。未コミット変更はlogに記録せず、logの警告・スキップを確認する。index更新や最終exit0からlog追記成功を推定しない。
