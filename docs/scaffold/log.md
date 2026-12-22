@@ -3,6 +3,7 @@
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
 ## 2026-12-22
+- **Update** sh のファイル名起動でシンボリックリンクを拒否する理由を標準エラーに表示する。 ([#127](https://github.com/shirashu687/okf-devkit/issues/127), `a8d7542`)
 - **Update** Git Bash の標準パスから変換ツールを呼び出し、対象の .okf/hooks 内ではファイル名だけの手動起動にも対応した。 ([#127](https://github.com/shirashu687/okf-devkit/issues/127), `a41b7d8`)
 - **Update** Git と Node だけの PATH でも sh の OS 判定に必要な uname を標準検索パスから呼べるようにした。 ([#127](https://github.com/shirashu687/okf-devkit/issues/127), `57f564d`)
 - **Update** Git Bash で記号を含むパスが誤ったディレクトリとして解釈されないよう、CLI に渡すパスにドライブを明示した。 ([#127](https://github.com/shirashu687/okf-devkit/issues/127), `db321b0`)

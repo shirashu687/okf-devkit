@@ -3,6 +3,7 @@
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
 ## 2026-12-22
+- **Update** sh のファイル名起動でシンボリックリンクを拒否する理由を標準エラーに表示する。 ([#127](https://github.com/shirashu687/okf-devkit/issues/127), `a8d7542`)
 - **Update** Git Bash で Git と Node のディレクトリだけを PATH に残した起動と、hooks 内でのファイル名起動を両 CLI で検査する。 ([#127](https://github.com/shirashu687/okf-devkit/issues/127), `1ef54cc`)
 - **Update** Windows 形式の絶対・相対パスを直接渡した sh ラッパーで、対象のプロジェクトに HTML を生成できるようにした。 ([#127](https://github.com/shirashu687/okf-devkit/issues/127), `5b9445f`)
 - **Update** 通常 CI でも配布時と同じ Node 依存を導入して実ラッパーの起動を検査する。 ([#127](https://github.com/shirashu687/okf-devkit/issues/127), `34c719a`)
