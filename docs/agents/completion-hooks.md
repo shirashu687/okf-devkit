@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-22T15:59:36Z"
+  at: "2026-12-22T20:17:28Z"
 code_globs:
   - src/okf_devkit/commands/init.py
   - src/okf_devkit/scaffold/agent-hooks/*
@@ -81,7 +81,9 @@ v0.2.0 で引数なしの初期化を行った場合は `upgrade --check --agent
 sh .okf/hooks/render_hook.sh
 ```
 
-Windows の Git Bash では上のように `/` を使う。Python などから `sh` の引数として `C:\work\app\.okf\hooks\render_hook.sh` や `.okf\hooks\render_hook.sh` を直接渡す場合も、修正版はスクリプトのあるプロジェクトを処理する。空白や記号が含まれる場合もパス全体を1引数にし、シェルのコマンド文字列に埋め込まない。Git Bash では `cygpath` を使って対象と主 worktree のパスを Windows 形式で CLI に渡す。Linux の sh ではバックスラッシュをファイル名の一部として保持する。
+対象の `.okf/hooks` 内で手動実行するときは `sh ./render_hook.sh` または `sh render_hook.sh` を使う。ファイル名だけを指定する場合は、そのディレクトリにある実ファイルを使う。別のディレクトリにコピーしたスクリプトやリンク経由の起動は避ける。
+
+Windows の Git Bash ではプロジェクトから起動する例のように `/` を使う。Python などから `sh` の引数として `C:\work\app\.okf\hooks\render_hook.sh` や `.okf\hooks\render_hook.sh` を直接渡す場合も、修正版はスクリプトのあるプロジェクトを処理する。空白や記号が含まれる場合もパス全体を1引数にし、シェルのコマンド文字列に埋め込まない。Git Bash では `tr` と `cygpath` をシェルの標準検索パスから呼び、対象と主 worktree のパスを Windows 形式で CLI に渡す。変換に失敗したら HTML を生成せずに終了する。Linux の sh ではバックスラッシュをファイル名の一部として保持する。
 
 ```powershell
 powershell -NoProfile -File .okf/hooks/render_hook.ps1
