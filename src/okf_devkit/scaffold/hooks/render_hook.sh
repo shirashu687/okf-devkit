@@ -10,12 +10,10 @@ set -eu
 unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_PREFIX
 # Native Windows callers can pass backslashes to Git Bash. On POSIX they
 # are literal filename characters and may identify a different project.
-script_path=$0
-case "$script_path" in
-  *\\*)
-    case "$(uname -s)" in
-      MINGW*|MSYS*|CYGWIN*) script_path=$(printf '%s' "$0" | tr '\\' '/') || exit 1 ;;
-    esac ;;
+platform=$(uname -s) || exit 1
+case "$platform" in
+  MINGW*|MSYS*|CYGWIN*) script_path=$(printf '%s' "$0" | tr '\\' '/') || exit 1 ;;
+  *) script_path=$0 ;;
 esac
 # Inspect the logical path before following either directory to another project.
 CDPATH= cd -L -- "${script_path%/*}" || exit 1
@@ -43,6 +41,14 @@ common_git_dir=$(CDPATH= cd -P -- "$common_git_dir" && pwd -P) || exit 1
 primary_project=$repo_root
 case "$common_git_dir" in
   */.git) primary_project="${common_git_dir%/*}/${prefix%/}" ;;
+esac
+
+# Git Bash may pass /c/... literally to native runtimes for paths with
+# shell metacharacters. Keep both the output root and dependency path explicit.
+case "$platform" in
+  MINGW*|MSYS*|CYGWIN*)
+    repo_root=$(cygpath -m -- "$repo_root") || exit 1
+    primary_project=$(cygpath -m -- "$primary_project") || exit 1 ;;
 esac
 
 # Node.js のローカルインストール、主ワークツリー、開発チェックアウト。
