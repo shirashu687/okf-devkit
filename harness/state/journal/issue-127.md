@@ -10,7 +10,7 @@ Windows から sh に引数で渡すネイティブ形式は有効だが、ラ�
 
 - 仕様の確認では、元の Windows 絶対パスでの2回の生成と不正な設定時の失敗、相対指定、入れ子、linked worktree、別プロジェクトの無変更、リンク拒否を対象とした。POSIX での同名ディレクトリの混同を避け、既存の改行・引用・PowerShell の検査を維持する。
 - 標準の確認では、通常 CI の Python ジョブに配布時と同じ npm 依存導入を加え、個別結果を表示する。Actions で依存やシェルが欠ければ失敗する。ローカルの Python 単独開発は維持する。保護対象3ファイルを宣言。変更検査は宣言の照合であり、人による承認の代替にはならない。
-- 終了 hook 手順、CI 説明、CLI と scaffold 層の履歴を更新。導入・移行の手順や CLI 引数、ADR、構成、描画仕様の変更はない。既存の履歴を保持し、log の dry-run に対応する4件を手動反映した。
+- 終了 hook 手順、CI 説明、CLI と scaffold 層の履歴を更新。導入・移行の手順や CLI 引数、ADR、構成、描画仕様の変更はない。既存の履歴を保持し、log の dry-run に対応する5件を手動反映した。
 
 ## 検証
 
@@ -27,3 +27,6 @@ retro では配布と通常 CI の依存差による見落としを確認。既�
 ## Windows の追加検証
 
 [最初の修正後の CI](https://github.com/shirashu687/okf-devkit/actions/runs/51101341811) では Python 4ジョブの実ラッパー検査がすべて成功。Linux 互換102件と Windows のジャンクション拒否も成功したが、Windows の入れ子に追加した sh の直接実行で両 CLI が失敗した。記号を含むパスで Git Bash の /c/Users/... が C:\c\Users\... と解釈され、Node は CLI、Python は --root を見つけられなかった。リンク検査の後に Windows 上で対象と主 worktree の両方を cygpath -m でドライブ付きの表記に変換する。テストの入力と期待は変更しない。
+
+
+Linux の Node 単独検査で、Git と Node のディレクトリだけを PATH に入れた場合に uname を見つけられず失敗した。POSIX の command -p で標準の検索パスから取得し、同じ検査で成功した。依存やテスト条件は変更していない。
