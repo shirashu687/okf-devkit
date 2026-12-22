@@ -5,6 +5,14 @@ $ErrorActionPreference = "Stop"
 
 $env:GIT_DIR = $env:GIT_COMMON_DIR = $env:GIT_WORK_TREE = $env:GIT_PREFIX = $null
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+# On Unix pwsh may already have translated a literal backslash to a separator.
+# Check the process directory and raw invocation before using the provider path.
+if ([IO.Path]::DirectorySeparatorChar -eq '/' -and
+    ([Environment]::CurrentDirectory + $PSScriptRoot + $MyInvocation.Statement +
+     ([Environment]::GetCommandLineArgs() -join '')).Contains([char]92)) {
+    [Console]::Error.WriteLine("okf-devkit: ambiguous backslash in PowerShell path")
+    exit 1
+}
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../.."))
 if ($repoRoot.IndexOfAny([char[]](10, 13)) -ge 0) {
     [Console]::Error.WriteLine("okf-devkit: newline in project path")
@@ -26,7 +34,11 @@ Set-Location -LiteralPath $repoRoot
 $prefix = git rev-parse --show-prefix
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $commonGitDir = git rev-parse --git-common-dir
-if ($LASTEXITCODE -ne 0 -or -not $commonGitDir) { exit 1 }
+if ($LASTEXITCODE -ne 0 -or -not $commonGitDir -or $commonGitDir -isnot [string]) { exit 1 }
+if ([IO.Path]::DirectorySeparatorChar -eq '/' -and $commonGitDir.Contains([char]92)) {
+    [Console]::Error.WriteLine("okf-devkit: ambiguous backslash in Git directory")
+    exit 1
+}
 if (-not [IO.Path]::IsPathRooted($commonGitDir)) {
     $commonGitDir = Join-Path $repoRoot $commonGitDir
 }

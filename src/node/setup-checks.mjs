@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Bundle, OkfError, git, inside, isMap, read, rel, splitCodeGlob } from "./core.mjs";
-import { agentSettings, linkedHookDir, scaffoldPlan } from "./scaffold.mjs";
+import { agentSettings, linkedHookDir, powerShellPathWarning, scaffoldPlan } from "./scaffold.mjs";
 
 const packageManifest = new URL("../../package.json", import.meta.url);
 export const packageVersion = () => JSON.parse(read(fileURLToPath(packageManifest))).version;
@@ -75,6 +75,8 @@ export function cmdDoctor(root, config) {
     console.log("設定 / layer_map: 要確認 (" + error.message + ")");
   }
   if (/[\r\n]/.test(root)) console.log("警告: パスに改行があるため hook は利用できません。");
+  const warning = powerShellPathWarning(root);
+  if (warning) console.log(warning);
   const linked = linkedHookDir(root);
   if (linked) console.log(`警告: ${linked} がリンクのため hook は利用できません。`);
   for (const [name, file] of agentSettings)

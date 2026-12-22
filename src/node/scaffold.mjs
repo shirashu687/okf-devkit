@@ -233,6 +233,11 @@ export function scaffoldPlan(repo, args, layers = parseLayers(args.layer), { com
   return { plan, bundle, runner, agents, hasNodeDeps, prefix };
 }
 
+export function powerShellPathWarning(root) {
+  if (process.platform !== "win32" && root.includes("\\"))
+    return "警告: パスにバックスラッシュがあるため PowerShell の hook は利用できません。配置を変更し、設定を更新してください。";
+}
+
 export function linkedHookDir(root) {
   return [".okf", ".okf/hooks"].find((dir) =>
     fs.lstatSync(path.join(root, dir), { throwIfNoEntry: false })?.isSymbolicLink());
@@ -241,6 +246,8 @@ export function linkedHookDir(root) {
 export function cmdInit(repo, args) {
   const linked = linkedHookDir(repo);
   if (linked) throw new OkfError(`警告: ${linked} がリンクのため初期化を中止しました。`);
+  const warning = powerShellPathWarning(repo);
+  if (warning) console.error(warning);
   const newline = /[\r\n]/.test(repo);
   if (newline)
     console.error("警告: パスに改行があるため hook は利用できません。新規登録を省きます。");

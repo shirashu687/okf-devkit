@@ -2360,12 +2360,16 @@ for (const runtime of ["node", "python"]) {
     function launch([exe, args, shell = false], cwd) {
       const result = spawnSync(exe, args, {
         shell, cwd, input: "{}", encoding: "utf8", timeout: 30000, windowsHide: true,
-        env: { ...process.env, PSExecutionPolicyPreference: "Bypass", PYTHONIOENCODING: "utf-8" },
+        env: {
+          ...process.env, PSExecutionPolicyPreference: "Bypass", PYTHONIOENCODING: "utf-8",
+          ...(exe === "pwsh" ? { PATH: path.dirname(python) + path.delimiter + process.env.PATH } : {}),
+        },
       });
       assert.equal(ok(result).trim(), "{}");
       return result.stderr;
     }
     const commands = completionCommands(root);
+    if (linuxPowerShell) commands.push(["pwsh", ["-NoProfile", "-Command", copilotPowerShell(root)]]);
     for (const cwd of [root, repo]) {
       for (const command of commands) {
         assert.equal(launch(command, cwd), "");
@@ -2375,6 +2379,11 @@ for (const runtime of ["node", "python"]) {
       }
     }
     const target = path.join(linked, prefix);
+    if (linuxPowerShell) {
+      assert.equal(launch(commands.at(-1), linked), "");
+      assert.match(fs.readFileSync(page(target), "utf8"), /Inner/);
+      fs.unlinkSync(page(target));
+    }
     assert.equal(launch(commands[0], linked), "");
     assert.match(fs.readFileSync(page(target), "utf8"), /Inner/);
     assert.equal(fs.existsSync(page(root)), false);
@@ -2533,5 +2542,77 @@ for (const runtime of ["node", "python"]) {
       assert.match(ok(result) + result.stderr, /警告.*改行/);
       assert.ok(fs.existsSync(path.join(root, "okf.yml")));
       assert.equal(fs.existsSync(path.join(root, ".codex/hooks.json")), false);
+    });
+}
+
+// Ubuntu CI must execute the PowerShell path. Local Linux installs may lack pwsh.
+const linuxPowerShell = process.platform === "linux" && (process.env.GITHUB_ACTIONS === "true" ||
+  spawnSync("pwsh", ["-Version"]).status === 0);
+
+function copilotPowerShell(root) {
+  const file = path.join(root, ".github/hooks/okf-render.json");
+  return JSON.parse(fs.readFileSync(file, "utf8")).hooks.agentStop[0].powershell;
+}
+
+function pwsh(cwd, ...args) {
+  return spawnSync("pwsh", ["-NoProfile", ...args], {
+    cwd, encoding: "utf8", input: "{}", timeout: 30000,
+  });
+}
+
+function assertPowerShellRefuses(repo, project, neighbor) {
+  const command = copilotPowerShell(project);
+  for (const cwd of [repo, project]) {
+    const script = (name) => path.join(cwd === project ? "." : project, ".okf/hooks", name);
+    const result = pwsh(cwd, "-Command", command);
+    assertNoHookWrites(neighbor, project);
+    assert.equal(ok(result).trim(), "{}");
+    assert.match(result.stderr, /hook unavailable/);
+    const manual = pwsh(cwd, "-File", script("render_hook.ps1"));
+    assertNoHookWrites(neighbor, project);
+    assert.equal(manual.status, 1, manual.stderr);
+    assert.match(manual.stderr, /okf-devkit:/);
+    const adapter = pwsh(cwd, "-File", script("agent_stop.ps1"));
+    assertNoHookWrites(neighbor, project);
+    assert.equal(ok(adapter).trim(), "{}");
+    assert.match(adapter.stderr, /okf-devkit:/);
+  }
+}
+
+for (const runtime of ["node", "python"]) {
+  test(`Linux PowerShell refuses a Git root renamed with trailing CR (${runtime})`,
+    { skip: !linuxPowerShell }, (t) => {
+      const parent = temp(t), original = path.join(parent, "initial");
+      const neighbor = path.join(parent, "repo"), renamed = neighbor + "\r";
+      for (const root of [original, neighbor]) {
+        fs.mkdirSync(root);
+        git(root, "init", "-q");
+        hookFixture(path.join(root, "app"), runtime);
+      }
+      fs.renameSync(original, renamed);
+      assertPowerShellRefuses(renamed, path.join(renamed, "app"), path.join(neighbor, "app"));
+    });
+
+  test(`Linux PowerShell refuses literal backslashes without disabling sh (${runtime})`,
+    { skip: !linuxPowerShell }, (t) => {
+      const repo = temp(t), project = path.join(repo, "outer\\inner");
+      const neighbor = path.join(repo, "outer/inner");
+      git(repo, "init", "-q");
+      hookFixture(neighbor, runtime);
+      const output = hookFixture(project, runtime);
+      assertPowerShellRefuses(repo, project, neighbor);
+      assert.match(output, /警告.*バックスラッシュ.*PowerShell/);
+      assert.match(ok(run(project, ["doctor"], { runtime })), /警告.*バックスラッシュ.*PowerShell/);
+      // Node's ESM loader rejects a physical module path containing %5C.
+      // Keep the CLI outside that path, as with a linked npm installation.
+      const modules = path.join(project, "node_modules");
+      fs.renameSync(modules, path.join(repo, "node_modules"));
+      fs.symlinkSync(path.join(repo, "node_modules"), modules);
+      const [exe, args] = completionCommands(project)[2];
+      const result = spawnSync(exe, args, { cwd: repo, encoding: "utf8", timeout: 30000 });
+      assert.equal(ok(result).trim(), "{}");
+      assert.equal(result.stderr, "");
+      assert.ok(fs.existsSync(path.join(project, "_site/index.html")));
+      assertNoHookWrites(neighbor);
     });
 }

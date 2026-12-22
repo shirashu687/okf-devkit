@@ -11,7 +11,7 @@ from ..code_sources import split_code_glob
 from ..config import Bundle
 from ..errors import OkfError
 from ..fsutil import read_text, rel_posix
-from .init import AGENT_SETTINGS, linked_hook_dir, scaffold_plan
+from .init import AGENT_SETTINGS, linked_hook_dir, scaffold_plan, warn_powershell_path
 
 
 def _report_hook(root: Path, name: str, file: str) -> str:
@@ -95,6 +95,7 @@ def cmd_doctor(root: Path, config: Path | None) -> int:
         print(f"設定 / layer_map: 要確認 ({exc})")
     if re.search(r"[\r\n]", str(root)):
         print("警告: パスに改行があるため hook は利用できません。")
+    warn_powershell_path(root)
     linked = linked_hook_dir(root)
     if linked:
         print(f"警告: {linked} がリンクのため hook は利用できません。")

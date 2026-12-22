@@ -207,6 +207,11 @@ def scaffold_plan(repo_root: Path, args, *, layers=None, scaffold_dir: Path | No
     return plan, bundle_root, runner, agents, has_node_deps, prefix
 
 
+def warn_powershell_path(root: Path) -> None:
+    if os.name != "nt" and "\\" in str(root):
+        print("警告: パスにバックスラッシュがあるため PowerShell の hook は利用できません。配置を変更し、設定を更新してください。")
+
+
 def linked_hook_dir(root: Path) -> str | None:
     for directory in (".okf", ".okf/hooks"):
         try:
@@ -225,6 +230,7 @@ def cmd_init(repo_root: Path, args, *, scaffold_dir: Path | None = None, scaffol
     linked = linked_hook_dir(repo_root)
     if linked:
         raise OkfError(f"警告: {linked} がリンクのため初期化を中止しました。")
+    warn_powershell_path(repo_root)
     newline = re.search(r"[\r\n]", str(repo_root))
     if newline:
         print("警告: パスに改行があるため hook は利用できません。新規登録を省きます。")

@@ -2,11 +2,15 @@ try {
   $ErrorActionPreference = 'Stop';
   $env:GIT_DIR = $env:GIT_COMMON_DIR = $env:GIT_WORK_TREE = $env:GIT_PREFIX = $null;
   [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false);
+  $posix = [IO.Path]::DirectorySeparatorChar -eq '/';
+  $origin = [Environment]::CurrentDirectory;
+  if ($posix -and ($origin.IndexOfAny([char[]](10, 13, 92)) -ge 0 -or $PWD.ProviderPath -cne $origin)) { throw 'ambiguous working directory' };
   $root = git rev-parse --show-toplevel 2>$null;
   if ($LASTEXITCODE -ne 0 -or -not $root -or $root -isnot [string]) { throw 'git root unavailable' };
   $prefix = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{PREFIX}}'));
   $project = $root + '/' + $prefix;
   if ($project.IndexOfAny([char[]](10, 13)) -ge 0) { throw 'newline in project path' };
+  if ($posix -and ($project.Contains([char]92) -or -not ($origin + '/').StartsWith($root.TrimEnd('/') + '/', [StringComparison]::Ordinal))) { throw 'ambiguous project path' };
   $actual = git -C $project rev-parse --show-prefix 2>$null;
   if ($LASTEXITCODE -ne 0 -or [string]$actual -cne $prefix) { throw 'wrong project' };
   $dir = $root;
