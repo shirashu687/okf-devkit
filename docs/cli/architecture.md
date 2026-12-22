@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-22T04:56:45Z"
+  at: "2026-12-22T05:06:47Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/commands/check.py
@@ -85,7 +85,7 @@ YAML の読み書きは `yamlio.py` に集約している。通常のDoc/frontma
 
 ## エラーと hook
 
-通常の `OkfError` は標準エラーへ表示し exit 1。`sync --gate` は初回のlint errorでexit 2、同じerror集合の再検出ではexit 0になり得る。終了値だけをlint合格判定にしない。gate の状態はGit の `okf-gate` 配下で worktree とプロジェクトごとに分け（Git の保存先を取得できない場合は一時領域）、セッション識別子と指摘の fingerprint を使う。HTML の Stop hook 入口は `render --hook` で、成功時は空の JSON を返す。
+通常の `OkfError` は標準エラーへ表示し exit 1。`sync --gate` は初回のlint errorでexit 2、同じerror集合の再検出ではexit 0になり得る。終了値だけをlint合格判定にしない。gate の状態はGit の `okf-gate` 配下で worktree とプロジェクトごとに分け（Git の保存先を取得できない場合は一時領域）、セッション識別子と指摘の fingerprint を使う。生成した終了 hook は Git の作業ツリー内の相対位置で起動先を選び、ラッパーからプロジェクトを `--root` で渡す。HTML の Stop hook 入口は `render --hook` で、成功時は空の JSON を返す。
 
 Node の独立実装と対応範囲は [Node ランタイム](/cli/node-runtime.md) を参照する。
 

@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-14T11:00:13Z"
+  at: "2026-12-22T05:06:47Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/node/*.mjs
@@ -91,7 +91,7 @@ Copy-Item node_modules/okf-devkit/src/okf_devkit/scaffold/hooks/render_hook.ps1 
 Copy-Item node_modules/okf-devkit/src/okf_devkit/scaffold/hooks/render_hook.sh .okf/hooks/render_hook.sh
 ```
 
-POSIXでは `cp` で同じ2ファイルをコピーする。探索順はローカルnpmパッケージ、主ワークツリーのnpmパッケージ、従来のPython経路、開発チェックアウト。
+POSIXでは `cp` で同じ2ファイルをコピーする。Git ルートより下のプロジェクトは生成した設定の起動コマンドも更新する。ラッパーは自身の `.okf/hooks/` の2階層上にある `okf.yml` を確認し、すべての CLI にそのプロジェクトを `--root` で渡す。linked worktree で主 worktree の依存を使う場合も、同じ相対位置から実行環境だけを借りる。探索順はローカルnpmパッケージ、主ワークツリーのnpmパッケージ、従来のPython経路、開発チェックアウト。
 開発チェックアウトは `src/okf_devkit/defaults.yml` がある場合だけ候補にする。npm依存が未導入でも既存Python環境を優先して利用できる。
 hook実行時にnpmレジストリへアクセスしない。Windows PowerShell 5.1でもUTF-8 BOMなしのhookを読めるよう、ps1のソースはASCIIで記述する。
 

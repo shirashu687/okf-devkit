@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-12T00:04:37Z"
+  at: "2026-12-22T05:06:47Z"
 code_globs:
   - src/okf_devkit/commands/init.py
   - src/okf_devkit/scaffold/agent-hooks/*
@@ -38,66 +38,22 @@ init は `.okf/hooks/render_hook.sh` / `.ps1` を配置する。対応版では 
 | Codex | `.codex/hooks.json` | `Stop`（Windows は PowerShell） |
 | Copilot | `.github/hooks/okf-render.json` | `agentStop` |
 
-上記の設定ファイルが存在する場合は、`init --force` でも上書き・自動マージせず、対象パスを表示する。既存ファイルに別のhookや設定がある場合は、以下の構造を既存の `hooks` オブジェクトに追加する。既存のイベント配列がある場合はその配列へ要素を追加し、同じ `hooks` キーを二重に作らない。実際に使うエージェントだけ設定する。
+既存の設定ファイルは `init --force` でも上書き・自動マージしない。既存の登録を更新するときは [更新と復旧の手順](/agents/upgrade-existing-okf.md#v030-導入済みの終了-hook-を更新する) に従う。
 
-Claude Code の `Stop` 配列へ追加する要素。macOS / Linux では Bash と Git を使う。
+### Git ルートより下で使う
 
-```json
-{
-  "hooks": [
-    {
-      "type": "command",
-      "command": "repo=$(git rev-parse --show-toplevel 2>/dev/null); if [ -n \"$repo\" ] && sh \"$repo/.okf/hooks/agent_stop.sh\" >/dev/null; then :; else echo 'okf-devkit: hook unavailable' >&2; fi; printf '{}\\n'",
-      "shell": "bash",
-      "timeout": 30,
-      "statusMessage": "OKFドキュメントのHTMLを生成中"
-    }
-  ]
-}
+この修正を含む版では、Git の作業ツリー内でプロジェクトごとに初期化する。たとえば `app/` に移動してから次を実行する。初回はまだ `okf.yml` がないので `--root .` で作成先を明示する。
+
+```sh
+okf --root . init --agent claude --layer 'app=src/**'
+okf index --write
+okf upgrade --check --agent claude
 ```
 
-Windows では PowerShell と Git を使う。既存設定の `Stop` 配列には次の要素を追加する。
-
-```json
-{
-  "hooks": [
-    {
-      "type": "command",
-      "command": "try { $ErrorActionPreference = 'Stop'; $root = git rev-parse --show-toplevel 2>$null; if ($LASTEXITCODE -ne 0 -or -not $root) { throw 'git root unavailable' }; & (Join-Path $root '.okf/hooks/agent_stop.ps1'); if ($LASTEXITCODE -ne 0) { throw 'hook failed' } } catch { [Console]::Error.WriteLine('okf-devkit: hook unavailable'); [Console]::Out.WriteLine('{}'); exit 0 }",
-      "shell": "powershell",
-      "timeout": 30,
-      "statusMessage": "OKFドキュメントのHTMLを生成中"
-    }
-  ]
-}
-```
-
-Codex の `Stop` 配列へ追加する要素:
-
-```json
-{
-  "hooks": [
-    {
-      "type": "command",
-      "command": "repo=$(git rev-parse --show-toplevel 2>/dev/null); if [ -n \"$repo\" ] && sh \"$repo/.okf/hooks/agent_stop.sh\" >/dev/null; then :; else echo 'okf-devkit: hook unavailable' >&2; fi; printf '{}\\n'",
-      "commandWindows": "powershell -NoProfile -Command \"try { $ErrorActionPreference = 'Stop'; $root = git rev-parse --show-toplevel 2>$null; if ($LASTEXITCODE -ne 0 -or -not $root) { throw 'git root unavailable' }; & (Join-Path $root '.okf/hooks/agent_stop.ps1'); if ($LASTEXITCODE -ne 0) { throw 'hook failed' } } catch { [Console]::Error.WriteLine('okf-devkit: hook unavailable'); [Console]::Out.WriteLine('{}'); exit 0 }\"",
-      "timeout": 60
-    }
-  ]
-}
-```
-
-Copilot の `agentStop` 配列へ追加する要素（ファイルに `"version": 1` が必要）:
-
-```json
-{
-  "type": "command",
-  "bash": "repo=$(git rev-parse --show-toplevel 2>/dev/null); if [ -n \"$repo\" ] && sh \"$repo/.okf/hooks/agent_stop.sh\" >/dev/null; then :; else echo 'okf-devkit: hook unavailable' >&2; fi; printf '{}\\n'",
-  "powershell": "try { $ErrorActionPreference = 'Stop'; $root = git rev-parse --show-toplevel 2>$null; if ($LASTEXITCODE -ne 0 -or -not $root) { throw 'git root unavailable' }; & (Join-Path $root '.okf/hooks/agent_stop.ps1'); if ($LASTEXITCODE -ne 0) { throw 'hook failed' } } catch { [Console]::Error.WriteLine('okf-devkit: hook unavailable'); [Console]::Out.WriteLine('{}'); exit 0 }",
-  "cwd": ".",
-  "timeoutSec": 60
-}
-```
+- 起動コマンドは初期化時に Git ルートからの相対位置を記録する。パスの UTF-8 バイトを sh では printf 用の8進表現、PowerShell では Base64 にする。絶対パスやイベント入力を設定に埋め込まない。共有雛形の JSON には置換前の変数があるので、そのまま登録しない。
+- 実行時はカレントディレクトリが属する worktree でその位置のアダプターを呼ぶ。Git ルートや子ディレクトリから起動しても、対象は `app/okf.yml` で、出力は `app/_site/`。親や隣の設定へは切り替えない。設定のコピー先が別のプロジェクトならコマンドを作り直す。プロジェクトの改名や移動後も同様。
+- エージェントがサブディレクトリの設定を自動で発見するかは製品や信頼設定による。読み込み先を確認し、必要なら生成した **対象プロジェクトのイベント要素だけ** を、実際に使う設定の同じイベント配列へ手動で統合する。複数プロジェクトの要素を共通の配列に入れると、それぞれが実行される。
+- Git 内の位置が取得できない場合は警告して新規登録を省く。Git を用意してから対象ディレクトリで同じ `init` を `--force` なしで再実行する。リンクやジャンクションを経由する hook 配置、改行を含むパスは避ける。サブディレクトリで既存ラッパーと雛形に差分がある場合は新規登録を保留し、手動で差分を確認する。
 
 initは `.github/hooks/` の別ファイルや、他エージェントの設定内容を解釈・削除しない。同じ処理の登録が既にある場合や、エージェントが複数形式の設定を読み込む場合は重複して実行され得る。CopilotはClaude互換設定も読む場合があり、Codex互換設定を含む他の読み込み形式も利用する製品版の対応を確認する。必要に応じて使わない登録を手動で外す。
 
@@ -109,7 +65,7 @@ v0.2.0 で引数なしの初期化を行った場合は `upgrade --check --agent
 
 ## 共通処理と終了イベント用アダプター
 
-手動実行はリポジトリ内で以下を使う。成功時は標準出力 `{}` と終了値0、失敗時は非0と診断を返す。hookが使えない環境でも、この終了値をそのまま確認する。
+手動実行は対象の `okf.yml` があるディレクトリで以下を使う。成功時は標準出力 `{}` と終了値0、失敗時は非0と診断を返す。hookが使えない環境でも、この終了値をそのまま確認する。
 
 ```sh
 sh .okf/hooks/render_hook.sh

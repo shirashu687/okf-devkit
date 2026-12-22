@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-22T04:56:45Z"
+  at: "2026-12-22T05:06:47Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - tests/test_ai_operations.py
@@ -97,7 +97,7 @@ okf status --ready
 
 ## コード変更後
 
-`check --base <固定SHA>`（旧版は `affected --base <固定SHA>`）で変更したコードを調べ、`code_globs` が一致する文書の本文を実装と照合する。対応する文書がない変更パス、`code_globs` のない文書、README などバンドル外の文書も確認する。
+`check --base <固定SHA>`（旧版は `affected --base <固定SHA>`）で変更したコードを調べ、`code_globs` が一致する文書の本文を実装と照合する。`--paths` で直接指定するときも、対象プロジェクトから見たファイル名を渡す。対応する文書がない変更パス、`code_globs` のない文書、README などバンドル外の文書も確認する。
 
 外部コードは `okf.yml` の `code_sources` に登録する。反映済み SHA がある場合は `affected --source <ソース名>` で文書と未カバーパスを調べる。基準を明示して調べる場合は `affected --source <ソース名> --base <固定SHA>` を使う。「差分未確認」が出た場合は、対象のチェックアウトと比較対象が手元にあるか確認する。 [外部コードソースの設定](/cli/commands.md)
 

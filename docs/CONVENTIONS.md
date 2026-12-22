@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-22T04:56:45Z"
+  at: "2026-12-22T05:06:47Z"
 code_globs:
   - src/node/backlog*.mjs
   - src/okf_devkit/commands/backlog*.py
@@ -129,6 +129,8 @@ related:
 ## 3. `code_globs` — 更新検知の起点
 
 ワイルドカード走査では `node_modules`、`dist`、`.git` に自動で降りない。根拠にする生成物のディレクトリがある場合は `src/dist/**` のように名前まで明示する。追加の走査除外は、プロジェクトルートを起点とした glob を `okf.yml` の `code_glob_exclude` に指定する。この設定は `lint` と `stale` のファイル走査に適用され、同じパスを直接指定した場合も除外される。
+
+`okf.yml` を Git ルートより下に置く場合も、ローカルの `code_globs` と `layer_map` は同じプロジェクトルートから指定する。
 
 **このドキュメントを導出したコードの場所**を書く独自拡張キー。仕組み全体の起点になるので、コード由来のドキュメントには**必ず書く**。
 

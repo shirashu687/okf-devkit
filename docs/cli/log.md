@@ -3,7 +3,8 @@
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
 ## 2026-12-22
-- **Update** Git ルートより下のプロジェクトで、変更候補・履歴・鮮度・sync の判定範囲を揃えた。 ([#123](https://github.com/shirashu687/okf-devkit/issues/123))
+- **Update** init と upgrade で同じプロジェクト相対位置から終了 hook を組み立て、旧ラッパーの混在を検出するようにした。 ([#124](https://github.com/shirashu687/okf-devkit/issues/124), `394eca8`)
+- **Update** Git ルートより下のプロジェクトで、変更候補・履歴・鮮度・sync の判定範囲を揃えた。 ([#123](https://github.com/shirashu687/okf-devkit/issues/123), `daa5a25`)
 
 ## 2026-12-12
 - **Update** 開発版と公開版の区別、雛形の選択順と移行・復旧手順を明記した。 ([#113](https://github.com/shirashu687/okf-devkit/issues/113))

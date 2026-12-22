@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-22T04:56:45Z"
+  at: "2026-12-22T05:06:47Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
@@ -81,6 +81,8 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 | status | Backlog の進捗集計、または `--ready` で着手可能一覧 | なし。text/json 出力 |
 | render | Markdown とアセットから HTML を作る。`--open` は生成先のトップページを開く | 既定は `_site/`。`--output docs` で従来の隣接配置を指定。`--check` / hook 時はブラウザを起動しない |
 | sync | index → log → lint → stale をまとめて実行 | index/log 更新。log失敗は警告で継続し得る。`--gate` は差戻し判定で状態を書き込む |
+
+`init --agent` の起動コマンドには作業ツリー内のプロジェクト位置が入る。既存設定は保持されるので、移動後は同じ登録先を指定した `upgrade --check --agent all` などで差分を確認する。[終了 hook の手順](/agents/completion-hooks.md)
 
 ## 外部 Backlog の選択
 
