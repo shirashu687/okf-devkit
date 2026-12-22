@@ -2379,6 +2379,19 @@ for (const runtime of ["node", "python"]) {
       }
     }
     const target = path.join(linked, prefix);
+    // Exercise the installed sh wrapper as a native caller would, without shell interpolation.
+    const sh = process.platform === "win32"
+      ? path.resolve(git(repo, "--exec-path"), "../../../bin/sh.exe") : "sh";
+    for (const [cwd, project] of [[repo, root], [linked, target]]) {
+      const script = path.join(project, ".okf/hooks/render_hook.sh");
+      for (const argument of [script, path.relative(cwd, script)]) {
+        assert.equal(launch([sh, [argument]], cwd), "");
+        assert.match(fs.readFileSync(page(project), "utf8"), /Inner/);
+        for (const other of [repo, root, linked, target].filter((dir) => dir !== project))
+          assert.equal(fs.existsSync(page(other)), false);
+        fs.unlinkSync(page(project));
+      }
+    }
     if (linuxPowerShell) {
       assert.equal(launch(commands.at(-1), linked), "");
       assert.match(fs.readFileSync(page(target), "utf8"), /Inner/);

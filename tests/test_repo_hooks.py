@@ -110,12 +110,18 @@ class RepoHookTests(unittest.TestCase):
                     self.assertEqual(proc.stderr, '')
 
     def test_real_common_render_twice_and_failure_remains_strict(self):
-        if not shutil.which('node') or not (ROOT / 'node_modules/markdown-it/package.json').is_file():
+        node_ready = shutil.which('node') and (ROOT / 'node_modules/markdown-it/package.json').is_file()
+        sh = self._shell()
+        powershell = shutil.which('powershell') or shutil.which('pwsh')
+        if os.environ.get('GITHUB_ACTIONS') == 'true':
+            self.assertTrue(node_ready, 'CI must run npm ci before the hook tests')
+            self.assertTrue(sh, 'CI must exercise the sh wrapper')
+            self.assertTrue(powershell, 'CI must exercise the PowerShell wrapper')
+        if not node_ready:
             self.skipTest('Node development runtime/dependencies unavailable; run npm ci first')
         shells = []
-        if self._shell():
-            shells.append((self._shell(), 'sh'))
-        powershell = shutil.which('powershell') or shutil.which('pwsh')
+        if sh:
+            shells.append((sh, 'sh'))
         if powershell:
             shells.append((powershell, 'ps1'))
         if not shells:
@@ -143,8 +149,13 @@ class RepoHookTests(unittest.TestCase):
             for shell, suffix in shells:
                 with self.subTest(shell=suffix):
                     flags = [shell] if suffix == 'sh' else [shell, '-NoProfile', '-File']
-                    for _ in range(2):
-                        proc = subprocess.run(flags + [str(hooks / f'render_hook.{suffix}')], cwd=folder, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=25)
+                    script = hooks / f'render_hook.{suffix}'
+                    # Keep the two native absolute invocations, including Windows backslashes.
+                    paths = [str(script)] * 2
+                    if suffix == 'sh':
+                        paths.extend([str(script.relative_to(folder)), '.okf/hooks/render_hook.sh'])
+                    for argument in paths:
+                        proc = subprocess.run(flags + [argument], cwd=folder, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=25)
                         self.assertEqual(proc.returncode, 0, proc.stderr)
                         self.assertEqual(proc.stdout.strip(), '{}')
                         self.assertTrue((folder / '_site/index.html').is_file())
