@@ -22,7 +22,10 @@ if [ "$script_path" = render_hook.sh ]; then
     */.okf/hooks) ;;
     *) echo "okf-devkit: run render_hook.sh from .okf/hooks" >&2; exit 1 ;;
   esac
-  [ -f ./render_hook.sh ] && [ ! -L ./render_hook.sh ] || exit 1
+  [ -f ./render_hook.sh ] && [ ! -L ./render_hook.sh ] || {
+    echo "okf-devkit: render_hook.sh must be a regular file (symlinks are refused)" >&2
+    exit 1
+  }
   script_path=./render_hook.sh
 fi
 # Inspect the logical path before following either directory to another project.

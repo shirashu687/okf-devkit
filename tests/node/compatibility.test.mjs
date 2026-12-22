@@ -2430,6 +2430,17 @@ for (const runtime of ["node", "python"]) {
     assert.match(fs.readFileSync(page(target), "utf8"), /Inner/);
     assert.equal(fs.existsSync(page(root)), false);
     assert.equal(fs.existsSync(page(linked)), false);
+    if (process.platform !== "win32") {
+      const hooks = path.join(target, ".okf/hooks");
+      const file = path.join(hooks, "render_hook.sh");
+      fs.unlinkSync(page(target));
+      fs.unlinkSync(file);
+      fs.symlinkSync(path.join(root, ".okf/hooks/render_hook.sh"), file);
+      const result = spawnSync(sh, ["render_hook.sh"], { cwd: hooks, encoding: "utf8", timeout: 30000 });
+      assert.equal(result.status, 1, result.stderr);
+      for (const dir of [repo, root, linked, target]) assert.equal(fs.existsSync(page(dir)), false);
+      assert.match(result.stderr, /render_hook\.sh must be a regular file .*symlink/);
+    }
     fs.renameSync(path.join(root, "okf.yml"), path.join(root, "saved.yml"));
     assert.match(launch(commands[0], repo), /failed|unavailable/);
     assert.equal(fs.existsSync(page(root)), false);
