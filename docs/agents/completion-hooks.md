@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-22T15:48:12Z"
+  at: "2026-12-22T15:59:36Z"
 code_globs:
   - src/okf_devkit/commands/init.py
   - src/okf_devkit/scaffold/agent-hooks/*
@@ -81,7 +81,7 @@ v0.2.0 で引数なしの初期化を行った場合は `upgrade --check --agent
 sh .okf/hooks/render_hook.sh
 ```
 
-Windows の Git Bash では上のように `/` を使う。Python などから `sh` の引数として `C:\work\app\.okf\hooks\render_hook.sh` や `.okf\hooks\render_hook.sh` を直接渡す場合も、修正版はスクリプトのあるプロジェクトを処理する。空白や記号が含まれる場合もパス全体を1引数にし、シェルのコマンド文字列に埋め込まない。Linux の sh ではバックスラッシュをファイル名の一部として保持する。
+Windows の Git Bash では上のように `/` を使う。Python などから `sh` の引数として `C:\work\app\.okf\hooks\render_hook.sh` や `.okf\hooks\render_hook.sh` を直接渡す場合も、修正版はスクリプトのあるプロジェクトを処理する。空白や記号が含まれる場合もパス全体を1引数にし、シェルのコマンド文字列に埋め込まない。Git Bash では `cygpath` を使って対象と主 worktree のパスを Windows 形式で CLI に渡す。Linux の sh ではバックスラッシュをファイル名の一部として保持する。
 
 ```powershell
 powershell -NoProfile -File .okf/hooks/render_hook.ps1
