@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-14T09:31:33Z"
+  at: "2026-12-22T04:56:45Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - tests/test_ai_operations.py
@@ -32,7 +32,7 @@ related:
 
 作業前に、対象リポジトリの指示とバンドルの執筆規約を読む。コマンドの引数、書き込み先、終了コードは [コマンド仕様](/cli/commands.md) で確認できる。
 
-例の `okf` は導入済みの CLI に読み替える。ローカルの Node 版ならリポジトリルートから `node node_modules/okf-devkit/node/cli.mjs`、Python 版なら導入済みの環境で `python -m okf_devkit.cli` を使う。対応版の `--version` と `doctor` で起動した CLI と設定を確認できる。`npx okf` は未導入時に別のパッケージを取得する場合がある。利用先にはこのリポジトリの開発用 `harness/` のコピーは不要。
+例の `okf` は導入済みの CLI に読み替える。Git ルートより下に `okf.yml` がある場合はそのディレクトリから実行するか、サブコマンドの前に `--root app` などを付ける。ローカルの Node 版ならプロジェクトルートから `node node_modules/okf-devkit/node/cli.mjs`、Python 版なら導入済みの環境で `python -m okf_devkit.cli` を使う。対応版の `--version` と `doctor` で起動した CLI と設定を確認できる。`npx okf` は未導入時に別のパッケージを取得する場合がある。利用先にはこのリポジトリの開発用 `harness/` のコピーは不要。
 
 | 目的 | 最小経路 | 次に読む |
 | --- | --- | --- |

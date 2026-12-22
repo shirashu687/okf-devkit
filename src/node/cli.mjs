@@ -450,10 +450,12 @@ async function sessionId(args) {
   });
 }
 function bump(root, session, fingerprint) {
-  const [rc, out] = git(root, "rev-parse", "--git-path", "okf-gate");
+  const [rc, out] = git(root, "rev-parse", "--git-path", "okf-gate", "--show-prefix");
+  const [directory, ...rest] = out.replace(/\r?\n$/, "").split(/\r?\n/);
+  const prefix = rest.join("\n");
   const dir =
-    rc === 0 && out.trim()
-      ? path.resolve(root, out.trim())
+    rc === 0 && directory
+      ? path.resolve(root, directory, prefix ? createHash("sha256").update(prefix).digest("hex") : "")
       : path.join(os.tmpdir(), "okf-gate");
   const key =
       String(session || "")
@@ -481,7 +483,7 @@ function bump(root, session, fingerprint) {
 async function cmdSync(b, args) {
   const session = args.gate ? await sessionId(args) : null,
     dirty = () => {
-      const [rc, out] = git(b.repo, "status", "--porcelain");
+      const [rc, out] = git(b.repo, "status", "--porcelain", "--", ".");
       return rc !== 0 || !!out.trim();
     };
   if (args.gate && !dirty()) return 0;

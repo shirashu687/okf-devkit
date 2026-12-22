@@ -2222,3 +2222,96 @@ for (const runtime of ["node", "python"]) {
     assert.match(snapshot(b)["docs/backlog/B-0001-original.md"], /state: done/);
   });
 }
+
+for (const runtime of ["node", "python"]) {
+  test(`project Git paths in a nested worktree (${runtime})`, (t) => {
+    const repo = temp(t), other = temp(t), prefix = " 日本語 app";
+    const root = path.join(repo, prefix);
+    fs.mkdirSync(root);
+    git(repo, "init", "-qb", "main");
+    const call = (...args) => run(root, args, { runtime });
+    ok(call("init", "--layer", "api=src/**"));
+    init(other);
+    fs.appendFileSync(path.join(root, "okf.yml"),
+      '\ncode_sources:\n  - name: ext\n    path_env: TEST_OTHER\n    path: missing\n');
+    put(root, "docs/api/local.md", document());
+    put(root, "docs/api/ext.md", document().replace("[src/**]", '["ext:src/**"]'));
+    put(root, "src/main.js", "main");
+    put(root, "src/to move.js", "out");
+    put(root, "src/old.js", "in project");
+    put(repo, prefix + "2/src/main.js", "in");
+    git(repo, "add", ".");
+    git(repo, "commit", "-qm", "initial");
+    put(root, "src/main.js", "new");
+    git(repo, "commit", "-qam", "change app");
+    put(repo, prefix + "2/src/sibling.js", "other");
+    git(repo, "add", ".");
+    git(repo, "commit", "-qm", "sibling only");
+    const expected = /docs\/api\/local\.md\s+<- src\/main\.js/;
+    const changed = ok(call("affected", "--base", "HEAD~2"));
+    assert.match(changed, expected);
+    assert.doesNotMatch(changed, /sibling|未カバー/);
+    assert.match(call("check", "--base", "HEAD~2").stdout, expected);
+    assert.match(ok(call("affected", "--paths", "src/main.js")), expected);
+    assert.doesNotMatch(ok(call("affected", "--paths", prefix + "/src/main.js")), expected);
+    assert.match(ok(call("stale")), /outdated/);
+    assert.match(ok(call("log", "--layer", "api", "--dry-run")), /change app/);
+    assert.doesNotMatch(ok(call("log", "--layer", "shared", "--dry-run")), /sibling only|change app/);
+    assert.notEqual(call("affected", "--base", "missing").status, 0);
+
+    git(other, "add", ".");
+    git(other, "commit", "-qm", "initial");
+    put(other, "src/external.js", "external");
+    const external = ok(run(root, ["affected", "--source", "ext", "--base", "HEAD"],
+      { runtime, env: { TEST_OTHER: other } }));
+    assert.match(external, /docs\/api\/ext\.md\s+<- src\/external.js/);
+    assert.doesNotMatch(external, /local.md/);
+
+    const linked = path.join(temp(t), "linked");
+    git(repo, "worktree", "add", "-q", "--detach", linked);
+    assert.match(ok(run(path.join(linked, prefix), ["affected", "--base", "HEAD~2"], { runtime })), expected);
+    put(repo, prefix + "2/src/dirty.js", "new");
+    put(repo, prefix + "2/src/sibling.js", "edited");
+    assert.match(ok(call("affected", "--base", "HEAD~1")), /変更パスがありません/);
+    const before = snapshot(root);
+    assert.equal(ok(call("sync", "--gate", "--session-id", "test")), "");
+    assert.deepEqual(snapshot(root), before);
+
+    git(repo, "mv", prefix + "/src/to move.js", prefix + "2/out.js");
+    git(repo, "mv", prefix + "2/src/main.js", prefix + "/src/流入.js");
+    git(root, "mv", "src/old.js", "src/new.js");
+    put(root, "src/追加 ファイル.js", "untracked");
+    put(root, "src/main.js", "unstaged");
+    const checkMoves = (output) => {
+      for (const name of ["to move", "流入", "old", "new"])
+        assert.ok(output.includes(`src/${name}.js`), output);
+      assert.doesNotMatch(output, /日本語 app|sibling|dirty|out\.js|未カバー/);
+    };
+    for (const renames of ["true", "false"]) {
+      git(repo, "config", "status.renames", renames);
+      const staged = ok(call("affected", "--base", "HEAD"));
+      checkMoves(staged);
+      assert.match(staged, /src\/追加 ファイル.js/);
+      assert.match(staged, /src\/main.js/);
+    }
+    git(repo, "commit", "-qm", "move both ways");
+    checkMoves(ok(call("affected", "--base", "HEAD~1")));
+    assert.match(ok(call("log", "--layer", "api", "--dry-run")), /move both ways/);
+    assert.doesNotMatch(ok(call("log", "--layer", "shared", "--dry-run")), /move both ways/);
+    assert.match(call("sync", "--gate", "--session-id", "test").stdout, /index/);
+  });
+
+  test(`sync gate isolates identical errors in sibling projects (${runtime})`, (t) => {
+    const repo = temp(t);
+    git(repo, "init", "-qb", "main");
+    for (const name of ["one", "two"]) {
+      const root = path.join(repo, name);
+      fs.mkdirSync(root);
+      ok(run(root, ["init", "--layer", "api=src/**"], { runtime }));
+      put(root, "docs/api/error.md", document().replace("Reference", "BadType"));
+      const gate = () => run(root, ["sync", "--gate", "--session-id", "same"], { runtime });
+      assert.equal(gate().status, 2);
+      ok(gate());
+    }
+  });
+}

@@ -98,3 +98,19 @@ class GitUtilTest(OkfTestCase):
             self.assertTrue(cli._has_local_changes())
         with patch.object(cli, "git", return_value=(0, "")):
             self.assertFalse(cli._has_local_changes())
+
+    def test_project_status_scopes_each_rename_path_and_fails_closed(self):
+        def runner(*args):
+            if args == ("rev-parse", "--show-prefix"):
+                return 0, "app/\n"
+            if args[0] == "status":
+                return 0, "R  app2/out\0app/old\0R  app/new\0app2/in\0"
+            return 0, "HEAD\n" if args[0] == "merge-base" else ""
+
+        self.assertEqual(["new", "old"], gitutil.changed_paths(self.repo, "HEAD", runner=runner))
+        for failure in ("--show-prefix", "diff", "status"):
+            def failing(*args):
+                return (128, "") if failure in args else runner(*args)
+
+            with self.assertRaises(cli.OkfError, msg=failure):
+                gitutil.changed_paths(self.repo, "HEAD", runner=failing)
