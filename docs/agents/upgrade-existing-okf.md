@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-22T10:15:13Z"
+  at: "2026-12-22T10:55:44Z"
 code_globs:
   - src/node/scaffold.mjs
   - src/node/runtime.mjs
@@ -33,7 +33,7 @@ related:
 公開済みの v0.3.0 の生成コマンドとラッパーは Git ルートを使う。`app/okf.yml` のような配置では親のプロジェクトを処理するおそれがある。パッケージを更新しても既存の設定やスクリプトは変わらない。
 
 1. 対象の OKF 登録だけを一時停止する。現在の固定版、manifest と lockfile、`.okf/hooks/`、各製品の設定（未追跡のものを含む）を作業ツリー外に退避する。登録先と独自編集を確認し、他の hook は残す。
-2. 修正を含む固定版を選び、対象プロジェクトで `okf doctor` と `okf upgrade --check --agent claude,codex,copilot` を実行する。製品名は実際の登録先だけに絞る。配布前はレビュー済みの完全 SHA を使い、版番号だけで判断しない。`doctor` の「登録あり」は設定の存在しか示さない。パスに改行や POSIX のバックスラッシュがある場合や、`.okf`・`.okf/hooks` がリンクやジャンクションの場合は、旧コマンドの実行やリンク先への上書きを避ける。退避先の内容とリンクの参照元を確認し、通常のディレクトリと改行のないパスを用意してから次に進む。
+2. [v0.3.1](/project/releases/v0.3.1.md) など修正を含む固定版を選び、対象プロジェクトで `okf doctor` と `okf upgrade --check --agent claude,codex,copilot` を実行する。製品名は実際の登録先だけに絞る。配布前はレビュー済みの完全 SHA を使い、版番号だけで判断しない。`doctor` の「登録あり」は設定の存在しか示さない。パスに改行や POSIX のバックスラッシュがある場合や、`.okf`・`.okf/hooks` がリンクやジャンクションの場合は、旧コマンドの実行やリンク先への上書きを避ける。退避先の内容とリンクの参照元を確認し、通常のディレクトリと改行のないパスを用意してから次に進む。
 3. **別の空ディレクトリ** で `git init` し、本番と同じ相対位置（例は `app/`）を作る。その中で修正版の CLI を絶対パス等で指定し、`okf --root . init --agent claude` のように必要な製品を選ぶ。Claude 用は実行先と同じ OS で生成する。実プロジェクトでの `init --force` は使わない。
 4. 生成した `.okf/hooks/render_hook.sh` と `.ps1`、`agent_stop.sh` と `.ps1` の差分を確認し、独自編集を残して反映する。[各製品の設定](/agents/completion-hooks.md) は既存の `hooks` にある OKF 用の `Stop` または `agentStop` 要素だけを置換する。Codex の `commandWindows`、Copilot の `powershell` も含める。別の登録やキーを消さず、同じ処理を重複登録しない。
 5. 対象で厳格なラッパーを手動実行した後、設定内のコマンドを読み、対応するシェルで対象ディレクトリと Git ルートから直接実行する。標準エラーと対象の `_site/index.html` の内容や更新日時、親・隣・別 worktree が未変更であることを確認する。`{}` と終了値 0 だけでは成功を判断できない。製品で変更内容を再確認してから再有効化する。実イベントの発火確認は別に行う。

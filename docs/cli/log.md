@@ -3,6 +3,7 @@
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
 ## 2026-12-22
+- **Update** Node.js と Python の配布版を 0.3.1 に揃え、[Git ルートより下のプロジェクトの変更検知と終了 hook の修正](/project/releases/v0.3.1.md)を収録した。 ([#125](https://github.com/shirashu687/okf-devkit/pull/125), `b00946f`)
 - **Update** POSIX でバックスラッシュを含むプロジェクトの PowerShell の制約を init と doctor が警告するようにした。 ([#124](https://github.com/shirashu687/okf-devkit/issues/124), `05d476d`)
 - **Update** 初回 init の自動探索で Git ルート名の末尾の空白や改行を保持するようにした。 ([#124](https://github.com/shirashu687/okf-devkit/issues/124), `15aa010`)
 - **Update** init と doctor が改行やリンクを含む危険な hook 配置を警告し、内部リンク経由の初期化を中止するようにした。 ([#124](https://github.com/shirashu687/okf-devkit/issues/124), `5d5207b`)

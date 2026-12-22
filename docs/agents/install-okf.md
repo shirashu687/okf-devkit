@@ -7,7 +7,7 @@ status: draft
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-22T10:15:13Z"
+  at: "2026-12-22T15:16:25Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - README.md
@@ -63,7 +63,7 @@ related:
 
 ## 配布状況と導入経路
 
-[GitHub Releases](https://github.com/shirashu687/okf-devkit/releases) で [v0.3.0 の変更点](/project/releases/v0.3.0.md) と対応するプレリリース、配布ファイル3点を確認してから導入する。公開前は [v0.2.0](https://github.com/shirashu687/okf-devkit/releases/tag/v0.2.0) またはレビュー済みの完全 Git SHA を使う。v0.2.0 は `check`、`init --templates`、外部 Backlog の登録、判断本文の検索に未対応。
+[GitHub Releases](https://github.com/shirashu687/okf-devkit/releases) で [v0.3.1 の変更点](/project/releases/v0.3.1.md) と対応するプレリリース、配布ファイル3点を確認してから導入する。公開前は [v0.3.0](https://github.com/shirashu687/okf-devkit/releases/tag/v0.3.0) またはレビュー済みの完全 Git SHA を使う。Git ルートより下のプロジェクトでは v0.3.0 が変更を見落としたり親の終了 hook を呼んだりするため、修正を含む版と [更新手順](/agents/upgrade-existing-okf.md) を使う。
 
 ### Node の版を選ぶ
 
@@ -106,35 +106,42 @@ Python版やglobal版の `okf` がある場合、解決されたパス・起動�
 
 ### 公開済み tgz
 
-GitHub Release から次の3ファイルを取得する。以下は v0.3.0 公開後の例。空のディレクトリで実行する。別の版では取得 URL、タグが指すコミット、ファイル名、チェックサムもその版のものに切り替える。
+GitHub Release から次の3ファイルを取得する。以下は v0.3.1 公開後の例。空のディレクトリで実行する。別の版では取得 URL、タグが指すコミット、ファイル名、チェックサムもその版のものに切り替える。
 
 ```powershell
 # 新しい空の取得ディレクトリで実行
-$assetBase = "https://github.com/shirashu687/okf-devkit/releases/download/v0.3.0"
-foreach ($assetName in @("okf-devkit-0.3.0.tgz", "release-manifest.json", "SHA256SUMS")) {
+$assetBase = "https://github.com/shirashu687/okf-devkit/releases/download/v0.3.1"
+foreach ($assetName in @("okf-devkit-0.3.1.tgz", "release-manifest.json", "SHA256SUMS")) {
     Invoke-WebRequest "$assetBase/$assetName" -OutFile $assetName
 }
-$releaseManifest = Get-Content release-manifest.json -Raw | ConvertFrom-Json
-Get-FileHash okf-devkit-0.3.0.tgz,release-manifest.json -Algorithm SHA256
+Get-FileHash okf-devkit-0.3.1.tgz,release-manifest.json -Algorithm SHA256 |
+    ForEach-Object { "{0}  {1}" -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path) }
 Get-Content SHA256SUMS
-$releaseManifest
+"tgz (bytes) = {0}" -f (Get-Item -LiteralPath okf-devkit-0.3.1.tgz).Length
+Get-Content release-manifest.json -Raw
 ```
 
-manifest の repository は `shirashu687/okf-devkit`、tag は `v0.3.0`、version は `0.3.0`。commit は `git ls-remote https://github.com/shirashu687/okf-devkit.git "refs/tags/v0.3.0^{}"` で確認した注釈付きタグの完全コミット SHA と照合する。tgz の名前・サイズ・SHA-256 を manifest と比較し、tgz と manifest の SHA-256 を `SHA256SUMS` と照合する。POSIX では `sha256sum -c SHA256SUMS` を使える。すべて一致した場合のみ進む。
+manifest の repository は `shirashu687/okf-devkit`、tag は `v0.3.1`、version は `0.3.1`。次のコマンドでタグを確認する。末尾が `^{}` の行があればその SHA を、なければ `refs/tags/v0.3.1` の行の SHA を manifest の commit と照合する。出力がなければ導入を止める。
 
-旧版に戻す場合、v0.2.0 の commit は `e746572adce24f3c9f252e9ecdfdd54dc6ba9b32`、`okf-devkit-0.2.0.tgz` の SHA-256 は `4fd544e0926cd22357a8a06e5334549dcc9d66bd9aaaddfe1c6ac16a1caed6dd`。旧版の3ファイルを別の空ディレクトリで照合する。
+```sh
+git ls-remote --tags https://github.com/shirashu687/okf-devkit.git "refs/tags/v0.3.1" "refs/tags/v0.3.1^{}"
+```
 
-照合した tgz を導入先からアクセスできる共有可能な位置に置く。次は導入先ルートの `vendor/okf-devkit-0.3.0.tgz` をそのまま使う例で、既存のパッケージマネージャーの行を実行する。
+tgz のファイル名・バイト数・SHA-256 を manifest の `files[0]` の `name`・`size`・`sha256` と比較する。先頭2行の SHA-256 全64桁とファイル名を `SHA256SUMS` の各行と照合する。POSIX では `sha256sum -c SHA256SUMS` を使える。すべて一致した場合のみ進む。
+
+旧版に戻す場合、v0.3.0 の commit は `4d9cd6cc5e846f54450a6347c35def35de63ee9a`、`okf-devkit-0.3.0.tgz` の SHA-256 は `1b71808ddb147d2c98fd1413dec3e3dc767da5902c438b3ea5963496d8695a3c`。v0.2.0 の commit は `e746572adce24f3c9f252e9ecdfdd54dc6ba9b32`、`okf-devkit-0.2.0.tgz` の SHA-256 は `4fd544e0926cd22357a8a06e5334549dcc9d66bd9aaaddfe1c6ac16a1caed6dd`。旧版の3ファイルを別の空ディレクトリで照合する。
+
+照合した tgz を導入先からアクセスできる共有可能な位置に置く。次は導入先ルートの `vendor/okf-devkit-0.3.1.tgz` をそのまま使う例で、既存のパッケージマネージャーの行を実行する。
 
 ```bash
 # npm
-npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.3.0.tgz"
+npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.3.1.tgz"
 # pnpm
-pnpm add --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.3.0.tgz"
+pnpm add --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.3.1.tgz"
 # Yarn Classic (1.x)
-yarn add --dev --exact --ignore-scripts "./vendor/okf-devkit-0.3.0.tgz"
+yarn add --dev --exact --ignore-scripts "./vendor/okf-devkit-0.3.1.tgz"
 # Yarn 4
-yarn add --dev --exact --mode=skip-build "okf-devkit@file:./vendor/okf-devkit-0.3.0.tgz"
+yarn add --dev --exact --mode=skip-build "okf-devkit@file:./vendor/okf-devkit-0.3.1.tgz"
 ```
 
 既存の lockfile からの再導入には npm の `npm ci --ignore-scripts`、pnpm の `pnpm install --frozen-lockfile --ignore-scripts`、Yarn 1 の `yarn install --frozen-lockfile --ignore-scripts`、Yarn 4 の `yarn install --immutable --mode=skip-build` を使う。既存プロジェクトで別途必要な build は導入と分ける。Yarn 4 のオプションは [Yarn の CLI リファレンス](https://yarnpkg.com/cli/install) を参照する。
@@ -156,11 +163,12 @@ npm pack --ignore-scripts
 
 出力された SHA と指定値を照合し、tgz と SHA-256 を記録する。導入先では上記と同じパッケージマネージャーの tgz 手順を使う。
 
-Python 3.11 以上では、v0.3.0 公開後は仮想環境で `python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@v0.3.0"` を使い、`okf --version` を確認する。開発版は同じ仮想環境で `python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@<確認済みの完全SHA>"` を実行する。同じ SHA をチェックアウトして `python -m pip install -e .` で導入する方法もある。
+Python 3.11 以上では、v0.3.1 公開後は仮想環境で `python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@v0.3.1"` を使い、`okf --version` を確認する。開発版は同じ仮想環境で `python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@<確認済みの完全SHA>"` を実行する。同じ SHA をチェックアウトして `python -m pip install -e .` で導入する方法もある。
 
 ```powershell
 # 取得済みファイルの確認。EXPECTED_SHA256との一致を確認してからインストール
-Get-FileHash "C:/approved/path/okf-devkit-VERSION.tgz" -Algorithm SHA256
+Get-FileHash "C:/approved/path/okf-devkit-VERSION.tgz" -Algorithm SHA256 |
+    ForEach-Object { "{0}  {1}" -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path) }
 npm.cmd install --save-dev --save-exact --ignore-scripts "C:/approved/path/okf-devkit-VERSION.tgz"
 ```
 
@@ -203,7 +211,7 @@ node node_modules/okf-devkit/node/cli.mjs render --check
 
 Git ルートより下で新規作成する場合は、修正を含む版で対象のディレクトリへ移動し、初回は `okf --root . init --agent claude` のように作成先を指定する。終了 hook を使う場合は改行のないパスを選び、`.okf` と `.okf/hooks` はリンクやジャンクションにしない。POSIX ではバックスラッシュを含むディレクトリ名も避ける。公開版 v0.3.0 の制約と既存 hook の移行は [更新ガイド](/agents/upgrade-existing-okf.md) を確認する。
 
-使えるオプションは導入した版の `init --help` で確認する。対応版では `--agent codex` のように選んだ製品の設定を新規作成する。v0.3.0 の既定は登録なしで、文書雛形は Backlog のみ配置する。すべての雛形を編集したい場合は `--templates` も指定する。v0.2.0 では全製品が既定なので、登録しない場合は `--agent none` を明示する。`--runner "node node_modules/okf-devkit/node/cli.mjs"` を渡すと、生成する案内の起動表記を揃えられる。
+使えるオプションは導入した版の `init --help` で確認する。対応版では `--agent codex` のように選んだ製品の設定を新規作成する。v0.3.0 以降の既定は登録なしで、文書雛形は Backlog のみ配置する。すべての雛形を編集したい場合は `--templates` も指定する。v0.2.0 では全製品が既定なので、登録しない場合は `--agent none` を明示する。`--runner "node node_modules/okf-devkit/node/cli.mjs"` を渡すと、生成する案内の起動表記を揃えられる。
 
 `init` は既存ファイルをスキップする。`--force` を指定すると既存の生成物を置き換えるが、エージェント設定と `.gitignore` は保持する。導入済みの `okf.yml` や文書、hook は、変更前との差分を見て管理元が分かる箇所だけを更新する。利用者の編集と競合したら、変更を止めて調整する。[既存リポジトリの更新ガイド](/agents/upgrade-existing-okf.md)
 AI設定・終了hookは [終了hook手順](/agents/completion-hooks.md) の製品別対応と信頼を確認し、repo内の承認済み箇所だけを扱う。global hookは変更しない。

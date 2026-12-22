@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "8934246f69766e68f303ed437c624869af9f3685",
+  "worklog": "harness/state/journal/release-v0.3.1.md",
+  "changes": [
+    {"path": "pyproject.toml", "reason": "Python の配布版を 0.3.1 に更新"},
+    {"path": "package.json", "reason": "Node CLI と生成する tgz の版を 0.3.1 に更新"},
+    {"path": "package-lock.json", "reason": "依存関係を維持し、最上位とルートパッケージの版だけを同期"}
+  ]
+}
