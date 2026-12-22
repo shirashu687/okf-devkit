@@ -10,7 +10,8 @@ set -eu
 unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_PREFIX
 # Native Windows callers can pass backslashes to Git Bash. On POSIX they
 # are literal filename characters and may identify a different project.
-platform=$(uname -s) || exit 1
+# A hook may inherit a PATH containing only Git and Node.
+platform=$(command -p uname -s) || exit 1
 case "$platform" in
   MINGW*|MSYS*|CYGWIN*) script_path=$(printf '%s' "$0" | tr '\\' '/') || exit 1 ;;
   *) script_path=$0 ;;
