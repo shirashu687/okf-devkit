@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-22T10:15:13Z"
+  at: "2026-12-22T15:48:12Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
@@ -273,6 +273,8 @@ okf backlog migrate B-0003 --write
 `self-check` は完全な Git 履歴を取得して `okf lint`、`okf index --check`、`okf render --check` を実行する。古い index は差分検査で失敗する。`okf stale` は参考レポートとして表示し、指摘件数の閾値を設けない。warn を失敗扱いにする `lint --strict` は採用していない。
 
 `render --check` は全ページとアセットをメモリ内で生成できるかを検証する。既存 HTML との差分を比較するコマンドではなく、HTML 未生成のクリーン checkout でも使える。生成 HTML を Git に追加する必要はない。通常のテスト・一時バンドル smoke と並行して、実際の docs バンドルを検査する。
+
+通常 CI の Python 3.11 / 3.13 ジョブは、配布時と同様に `npm ci --ignore-scripts` を実行してから Python テストを起動する。実際の HTML を生成する終了 hook の検査では Node.js の依存、sh、PowerShell のいずれかが欠けると Actions 上で失敗する。各テストの実行結果は `Run tests` のログで確認できる。
 
 PR の CI は Ubuntu と Windows の Node.js 24 で `npm run test:release` と `npm run test:package` を実行し、CI が一度作った同一の tgz を両 OS で検証する。移行診断の専用ジョブでは Node.js 22 から CLI を起動し、案内と終了コードを確認する。[タグから公開する手順](/agents/release-node.md)
 
