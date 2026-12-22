@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import re
+import stat
 from functools import partial
 from pathlib import Path
 from ..gitutil import project_prefix, source_git
@@ -206,9 +207,27 @@ def scaffold_plan(repo_root: Path, args, *, layers=None, scaffold_dir: Path | No
     return plan, bundle_root, runner, agents, has_node_deps, prefix
 
 
+def linked_hook_dir(root: Path) -> str | None:
+    for directory in (".okf", ".okf/hooks"):
+        try:
+            info = (root / directory).lstat()
+        except FileNotFoundError:
+            continue
+        # Windows junctions are reparse points even on Python 3.11.
+        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            return directory
+    return None
+
+
 def cmd_init(repo_root: Path, args, *, scaffold_dir: Path | None = None, scaffold_reader=None, writer=None, config_renderer=None) -> int:
     """リポジトリに OKF バンドルと設定一式を生成する。"""
     repo_root = Path(repo_root)
+    linked = linked_hook_dir(repo_root)
+    if linked:
+        raise OkfError(f"警告: {linked} がリンクのため初期化を中止しました。")
+    newline = re.search(r"[\r\n]", str(repo_root))
+    if newline:
+        print("警告: パスに改行があるため hook は利用できません。新規登録を省きます。")
     plan, bundle_root, runner, agents, has_node_deps, prefix = scaffold_plan(
         repo_root, args, scaffold_dir=scaffold_dir, scaffold_reader=scaffold_reader,
         config_renderer=config_renderer,
@@ -242,7 +261,7 @@ def cmd_init(repo_root: Path, args, *, scaffold_dir: Path | None = None, scaffol
         if (path.exists() or path.is_symlink()) and (preserve or not args.force):
             (skipped_settings if preserve == "settings" else skipped_ignore if preserve == "ignore" else skipped).append(rel)
             continue
-        if legacy and preserve == "settings":
+        if (legacy or newline) and preserve == "settings":
             continue
         if text is None:
             print(f"警告: Git 内の位置を確認できないため {rel} の登録を省きました。Git 初期化後に --agent を再指定してください。")

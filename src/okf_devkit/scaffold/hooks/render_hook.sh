@@ -8,8 +8,20 @@ set -eu
 
 # The script owns the project. The invoking directory may be anywhere in this worktree.
 unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_PREFIX
-CDPATH= cd -P -- "${0%/*}/../.." || exit 1
-repo_root=$(pwd -P)
+# Inspect the logical path before following either directory to another project.
+CDPATH= cd -L -- "${0%/*}" || exit 1
+if [ -L "$PWD" ] || [ -L "${PWD%/*}" ]; then
+  echo "okf-devkit: linked hook directory" >&2
+  exit 1
+fi
+# Command substitution around pwd would strip a trailing newline from the path.
+CDPATH= cd -P -- ../.. || exit 1
+repo_root=$PWD
+lf=$(printf '\n.')
+cr=$(printf '\r')
+case "$repo_root" in
+  *"${lf%.}"*|*"$cr"*) echo "okf-devkit: newline in project path" >&2; exit 1 ;;
+esac
 if [ ! -f "$repo_root/okf.yml" ]; then
   echo "okf-devkit: missing project okf.yml" >&2
   exit 1

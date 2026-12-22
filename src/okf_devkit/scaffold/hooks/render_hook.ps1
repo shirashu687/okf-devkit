@@ -6,6 +6,16 @@ $ErrorActionPreference = "Stop"
 $env:GIT_DIR = $env:GIT_COMMON_DIR = $env:GIT_WORK_TREE = $env:GIT_PREFIX = $null
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../.."))
+if ($repoRoot.IndexOfAny([char[]](10, 13)) -ge 0) {
+    [Console]::Error.WriteLine("okf-devkit: newline in project path")
+    exit 1
+}
+foreach ($dir in @($PSScriptRoot, [IO.Path]::GetDirectoryName($PSScriptRoot))) {
+    if ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        [Console]::Error.WriteLine("okf-devkit: linked hook directory")
+        exit 1
+    }
+}
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot "okf.yml") -PathType Leaf)) {
     Write-Error "Cannot find the project's okf.yml."
     exit 1

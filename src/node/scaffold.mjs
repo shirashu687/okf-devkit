@@ -233,7 +233,17 @@ export function scaffoldPlan(repo, args, layers = parseLayers(args.layer), { com
   return { plan, bundle, runner, agents, hasNodeDeps, prefix };
 }
 
+export function linkedHookDir(root) {
+  return [".okf", ".okf/hooks"].find((dir) =>
+    fs.lstatSync(path.join(root, dir), { throwIfNoEntry: false })?.isSymbolicLink());
+}
+
 export function cmdInit(repo, args) {
+  const linked = linkedHookDir(repo);
+  if (linked) throw new OkfError(`警告: ${linked} がリンクのため初期化を中止しました。`);
+  const newline = /[\r\n]/.test(repo);
+  if (newline)
+    console.error("警告: パスに改行があるため hook は利用できません。新規登録を省きます。");
   const { plan, bundle, runner, agents, hasNodeDeps, prefix } = scaffoldPlan(repo, args);
   // Validate the entire plan (including symlinks) before the first write.
   for (const [file] of plan) inside(repo, path.resolve(repo, file));
@@ -259,7 +269,7 @@ export function cmdInit(repo, args) {
     }
     if (exists && (preserve || !args.force))
       (preserve === "settings" ? skippedSettings : preserve === "ignore" ? skippedIgnore : skipped).push(file);
-    else if (legacy && preserve === "settings") continue;
+    else if ((legacy || newline) && preserve === "settings") continue;
     else if (content === null)
       console.error(`警告: Git 内の位置を確認できないため ${file} の登録を省きました。Git 初期化後に --agent を再指定してください。`);
     else {

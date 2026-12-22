@@ -2429,3 +2429,90 @@ for (const runtime of ["node", "python"]) {
     }
   });
 }
+
+function hookFixture(root, runtime) {
+  fs.mkdirSync(root, { recursive: true });
+  const result = run(root, ["init", "--agent", "all", "--site-name", "Fixture"], { runtime });
+  ok(result);
+  ok(run(root, ["index", "--write"], { runtime }));
+  put(root, "node_modules/okf-devkit/node/cli.mjs",
+    `import { main } from ${JSON.stringify(new URL("../../node/cli.mjs", import.meta.url).href)};\n` +
+    'process.exitCode = await main();\n');
+  return result.stdout + result.stderr;
+}
+
+function assertNoHookWrites(...roots) {
+  for (const root of roots) {
+    assert.equal(fs.existsSync(path.join(root, "_site")), false, JSON.stringify(root));
+  }
+}
+
+for (const runtime of ["node", "python"]) {
+  test(`newline project skips registration and refuses manual rendering (${runtime})`,
+    { skip: process.platform === "win32" }, (t) => {
+      const repo = temp(t), neighbor = path.join(repo, "app"), root = neighbor + "\n";
+      git(repo, "init", "-q");
+      hookFixture(neighbor, runtime);
+      const output = hookFixture(root, runtime);
+      const strict = runHook(root);
+      assertNoHookWrites(neighbor, root);
+      assert.equal(strict.status, 1);
+      assert.match(strict.stderr, /newline/);
+      assert.match(output, /警告.*改行/);
+      assert.match(ok(run(root, ["doctor"], { runtime })), /警告.*改行/);
+      for (const file of [".claude/settings.json", ".codex/hooks.json", ".github/hooks/okf-render.json"])
+        assert.equal(fs.existsSync(path.join(root, file)), false);
+    });
+
+  test(`generated sh refuses a renamed newline worktree (${runtime})`,
+    { skip: process.platform === "win32" }, (t) => {
+      const neighbor = path.join(temp(t), "checkout"), root = neighbor + "\n";
+      fs.mkdirSync(neighbor);
+      git(neighbor, "init", "-q");
+      hookFixture(neighbor, runtime);
+      const commands = completionCommands(neighbor);
+      fs.renameSync(neighbor, root);
+      fs.mkdirSync(neighbor);
+      git(neighbor, "init", "-q");
+      hookFixture(neighbor, runtime);
+      for (const [exe, args] of commands) {
+        const result = spawnSync(exe, args, { cwd: root, encoding: "utf8", timeout: 20000 });
+        assertNoHookWrites(neighbor, root);
+        assert.equal(ok(result).trim(), "{}");
+        assert.match(result.stderr, /hook unavailable/);
+      }
+      assert.match(ok(run(root, ["doctor"], { runtime })), /警告.*改行/);
+    });
+
+  for (const dir of [".okf", ".okf/hooks"]) {
+    test(`linked ${dir} blocks init and manual rendering (${runtime})`, (t) => {
+      const repo = temp(t), root = path.join(repo, "app"), other = path.join(root, "other");
+      git(repo, "init", "-q");
+      hookFixture(other, runtime);
+      ok(run(root, ["init", "--site-name", "Existing"], { runtime }));
+      const config = put(root, ".claude/settings.json", '{"custom":true}');
+      const link = path.join(root, dir);
+      fs.renameSync(link, path.join(repo, "original"));
+      fs.symlinkSync(path.join(other, dir), link, "junction");
+      const readState = () => ({
+        entries: fs.readdirSync(root).sort(), hooks: snapshot(other, ""),
+        config: fs.readFileSync(config, "utf8"), yaml: fs.readFileSync(path.join(root, "okf.yml"), "utf8"),
+        docs: snapshot(root),
+      });
+      const before = readState();
+      const strict = runHook(root);
+      const attempts = [[], ["--force"]].map((flags) =>
+        run(root, ["init", "--agent", "all", ...flags], { runtime }));
+      assertNoHookWrites(other, root);
+      assert.equal(strict.status, 1);
+      assert.match(strict.stderr, /linked hook/i);
+      for (const result of attempts) {
+        assert.notEqual(result.status, 0);
+        assert.match(result.stdout + result.stderr, /警告.*リンク/);
+      }
+      assert.match(ok(run(root, ["doctor"], { runtime })), /警告.*リンク/);
+      assert.deepEqual(readState(), before);
+      assert.ok(fs.lstatSync(link).isSymbolicLink());
+    });
+  }
+}
