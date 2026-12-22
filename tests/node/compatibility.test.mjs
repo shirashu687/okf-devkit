@@ -2388,14 +2388,39 @@ for (const runtime of ["node", "python"]) {
     const sh = hookShell(repo);
     for (const [cwd, project] of [[repo, root], [linked, target]]) {
       const script = path.join(project, ".okf/hooks/render_hook.sh");
-      for (const argument of [script, path.relative(cwd, script)]) {
-        assert.equal(launch([sh, [argument]], cwd), "");
+      function checkManual(command, from) {
+        assert.equal(launch(command, from), "");
         assert.match(fs.readFileSync(page(project), "utf8"), /Inner/);
         for (const other of [repo, root, linked, target].filter((dir) => dir !== project))
           assert.equal(fs.existsSync(page(other)), false);
         fs.unlinkSync(page(project));
       }
+      for (const argument of [script, path.relative(cwd, script)])
+        checkManual([sh, [argument]], cwd);
+      if (process.platform === "win32") {
+        // Set PATH inside Git Bash: its launcher may add /usr/bin on startup.
+        const minimal = [
+          'node=$(command -v node) || exit 1',
+          'git=$(command -v git) || exit 1',
+          'export PATH=${node%/*}:${git%/*}',
+          'command -v git >/dev/null && command -v node >/dev/null || exit 1',
+          'if command -v tr || command -v cygpath; then exit 1; fi',
+          'exec /usr/bin/sh "$1"',
+        ].join("\n");
+        for (const [argument, from] of [[script, cwd], [path.relative(cwd, script), cwd],
+          [".okf/hooks/render_hook.sh", project]])
+          checkManual([sh, ["-c", minimal, "sh", argument]], from);
+      }
+      for (const argument of ["./render_hook.sh", "render_hook.sh"])
+        checkManual([sh, [argument]], path.dirname(script));
     }
+    // A bare name outside .okf/hooks must not select the project two levels above it.
+    const misplaced = path.join(root, "other/hooks");
+    fs.mkdirSync(misplaced, { recursive: true });
+    fs.copyFileSync(path.join(root, ".okf/hooks/render_hook.sh"), path.join(misplaced, "render_hook.sh"));
+    const rejected = spawnSync(sh, ["render_hook.sh"], { cwd: misplaced, encoding: "utf8", timeout: 30000 });
+    assert.equal(rejected.status, 1, rejected.stderr);
+    assert.equal(fs.existsSync(page(root)), false);
     if (linuxPowerShell) {
       assert.equal(launch(commands.at(-1), linked), "");
       assert.match(fs.readFileSync(page(target), "utf8"), /Inner/);
