@@ -6,7 +6,7 @@
 
 **AIの基本操作**　初回は `init`、点検は `check`、本文を直したら `sync`。ローカルのタスクは引き続き Markdown の Backlog で管理できます。
 
-> **v0.3.1 への更新**　Git ルートより下に `okf.yml` を置く場合の変更検知と終了 hook を修正しました。v0.3.0 の登録は自動更新されません。旧登録を停止し、設定のコマンドとラッパーを一緒に更新してください。[v0.3.1 の変更点](https://github.com/shirashu687/okf-devkit/blob/8037a87c11f64665890182b4e95ef8d9c10f9f58/docs/project/releases/v0.3.1.md) · [更新と復旧](https://github.com/shirashu687/okf-devkit/blob/8934246f69766e68f303ed437c624869af9f3685/docs/agents/upgrade-existing-okf.md#v030-導入済みの終了-hook-を更新する)
+> **v0.3.2 への更新**　Git ルートより下に `okf.yml` を置く場合の変更検知と終了 hook、Windows の sh 起動を修正しました。v0.3.1 は配布検査で停止した未公開版です。v0.3.0 の登録は自動更新されません。旧登録を停止し、設定のコマンドとラッパーを一緒に更新してください。[v0.3.2 の変更点](https://github.com/shirashu687/okf-devkit/blob/cbb69f4a8f47ba8d5d8b94539102a13aaa4d00aa/docs/project/releases/v0.3.2.md) · [AI への更新依頼文](https://github.com/shirashu687/okf-devkit/blob/1f5e94fe8cfc09b53d571b9cd20d30af63a8baba/docs/agents/upgrade-existing-okf.md#ai-に渡す更新プロンプト) · [更新と復旧](https://github.com/shirashu687/okf-devkit/blob/1f5e94fe8cfc09b53d571b9cd20d30af63a8baba/docs/agents/upgrade-existing-okf.md#v030-導入済みの終了-hook-を更新する)
 
 > **v0.2.0 からの更新**　新規の `init` は製品別の hook を登録せず、文書雛形は Backlog 用だけを配置します。従来の自動導入で全登録・全展開が必要なら `okf init --templates --agent all` を指定してください。既存の文書やタスクの変換は不要です。[変更点](docs/project/releases/v0.3.0.md) · [移行と復旧](docs/agents/upgrade-existing-okf.md)
 
@@ -35,13 +35,13 @@ Node.js 版の導入には npm と Git が必要です。`node --version` で実
 
 **Node.js 本体の更新**　動作要件は `>=24` です。24 系では 2026 年 12 月 9 日の修正を含む **24.24.0 以降の最新パッチ版**を推奨します。tgz を更新しても端末の Node.js は更新されません。開発端末・CI・終了 hook の各環境で Node.js を更新し、`node --version` を確認してください。[Node.js 公式のセキュリティ告知](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
 
-- **Node.js 24 以上**。[GitHub Releases](https://github.com/shirashu687/okf-devkit/releases) で v0.3.1 のプレリリースと配布ファイル3点を確認できたら、下の例を使います。公開前は [v0.3.0](https://github.com/shirashu687/okf-devkit/releases/tag/v0.3.0) の `okf-devkit-0.3.0.tgz` に読み替えるか、[確認済みの完全 Git SHA から導入](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#開発版の-git-sha-と-python-版)してください。
+- **Node.js 24 以上**。[GitHub Releases](https://github.com/shirashu687/okf-devkit/releases) で v0.3.2 のプレリリースと配布ファイル3点を確認できたら、下の例を使います。公開前は [v0.3.0](https://github.com/shirashu687/okf-devkit/releases/tag/v0.3.0) の `okf-devkit-0.3.0.tgz` に読み替えるか、[確認済みの完全 Git SHA から導入](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#開発版の-git-sha-と-python-版)してください。
 - **Node.js 22 を継続する場合**。対応する最後の公開配布物は v0.1.0 です。`okf-devkit-0.1.0.tgz` を取得し、下のコマンドのファイル名を置き換えます。v0.2.0 以降に更新する場合は、開発環境・CI・終了 hook を先に Node.js 24 以上へ更新します。[v0.1.0 の Release](https://github.com/shirashu687/okf-devkit/releases/tag/v0.1.0) · [更新ガイド](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/upgrade-existing-okf.md#v020-へ更新する前に)
 
 Release の tgz を使う場合は、同じ Release から `release-manifest.json` と `SHA256SUMS` を取得し、SHA-256 を照合します。取得した tgz を `vendor/` に置き、導入先で `node_modules/` が Git の除外対象になっていることを確認してから実行します。[配布ファイルの確認手順](https://github.com/shirashu687/okf-devkit/blob/main/docs/agents/install-okf.md#公開済み-tgz)
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.3.1.tgz"
+npm install --save-dev --save-exact --ignore-scripts "./vendor/okf-devkit-0.3.2.tgz"
 ```
 
 次に、導入先の `package.json` に `okf` スクリプトを登録します。すでに `scripts.okf` がある場合は上書きされるため、内容を確認して別の名前を選んでください。
@@ -77,10 +77,10 @@ npm run okf -- render --check
 
 ### Python 版
 
-Python 3.11 以上と Git を使い、仮想環境で実行します。以下は v0.3.1 公開後の例です。公開前はタグを `v0.3.0` またはレビュー済みの完全 Git SHA に置き換えてください。
+Python 3.11 以上と Git を使い、仮想環境で実行します。以下は v0.3.2 公開後の例です。公開前はタグを `v0.3.0` またはレビュー済みの完全 Git SHA に置き換えてください。
 
 ```bash
-python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@v0.3.1"
+python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@v0.3.2"
 okf --version
 okf init --agent none
 okf index --write
@@ -105,7 +105,7 @@ okf lint
 
 v0.3.0 では標準の `init` で Backlog 用の雛形だけを配置します。通常文書は同梱の雛形で作成でき、既存のローカル雛形があれば優先します。v0.2.0 と同じ構成で新規作成するには `init --templates --agent all` を指定します。既存の文書は移動不要です。
 
-Git ルートより下の `app/` に初めて配置するときは、v0.3.1（公開前は修正を含むレビュー済みの完全 Git SHA）で `app/` に移動し、`okf --root . init --agent claude` のように作成先を指定します。公開版 v0.3.0 ではこの配置で変更を見落としたり、親の hook を呼び出したりすることがあります。[既存設定の更新と復旧](docs/agents/upgrade-existing-okf.md#v030-導入済みの終了-hook-を更新する) を確認してください。
+Git ルートより下の `app/` に初めて配置するときは、v0.3.2（公開前は修正を含むレビュー済みの完全 Git SHA）で `app/` に移動し、`okf --root . init --agent claude` のように作成先を指定します。公開版 v0.3.0 ではこの配置で変更を見落としたり、親の hook を呼び出したりすることがあります。[既存設定の更新と復旧](https://github.com/shirashu687/okf-devkit/blob/1f5e94fe8cfc09b53d571b9cd20d30af63a8baba/docs/agents/upgrade-existing-okf.md#v030-導入済みの終了-hook-を更新する) を確認してください。
 
 初期化で生成される hook ラッパーは、作業終了時の HTML 更新に利用できます。導入版の `init --help` に `--agent` がある場合、生成するエージェント設定を選べます。製品側の信頼設定や実行環境は [終了 hook の手順](docs/agents/completion-hooks.md) を参照してください。
 
