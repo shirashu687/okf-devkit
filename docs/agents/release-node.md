@@ -7,7 +7,7 @@ status: draft
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-22T10:55:44Z"
+  at: "2026-12-23T04:42:34Z"
 code_globs:
   - .github/workflows/release.yml
   - scripts/release-*.mjs
@@ -26,7 +26,9 @@ related:
 
 配布担当者向けの手順。利用者repoへの導入・初期化・更新は [導入ガイド](/agents/install-okf.md) を使う。
 この手順は main に統合済みの配布 workflow を対象とする。v0.1.0 は公開済みプレリリースで、タグは `12cdb44c2876b50bd7337a5ea20f7744a27d7802`。タグ用 Actions 全10 job と3 asset の照合を完了している。収録内容は [v0.1.0 リリースノート](/project/releases/v0.1.0.md) を参照する。
-v0.2.0 もプレリリースとして公開済み。タグの完全 SHA と3点の配布ファイルの照合結果は [Issue #106](https://github.com/shirashu687/okf-devkit/issues/106) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md) を参照する。[v0.3.0](/project/releases/v0.3.0.md) もプレリリースとして公開済み。[v0.3.1](/project/releases/v0.3.1.md) は準備 PR の統合後、版更新を含む main の完全 SHA とその CI の成功を確認してから配布を開始する。
+v0.2.0 もプレリリースとして公開済み。タグの完全 SHA と3点の配布ファイルの照合結果は [Issue #106](https://github.com/shirashu687/okf-devkit/issues/106) · [v0.2.0 リリースノート](/project/releases/v0.2.0.md) を参照する。[v0.3.0](/project/releases/v0.3.0.md) もプレリリースとして公開済み。
+
+[v0.3.1](/project/releases/v0.3.1.md) は Windows の配布検査で停止した未公開版。既存タグを移動・再利用しない。[v0.3.2](/project/releases/v0.3.2.md) は準備 PR の統合後、版更新を含む main の完全 SHA とその CI の成功を確認してから配布を開始する。
 
 ## 1. レビュー済みの版とコミットを選ぶ
 
@@ -45,7 +47,7 @@ Node.js 24+・npm・Gitと通常のGitHub認可を使い、private repoのアク
 
 ### GitHubの画面から開始する（PC・個人トークン不要）
 
-変更がmainへ統合されたら、GitHubの **Actions → Verified GitHub distribution → Run workflow** で実行ブランチを `main` にし、`tag` に `v0.3.1` のような版、`commit` に配布対象の完全SHAを入力します。配布対象にはワークフローを変更したコミットではなく、配布する版の確認済みコミットを指定できます。
+変更がmainへ統合されたら、GitHubの **Actions → Verified GitHub distribution → Run workflow** で実行ブランチを `main` にし、`tag` に `v0.3.2` のような版、`commit` に配布対象の完全SHAを入力します。配布対象にはワークフローを変更したコミットではなく、配布する版の確認済みコミットを指定できます。
 
 指定したSHAがmainの履歴にあり、そのSHAのmain CIが成功し、タグと `package.json` の版が一致する場合だけ、新しいタグを作ります。同じSHAのタグがある場合は再利用し、異なるSHAを指すタグは上書きせず停止します。タグ作成後に検証が失敗してもタグは残るため、同じSHAで原因を切り分けます。
 
