@@ -2316,6 +2316,11 @@ for (const runtime of ["node", "python"]) {
   });
 }
 
+function hookShell(repo) {
+  return process.platform === "win32"
+    ? path.resolve(git(repo, "--exec-path"), "../../../bin/sh.exe") : "sh";
+}
+
 function completionCommands(root) {
   const settings = (file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8")).hooks;
   const claude = settings(".claude/settings.json").Stop[0].hooks[0];
@@ -2379,6 +2384,43 @@ for (const runtime of ["node", "python"]) {
       }
     }
     const target = path.join(linked, prefix);
+    // Exercise the installed sh wrapper as a native caller would, without shell interpolation.
+    const sh = hookShell(repo);
+    for (const [cwd, project] of [[repo, root], [linked, target]]) {
+      const script = path.join(project, ".okf/hooks/render_hook.sh");
+      function checkManual(command, from) {
+        assert.equal(launch(command, from), "");
+        assert.match(fs.readFileSync(page(project), "utf8"), /Inner/);
+        for (const other of [repo, root, linked, target].filter((dir) => dir !== project))
+          assert.equal(fs.existsSync(page(other)), false);
+        fs.unlinkSync(page(project));
+      }
+      for (const argument of [script, path.relative(cwd, script)])
+        checkManual([sh, [argument]], cwd);
+      if (process.platform === "win32") {
+        // Set PATH inside Git Bash: its launcher may add /usr/bin on startup.
+        const minimal = [
+          'node=$(command -v node) || exit 1',
+          'git=$(command -v git) || exit 1',
+          'export PATH=${node%/*}:${git%/*}',
+          'command -v git >/dev/null && command -v node >/dev/null || exit 1',
+          'if command -v tr || command -v cygpath; then exit 1; fi',
+          'exec /usr/bin/sh "$1"',
+        ].join("\n");
+        for (const [argument, from] of [[script, cwd], [path.relative(cwd, script), cwd],
+          [".okf/hooks/render_hook.sh", project]])
+          checkManual([sh, ["-c", minimal, "sh", argument]], from);
+      }
+      for (const argument of ["./render_hook.sh", "render_hook.sh"])
+        checkManual([sh, [argument]], path.dirname(script));
+    }
+    // A bare name outside .okf/hooks must not select the project two levels above it.
+    const misplaced = path.join(root, "other/hooks");
+    fs.mkdirSync(misplaced, { recursive: true });
+    fs.copyFileSync(path.join(root, ".okf/hooks/render_hook.sh"), path.join(misplaced, "render_hook.sh"));
+    const rejected = spawnSync(sh, ["render_hook.sh"], { cwd: misplaced, encoding: "utf8", timeout: 30000 });
+    assert.equal(rejected.status, 1, rejected.stderr);
+    assert.equal(fs.existsSync(page(root)), false);
     if (linuxPowerShell) {
       assert.equal(launch(commands.at(-1), linked), "");
       assert.match(fs.readFileSync(page(target), "utf8"), /Inner/);
@@ -2388,6 +2430,17 @@ for (const runtime of ["node", "python"]) {
     assert.match(fs.readFileSync(page(target), "utf8"), /Inner/);
     assert.equal(fs.existsSync(page(root)), false);
     assert.equal(fs.existsSync(page(linked)), false);
+    if (process.platform !== "win32") {
+      const hooks = path.join(target, ".okf/hooks");
+      const file = path.join(hooks, "render_hook.sh");
+      fs.unlinkSync(page(target));
+      fs.unlinkSync(file);
+      fs.symlinkSync(path.join(root, ".okf/hooks/render_hook.sh"), file);
+      const result = spawnSync(sh, ["render_hook.sh"], { cwd: hooks, encoding: "utf8", timeout: 30000 });
+      assert.equal(result.status, 1, result.stderr);
+      for (const dir of [repo, root, linked, target]) assert.equal(fs.existsSync(page(dir)), false);
+      assert.match(result.stderr, /render_hook\.sh must be a regular file .*symlink/);
+    }
     fs.renameSync(path.join(root, "okf.yml"), path.join(root, "saved.yml"));
     assert.match(launch(commands[0], repo), /failed|unavailable/);
     assert.equal(fs.existsSync(page(root)), false);
@@ -2510,6 +2563,12 @@ for (const runtime of ["node", "python"]) {
       });
       const before = readState();
       const strict = runHook(root);
+      if (process.platform === "win32") {
+        const manual = spawnSync(hookShell(repo), [path.join(root, ".okf/hooks/render_hook.sh")],
+          { cwd: repo, encoding: "utf8", timeout: 30000 });
+        assert.equal(manual.status, 1, manual.stderr);
+        assert.match(manual.stderr, /linked hook/i);
+      }
       const attempts = [[], ["--force"]].map((flags) =>
         run(root, ["init", "--agent", "all", ...flags], { runtime }));
       assertNoHookWrites(other, root);

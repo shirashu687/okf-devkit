@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "221cfe3e29cb24145888ad9e30a68225ae9522a9",
+  "worklog": "harness/state/journal/issue-127.md",
+  "changes": [
+    {"path": ".github/workflows/ci.yml", "reason": "配布時と同様に Python テスト前に npm ci を実行し、個別テスト結果を記録"},
+    {"path": "tests/test_repo_hooks.py", "reason": "Actions では Node 依存と両シェルを必須にし、既存の絶対パス2回と失敗確認に相対パスを追加"},
+    {"path": "tests/node/compatibility.test.mjs", "reason": "両 CLI が生成した sh を絶対・相対パスとファイル名で直接起動し、最小 PATH の Git Bash、配置違いの拒否とファイルのリンク拒否時の診断、入れ子と linked worktree の出力先を確認"}
+  ]
+}
