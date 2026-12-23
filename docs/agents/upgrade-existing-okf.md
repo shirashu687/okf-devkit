@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-22T10:55:44Z"
+  at: "2026-12-23T04:42:34Z"
 code_globs:
   - src/node/scaffold.mjs
   - src/node/runtime.mjs
@@ -28,12 +28,26 @@ related:
 
 導入先の設定を読み、更新する箇所を確認する。CLI の配布版は okf-devkit v0.2.0 のように表し、バンドルが使う仕様はルートの `index.md` に OKF 0.3 のように記録する。CLI を更新した後も、バンドルの版は別途変更を指定するまで維持する。配布前に試す場合は対象機能を含むレビュー済みの完全 SHA を選ぶ。[公開版の取得手順](/agents/install-okf.md)
 
+## AI に渡す更新プロンプト
+
+**v0.3.0 から v0.3.2 へ**。公式プレリリースの公開後に、次の枠内を利用先の AI に渡す。複数のプロジェクトがある場合は対象の `okf.yml` のパスを添える。v0.2 系は先に「v0.2.0 から v0.3.0 へ」を参照する。
+
+```text
+このリポジトリの okf-devkit を v0.3.0 から v0.3.2 に更新してください。
+1. Git ルートと対象の okf.yml の親を区別し、worktree・CLI の版・依存管理・独自設定と hooks を確認。対象が曖昧なら停止。v0.2 系は先に公式の移行手順を参照。
+2. https://github.com/shirashu687/okf-devkit/releases の v0.3.2 で tgz と release-manifest.json を SHA256SUMS と照合。配布元・版・タグの SHA・tgz のサイズとハッシュも確認し、未公開・不一致なら変更せず報告。
+3. 対象の OKF 登録だけを止め、旧版・依存設定・ロック・hooks と未追跡の設定も退避。既存方式で検証済み tgz または Python 用の同じコミットに固定。文書・Backlog・設定・作業中の変更は保持。
+4. 対象の okf.yml のある場所で okf doctor と okf upgrade --check を実行（--agent で登録先を指定）。同版の docs/agents/upgrade-existing-okf.md に従い、同じ OS・Git 相対位置の別の空リポジトリで生成し、既存の OKF 登録とラッパーだけを一緒に更新。強制初期化・独自 hook の上書きは禁止。
+5. 同じ対象で okf --version、okf affected --base HEAD、okf check --base HEAD、okf log --dry-run、okf stale を確認。書き込みを伴う okf sync --gate は対象内の変更を含む隔離コピーで出力と差分を確認。
+6. okf --root . render と更新した hook コマンドを手動実行し、対象の新しい HTML と親・隣・他 worktree の無変更を確認し、製品で内容を確認後に再有効化。問題時は登録を止めて今回の変更だけを戻す。実イベントと手動検証を区別し、差分・結果・未検証事項を報告。
+```
+
 ## v0.3.0 導入済みの終了 hook を更新する
 
 公開済みの v0.3.0 の生成コマンドとラッパーは Git ルートを使う。`app/okf.yml` のような配置では親のプロジェクトを処理するおそれがある。パッケージを更新しても既存の設定やスクリプトは変わらない。
 
 1. 対象の OKF 登録だけを一時停止する。現在の固定版、manifest と lockfile、`.okf/hooks/`、各製品の設定（未追跡のものを含む）を作業ツリー外に退避する。登録先と独自編集を確認し、他の hook は残す。
-2. [v0.3.1](/project/releases/v0.3.1.md) など修正を含む固定版を選び、対象プロジェクトで `okf doctor` と `okf upgrade --check --agent claude,codex,copilot` を実行する。製品名は実際の登録先だけに絞る。配布前はレビュー済みの完全 SHA を使い、版番号だけで判断しない。`doctor` の「登録あり」は設定の存在しか示さない。パスに改行や POSIX のバックスラッシュがある場合や、`.okf`・`.okf/hooks` がリンクやジャンクションの場合は、旧コマンドの実行やリンク先への上書きを避ける。退避先の内容とリンクの参照元を確認し、通常のディレクトリと改行のないパスを用意してから次に進む。
+2. [v0.3.2](/project/releases/v0.3.2.md) など修正を含む固定版を選び、対象プロジェクトで `okf doctor` と `okf upgrade --check --agent claude,codex,copilot` を実行する。製品名は実際の登録先だけに絞る。配布前はレビュー済みの完全 SHA を使い、版番号だけで判断しない。`doctor` の「登録あり」は設定の存在しか示さない。パスに改行や POSIX のバックスラッシュがある場合や、`.okf`・`.okf/hooks` がリンクやジャンクションの場合は、旧コマンドの実行やリンク先への上書きを避ける。退避先の内容とリンクの参照元を確認し、通常のディレクトリと改行のないパスを用意してから次に進む。
 3. **別の空ディレクトリ** で `git init` し、本番と同じ相対位置（例は `app/`）を作る。その中で修正版の CLI を絶対パス等で指定し、`okf --root . init --agent claude` のように必要な製品を選ぶ。Claude 用は実行先と同じ OS で生成する。実プロジェクトでの `init --force` は使わない。
 4. 生成した `.okf/hooks/render_hook.sh` と `.ps1`、`agent_stop.sh` と `.ps1` の差分を確認し、独自編集を残して反映する。[各製品の設定](/agents/completion-hooks.md) は既存の `hooks` にある OKF 用の `Stop` または `agentStop` 要素だけを置換する。Codex の `commandWindows`、Copilot の `powershell` も含める。別の登録やキーを消さず、同じ処理を重複登録しない。
 5. 対象で厳格なラッパーを手動実行した後、設定内のコマンドを読み、対応するシェルで対象ディレクトリと Git ルートから直接実行する。標準エラーと対象の `_site/index.html` の内容や更新日時、親・隣・別 worktree が未変更であることを確認する。`{}` と終了値 0 だけでは成功を判断できない。製品で変更内容を再確認してから再有効化する。実イベントの発火確認は別に行う。
