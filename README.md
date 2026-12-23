@@ -6,7 +6,7 @@
 
 **AIの基本操作**　初回は `init`、点検は `check`、本文を直したら `sync`。ローカルのタスクは引き続き Markdown の Backlog で管理できます。
 
-> **v0.3.2 への更新**　Git ルートより下に `okf.yml` を置く場合の変更検知と終了 hook、Windows の sh 起動を修正しました。v0.3.1 は配布検査で停止した未公開版です。v0.3.0 の登録は自動更新されません。旧登録を停止し、設定のコマンドとラッパーを一緒に更新してください。[v0.3.2 の変更点](https://github.com/shirashu687/okf-devkit/blob/cbb69f4a8f47ba8d5d8b94539102a13aaa4d00aa/docs/project/releases/v0.3.2.md) · [AI への更新依頼文](https://github.com/shirashu687/okf-devkit/blob/1f5e94fe8cfc09b53d571b9cd20d30af63a8baba/docs/agents/upgrade-existing-okf.md#ai-に渡す更新プロンプト) · [更新と復旧](https://github.com/shirashu687/okf-devkit/blob/1f5e94fe8cfc09b53d571b9cd20d30af63a8baba/docs/agents/upgrade-existing-okf.md#v030-導入済みの終了-hook-を更新する)
+> **v0.3.2 への更新**　Git ルートより下に `okf.yml` を置く場合の変更検知と終了 hook、Windows の sh 起動を修正しました。v0.3.1 は配布検査で停止した未公開版です。v0.3.0 の登録は自動更新されません。設定原本を作業ツリー外へ退避・照合してから対象の OKF 登録だけを停止し、独自値を残してコマンドとラッパーを更新してください。[v0.3.2 の変更点](https://github.com/shirashu687/okf-devkit/blob/c2d81ebdc6978a8ee5a74a2909842c3903f6b3b5/docs/project/releases/v0.3.2.md) · [AI への更新依頼文](https://github.com/shirashu687/okf-devkit/blob/5f88f48b2007529b02a746636a242b1a0099983e/docs/agents/upgrade-existing-okf.md#ai-に渡す更新プロンプト) · [更新と復旧](https://github.com/shirashu687/okf-devkit/blob/5f88f48b2007529b02a746636a242b1a0099983e/docs/agents/upgrade-existing-okf.md#v030-導入済みの終了-hook-を更新する)
 
 > **v0.2.0 からの更新**　新規の `init` は製品別の hook を登録せず、文書雛形は Backlog 用だけを配置します。従来の自動導入で全登録・全展開が必要なら `okf init --templates --agent all` を指定してください。既存の文書やタスクの変換は不要です。[変更点](docs/project/releases/v0.3.0.md) · [移行と復旧](docs/agents/upgrade-existing-okf.md)
 
@@ -105,7 +105,7 @@ okf lint
 
 v0.3.0 では標準の `init` で Backlog 用の雛形だけを配置します。通常文書は同梱の雛形で作成でき、既存のローカル雛形があれば優先します。v0.2.0 と同じ構成で新規作成するには `init --templates --agent all` を指定します。既存の文書は移動不要です。
 
-Git ルートより下の `app/` に初めて配置するときは、v0.3.2（公開前は修正を含むレビュー済みの完全 Git SHA）で `app/` に移動し、`okf --root . init --agent claude` のように作成先を指定します。公開版 v0.3.0 ではこの配置で変更を見落としたり、親の hook を呼び出したりすることがあります。[既存設定の更新と復旧](https://github.com/shirashu687/okf-devkit/blob/1f5e94fe8cfc09b53d571b9cd20d30af63a8baba/docs/agents/upgrade-existing-okf.md#v030-導入済みの終了-hook-を更新する) を確認してください。
+Git ルートより下の `app/` に初めて配置するときは、v0.3.2（公開前は修正を含むレビュー済みの完全 Git SHA）で `app/` に移動し、`okf --root . init --agent claude` のように作成先を指定します。公開版 v0.3.0 ではこの配置で変更を見落としたり、親の hook を呼び出したりすることがあります。[既存設定の更新と復旧](https://github.com/shirashu687/okf-devkit/blob/5f88f48b2007529b02a746636a242b1a0099983e/docs/agents/upgrade-existing-okf.md#v030-導入済みの終了-hook-を更新する) を確認してください。
 
 初期化で生成される hook ラッパーは、作業終了時の HTML 更新に利用できます。導入版の `init --help` に `--agent` がある場合、生成するエージェント設定を選べます。製品側の信頼設定や実行環境は [終了 hook の手順](docs/agents/completion-hooks.md) を参照してください。
 
