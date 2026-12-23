@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-12-23
+- **Update** Node.js と Python の配布版を 0.3.2 に揃え、[サブディレクトリと Windows の修正、更新・復旧の案内](/project/releases/v0.3.2.md)を収録した。 (`b7c7a45`)
+
 ## 2026-12-22
 - **Update** sh のファイル名起動でシンボリックリンクを拒否する理由を標準エラーに表示する。 ([#127](https://github.com/shirashu687/okf-devkit/issues/127), `a8d7542`)
 - **Update** Git Bash で Git と Node のディレクトリだけを PATH に残した起動と、hooks 内でのファイル名起動を両 CLI で検査する。 ([#127](https://github.com/shirashu687/okf-devkit/issues/127), `1ef54cc`)
