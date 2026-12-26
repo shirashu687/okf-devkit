@@ -3,6 +3,7 @@
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
 ## 2026-12-26
+- **Update** 曖昧な索引の区切りを拒否し、複数行マーカーの増殖を防ぐ。 ([#135](https://github.com/shirashu687/okf-devkit/issues/135), `b4131a5`)
 - **Update** 索引の自動生成マーカーを本文だけで判定し、YAML の原文を保護する。 ([#135](https://github.com/shirashu687/okf-devkit/issues/135), `73b0343`)
 
 ## 2026-12-23
