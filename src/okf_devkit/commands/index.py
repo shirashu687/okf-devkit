@@ -8,7 +8,7 @@ from ..config import Bundle
 from ..doc import Doc
 from ..errors import MarkerError, OkfError
 from ..fsutil import atomic_write_bytes, extract_date, rel_posix, write_if_changed
-from .backlog_metadata import frontmatter_bounds
+from ..yamlio import parse_yaml
 
 
 def md_escape_label(text: str) -> str:
@@ -179,24 +179,32 @@ def build_backlog_block(bundle: Bundle, directory: Path) -> str:
     return "\n\n".join(sections) + "\n"
 
 
-def split_markers(text: str, start: str, end: str, where: str) -> tuple[str, str] | None:
+def _marker_matches(text: str, marker: str) -> list[re.Match]:
+    # CRLF を分割せず、置換時に使う原文上の位置を保つ。
+    pattern = r"(?:\r\n|\r(?!\n)|(?<!\r)\n)".join(map(re.escape, marker.split("\n")))
+    return list(re.finditer(pattern, text))
+
+
+def split_markers(text: str, start: str, end: str, where: str, *, keep_markers: bool = False) -> tuple[str, str] | None:
     """自動生成マーカーを検証し、(前文, 後文) を返す。マーカーが無ければ None。
 
+    keep_markers の場合はマーカー自体も前文・後文に残す。
     許可するのは次の 2 通りだけ。それ以外は ``MarkerError`` にして
     **一切書き込まない**（壊れたまま実行し続けると内容が増殖するため）。
 
     * start / end がどちらも 0 個 → 末尾に新規追加（None を返す）
     * start / end がちょうど 1 個ずつで start が end より前 → その間を置換
     """
-    n_start = text.count(start)
-    n_end = text.count(end)
+    starts, ends = _marker_matches(text, start), _marker_matches(text, end)
+    n_start, n_end = len(starts), len(ends)
     if n_start == 0 and n_end == 0:
         return None
     if n_start == 1 and n_end == 1:
-        i_start = text.index(start)
-        i_end = text.index(end)
-        if i_start < i_end:
-            return text[:i_start], text[i_end + len(end):]
+        first, last = starts[0], ends[0]
+        if first.end() <= last.start():
+            if keep_markers:
+                return text[:first.end()], text[last.start():]
+            return text[:first.start()], text[last.end():]
         raise MarkerError(
             f"{where}: 自動生成マーカーの順序が逆です（`{end}` が `{start}` より前にあります）。"
             " 手で修正してから再実行してください。"
@@ -214,7 +222,8 @@ def split_markers(text: str, start: str, end: str, where: str) -> tuple[str, str
 
 
 def _has_opening(text: str) -> bool:
-    return re.match(r"[^\r\n]*", text)[0].removeprefix("\ufeff").strip() == "---"
+    first = re.match(r"[^\r\n]*", text)[0]
+    return re.fullmatch(r"[\s\ufeff]*---[\s\ufeff]*", first) is not None
 
 
 def read_index(bundle: Bundle, path: Path) -> str:
@@ -229,11 +238,26 @@ def _index_body_offset(text: str, strict: bool, where: str) -> int:
     """改行を正規化する Doc ではなく、原文上で終端行の直後を求める。"""
     if not _has_opening(text):
         return 0
-    try:
-        _, close, _ = frontmatter_bounds(text, strict)
-    except OkfError as exc:
-        raise MarkerError(f"{where}: {exc}") from exc
-    return close + re.match(r"[^\r\n]*(?:\r\n|\r|\n|$)", text[close:]).end()
+    lines = re.finditer(r"([^\r\n]*)(?:\r\n?|\n|$)", text)
+    first = next(lines)
+    if first[1].removeprefix("\ufeff") != "---":
+        raise MarkerError(f"{where}: frontmatter の開始行は `---` だけにしてください")
+    for line in lines:
+        # 字下げされた区切り行は YAML のブロック文字列の一部になり得る。
+        if line[1] == "---":
+            return line.end()
+        if line[1] != "...":
+            continue
+        # 旧版の版判定が途中で止まった可能性があるので、同じ終端候補で確認する。
+        if not strict:
+            try:
+                header = parse_yaml(text[first.end():line.start()], where, unique_keys=True)
+            except OkfError:
+                break
+            if isinstance(header, dict) and str(header.get("okf_version")) in ("0.1", "0.2"):
+                return line.end()
+        break
+    raise MarkerError(f"{where}: frontmatter の終端を確定できません。列頭の `---` を確認してください")
 
 
 def render_index(bundle: Bundle, directory: Path, block: str, *, repo_root: Path | None = None) -> str:
@@ -242,6 +266,10 @@ def render_index(bundle: Bundle, directory: Path, block: str, *, repo_root: Path
     icfg = bundle.index_cfg
     start = str(icfg.get("start_marker", "<!-- okf:auto:start -->"))
     end = str(icfg.get("end_marker", "<!-- okf:auto:end -->"))
+    start = re.sub(r"\r\n?", "\n", start)
+    end = re.sub(r"\r\n?", "\n", end)
+    if not start or not end:
+        raise MarkerError(f"{directory / 'index.md'}: 空の自動生成マーカーは使えません")
     auto = f"{start}\n{block}{end}\n"
 
     index_path = directory / "index.md"
@@ -263,10 +291,10 @@ def render_index(bundle: Bundle, directory: Path, block: str, *, repo_root: Path
     newline = "\r\n" if "\r\n" in text else "\n"
     auto = auto.replace("\n", newline)
     offset = _index_body_offset(text, bundle.okf03, where)
-    parts = split_markers(text[offset:], start, end, where)
+    parts = split_markers(text[offset:], start, end, where, keep_markers=True)
     if parts is not None:
         pre, post = parts
-        return f"{text[:offset]}{pre}{auto[:-len(newline)]}{post}"
+        return text[:offset] + pre + newline + block.replace("\n", newline) + post
     # マーカーが無ければ末尾に追加する
     if bundle.okf03 or offset:
         separator = newline if text.endswith(newline) else newline * 2

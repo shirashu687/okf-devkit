@@ -6,10 +6,10 @@ import {
   OkfError,
   compare,
   extractDate,
+  parseYaml,
   rel,
   write,
 } from "./core.mjs";
-import { frontmatterBounds } from "./backlog-metadata.mjs";
 
 const clean = (value) =>
   String(value)
@@ -140,7 +140,10 @@ function backlogBlock(b, dir) {
   }
   return sections.join("\n\n") + "\n";
 }
-const hasOpening = (text) => text.match(/^[^\r\n]*/)[0].trim() === "---";
+
+// Match Python's whitespace set plus BOM, including NEL and the four C0 separators.
+const hasOpening = (text) =>
+  /^[\s\u0085\u001c-\u001f]*---[\s\u0085\u001c-\u001f]*$/u.test(text.match(/^[^\r\n]*/)[0]);
 
 export function readIndex(bundle, file) {
   const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(file));
@@ -150,19 +153,40 @@ export function readIndex(bundle, file) {
 
 function indexBodyOffset(text, strict, where) {
   if (!hasOpening(text)) return 0;
-  // Doc normalizes line endings. Locate the closing line in the original text instead.
-  try {
-    const [, close] = frontmatterBounds(text, strict);
-    return close + text.slice(close).match(/^[^\r\n]*(?:\r\n|\r|\n|$)/)[0].length;
-  } catch (e) {
-    if (!(e instanceof OkfError)) throw e;
-    throw new MarkerError(`${where}: ${e.message}`);
+  const lines = text.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g);
+  const first = lines.next().value;
+  if (first[1].replace(/^\uFEFF/, "") !== "---")
+    throw new MarkerError(`${where}: frontmatter の開始行は \`---\` だけにしてください`);
+  for (const line of lines) {
+    // Indented separators may belong to a YAML scalar. Never trim these lines.
+    if (line[1] === "---") return line.index + line[0].length;
+    if (line[1] !== "...") continue;
+    // Legacy version detection may have stopped early at an indented separator.
+    if (!strict) {
+      try {
+        const header = parseYaml(text.slice(first[0].length, line.index), where);
+        if (["0.1", "0.2", 0.1, 0.2].includes(header?.okf_version))
+          return line.index + line[0].length;
+      } catch (e) {
+        if (!(e instanceof OkfError)) throw e;
+      }
+    }
+    break;
   }
+  throw new MarkerError(`${where}: frontmatter の終端を確定できません。列頭の \`---\` を確認してください`);
+}
+
+function markerMatches(body, marker) {
+  // Match line breaks as units, keeping the original offsets and marker bytes.
+  const pattern = marker.split("\n").map(RegExp.escape).join(String.raw`(?:\r\n|\r(?!\n)|(?<!\r)\n)`);
+  return [...body.matchAll(new RegExp(pattern, "g"))];
 }
 
 export function renderIndex(b, dir, block = indexBlock(b, dir)) {
-  const { start_marker: start, end_marker: end } = b.index,
-    file = path.join(dir, "index.md");
+  const file = path.join(dir, "index.md");
+  const start = String(b.index.start_marker).replace(/\r\n?/g, "\n");
+  const end = String(b.index.end_marker).replace(/\r\n?/g, "\n");
+  if (!start || !end) throw new MarkerError(`${file}: 空の自動生成マーカーは使えません`);
   let auto = `${start}\n${block}${end}\n`;
   if (b.okf03 && fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink())
     throw new MarkerError(`${file}: index.md のシンボリックリンクは更新できません`);
@@ -178,16 +202,17 @@ export function renderIndex(b, dir, block = indexBlock(b, dir)) {
   const newline = text.includes("\r\n") ? "\r\n" : "\n";
   auto = auto.replaceAll("\n", newline);
   const body = text.slice(offset);
-  const ns = body.split(start).length - 1, ne = body.split(end).length - 1;
+  const starts = markerMatches(body, start), ends = markerMatches(body, end);
+  const ns = starts.length, ne = ends.length;
   if (!ns && !ne) {
     if (b.okf03 || offset) return text + newline.repeat(text.endsWith(newline) ? 1 : 2) + auto;
     return text.replace(/\n+$/, "") + "\n\n" + auto;
   }
-  if (ns === 1 && ne === 1 && body.indexOf(start) < body.indexOf(end))
+  if (ns === 1 && ne === 1 && starts[0].index + starts[0][0].length <= ends[0].index)
     return (
-      text.slice(0, offset + body.indexOf(start)) +
-      auto.slice(0, -newline.length) +
-      body.slice(body.indexOf(end) + end.length)
+      text.slice(0, offset + starts[0].index + starts[0][0].length) +
+      newline + block.replaceAll("\n", newline) +
+      body.slice(ends[0].index)
     );
   throw new MarkerError(
     `${rel(file, b.repo)}: 自動生成マーカーが破損しています（start ${ns} 個 / end ${ne} 個）。1 組を正しい順序に修正してください。`,
