@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-26T00:41:07Z"
+  at: "2026-12-26T01:07:15Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/node/*.mjs
@@ -58,7 +58,7 @@ node node/cli.mjs --root "C:/path/to/project" lint
 | init | 設定、案内、Backlog 雛形と共通スクリプトを生成。`--templates` で全雛形、`--agent` で登録先、`--runner` で案内の起動表記を指定 |
 | doctor | CLI の実体、設定、層、hook 登録、Git 除外、旧 HTML の候補を表示 |
 | upgrade --check | 導入先のファイルを配布時の雛形と比較し、差分を表示 |
-| index | relative / bundle-absolute形式、backlog集計、write / check、frontmatter を保持して本文のマーカーを全索引で事前検証。複数行マーカーの改行差も照合 |
+| index | relative / bundle-absolute形式、backlog集計、write / check。全索引の書き込み前に frontmatter の終端候補と本文のマーカーを検証し、YAML の原文を保持する。単独 CR を含む複数行マーカーにも対応 |
 | log | Gitの第1親の履歴、層振り分け、コミットによる重複防止。外部コードソースを `--source` で選択 |
 | lint | OKF の書式を検査。0.3 でプロジェクト固有の規約も検査するには `--project`、警告で失敗させるには `--strict` を指定 |
 | stale | ローカルと外部コードの最終コミット日時を検査。expired / orphan / outdated / unverified / draft-stale / external-unverified、JSON出力 |
