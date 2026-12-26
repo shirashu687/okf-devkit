@@ -7,7 +7,7 @@ status: stable
 layer: render
 generated:
   by: process:codex
-  at: "2026-12-26T08:19:24Z"
+  at: "2026-12-26T13:06:14Z"
 code_globs:
   - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
   - src/okf_devkit/renderer.py
@@ -53,7 +53,7 @@ okf --root "../my-work" render
 
 `../my-work/_site/index.html` で完了件数を確認する。モノレポからの通常の `render` は個人のタスクを取り込まない。`status --ready` は着手可能な項目に絞るため、完了済みを含む HTML の総数とは異なる。生成・閲覧では元 Markdown を変更しない。画面からの編集・同期や別の管理データは持たない。このリポジトリ自身の課題管理は GitHub Issues を継続する。
 
-サイドナビは [階層ナビの手順](/render/navigation.md) に従いディレクトリ階層で表示する。検索中は一致する項目の祖先を展開する。状態・全件数の意味は変わらない。
+サイドナビは [階層ナビの手順](/render/navigation.md) に従いディレクトリ階層で表示する。検索語や概念の確認状況で絞ると、一致する項目の祖先を展開する。サイドナビの操作は Backlog の進捗や件数、専用検索に影響しない。
 
 ## 状態別リストとカンバン
 

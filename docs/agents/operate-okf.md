@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-26T12:20:35Z"
+  at: "2026-12-26T13:06:14Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - tests/test_ai_operations.py
@@ -39,7 +39,7 @@ related:
 | コード変更後に文書を合わせる | `check --base <固定SHA>` → 対象と未カバーを判断 → 本文更新 → `sync` の全診断を確認 | 下記「コード変更後」 |
 | 新しい文書を作る | `new doc` → 本文補完 → `index --write` → 規約を検査 | コマンド仕様の根拠コード節 |
 | 読み取りだけで点検する | `check`（旧版は個別検査） | 下記「結果の判定」 |
-| HTMLで読む | `render`（既定 `_site/`）、必要時 `--open` | コマンド仕様の出力先節 |
+| HTMLで読む | `render`（既定 `_site/`）、必要時 `--open` | コマンド仕様の出力先節、[検索と確認状況の絞り込み](/render/navigation.md) |
 | 初めて導入する | 環境を確認 → CLI を導入 → バンドルを初期化 | [導入ガイド](/agents/install-okf.md) |
 | 導入済みの環境を更新する | 実際の設定を確認 → `upgrade --check` で比較 → 必要な差分を反映 | [更新ガイド](/agents/upgrade-existing-okf.md) |
 | backlogを使う | 利用先の課題管理規約を確認 → 採用していれば `new backlog` で作成、`backlog set` で進捗とメタデータを更新、`status --ready` で着手可能項目を確認 | [進捗更新の手順](/cli/commands.md#backlog-item-の進捗を更新する)、[閲覧](/render/backlog-progress.md) |

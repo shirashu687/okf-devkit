@@ -3,6 +3,7 @@
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
 ## 2026-12-26
+- **Creation** サイドナビで概念を現在の確認状況と検索語で絞り込めるようにした。 ([#130](https://github.com/shirashu687/okf-devkit/issues/130), `37ca7fb`)
 - **Update** 後継参照の注意を文字列の status が deprecated の場合に限定した。 ([#140](https://github.com/shirashu687/okf-devkit/pull/140), `916ad1a`)
 - **Creation** 廃止済み概念の後継参照が解決不能、自己参照、循環のいずれかに該当するときに注意を表示する。 ([#133](https://github.com/shirashu687/okf-devkit/issues/133), `ab2ebe1`)
 - **Creation** OKF 0.3 以降のルート索引にバンドル名・説明・ライセンスを表示する。 ([#135](https://github.com/shirashu687/okf-devkit/issues/135), `9c03d80`)
