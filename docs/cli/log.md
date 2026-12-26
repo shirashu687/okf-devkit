@@ -3,6 +3,7 @@
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
 ## 2026-12-26
+- **Creation** 後継参照の注意表示と、従来の警告件数・終了値の維持を両 CLI で検査する。 ([#133](https://github.com/shirashu687/okf-devkit/issues/133), `ab2ebe1`)
 - **Creation** 両 CLI でバンドル概要の表示対象、H1 の重複回避、エスケープを検査する。 ([#135](https://github.com/shirashu687/okf-devkit/issues/135), `9c03d80`)
 - **Update** 空白付きの索引終端で手書き部分を消さないようにし、YAML 文書終端と単独 CR の扱いを両 CLI で揃えた。 ([#138](https://github.com/shirashu687/okf-devkit/pull/138), `ad1879e`)
 - **Update** 曖昧な索引の区切りを拒否し、複数行マーカーの増殖を防ぐ。 ([#135](https://github.com/shirashu687/okf-devkit/issues/135), `b4131a5`)
