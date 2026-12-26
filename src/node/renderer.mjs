@@ -367,6 +367,38 @@ function toc(headings) {
     "</ol></nav>"
   );
 }
+function successorCycles(successors) {
+  // Each concept has at most one successor. Memoize the whole path, including
+  // entries leading into a cycle, without recursing through long chains.
+  const cycles = new Map();
+  for (const start of successors.keys()) {
+    if (cycles.has(start)) continue;
+    const path = new Set();
+    let current = start;
+    while (successors.has(current) && !cycles.has(current) && !path.has(current)) {
+      path.add(current);
+      current = successors.get(current);
+    }
+    const loops = path.has(current) || cycles.get(current) === true;
+    for (const source of path) cycles.set(source, loops);
+  }
+  return cycles;
+}
+
+function replacementNotice(page, successors, cycles) {
+  if (!page.replacement) return "";
+  let message;
+  if (!successors.has(page.source))
+    message = "指定された後継文書をこのバンドル内で確認できません。";
+  else if (successors.get(page.source) === page.source)
+    message = "後継文書にこの文書自身が指定されています。";
+  else if (cycles.get(page.source))
+    message = "後継文書をたどると参照が循環します。";
+  else return "";
+  return '<aside class="replacement-notice" role="note"><strong>この文書は廃止されました</strong><p>' +
+    message + '</p></aside>';
+}
+
 function related(bundle, page, sources, output) {
   const raw = page.doc.get("related", []);
   const items = (Array.isArray(raw) ? raw : [])
@@ -411,6 +443,7 @@ export function renderBundle(b, output = b.root, doWrite = true, removeStale = t
       .map((doc) => prepare(doc, b, md)),
     sources = new Set(pages.map((p) => p.source)),
     concepts = new Set(pages.filter((p) => p.doc.type && !b.isReserved(p.doc.name)).map((p) => p.source)),
+    successors = new Map(),
     warnings = [];
   for (const page of pages) {
     for (const token of tokens(page.items)) {
@@ -432,8 +465,10 @@ export function renderBundle(b, output = b.root, doWrite = true, removeStale = t
         const [target, suffix] = localReference(b, page.source, value, true);
         const linked = concepts.has(target);
         if (linked) page.outbound.add(target);
-        if (b.okf03 && key === "superseded_by")
+        if (b.okf03 && key === "superseded_by") {
+          if (linked) successors.set(page.source, target);
           page.replacement = [linked ? encodePath(relativeHtml(page.output, target)) + suffix : null, value];
+        }
       }
     }
     const refs = page.doc.get("related", []);
@@ -445,6 +480,7 @@ export function renderBundle(b, output = b.root, doWrite = true, removeStale = t
       }
     page.body = md.renderer.render(page.items, md.options, {});
   }
+  const cycles = successorCycles(successors);
   const template = asset("page.html"), now = new Date(),
     plan = [];
   for (const p of pages) {
@@ -482,6 +518,7 @@ export function renderBundle(b, output = b.root, doWrite = true, removeStale = t
           : "",
       BREADCRUMBS: breadcrumbs(p, sources),
       BADGES: badges(p.doc, now),
+      REPLACEMENT_NOTICE: replacementNotice(p, successors, cycles),
       NAVIGATION: navigation(pages, p, b),
       TOC: toc(p.headings),
       CONTENT: p.body,
