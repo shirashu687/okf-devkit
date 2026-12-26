@@ -7,7 +7,7 @@ status: stable
 layer: render
 generated:
   by: process:codex
-  at: "2026-12-26T13:06:14Z"
+  at: "2026-12-26T16:17:09Z"
 code_globs:
   - src/node/check.mjs
   - src/okf_devkit/commands/check.py
@@ -43,7 +43,7 @@ HTML の frontmatter 表示は本文の信頼度・状態を補助する。ソ�
 
 既存の `okf03` 判定（`"0.10"` と未知の版名を含む）で、予約ファイルを除く概念だけに、ページごとに一度求めた現在の信頼ラベルを保持する。Node は `Doc.currentTrust()`、Python は `Doc.current_trust()` の結果を本文のバッジとナビで共有する。ナビには分類と表示名だけを追加し、確認者や日時は転記しない。
 
-共有 JS はキーワードに一致した概念を `data-trust` ごとに数えてから、選択された条件で表示を絞る。過去の確認履歴、`stale_after`、`stale` の通知やその抑止設定を分類に使わない。バンドルへの書き込みは行わない。
+共有 JS はキーワードに一致した概念を `data-trust` ごとに数えてから、選択された条件で表示を絞る。選択欄が有効なページでは、`pageshow` で検索語か選択値が前回の表示時と異なる場合にも同じ処理を行う。条件が変わらなければ手動の開閉状態を維持する。過去の確認履歴、`stale_after`、`stale` の通知やその抑止設定を分類に使わない。バンドルへの書き込みは行わない。
 
 ## 後継文書の参照
 

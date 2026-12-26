@@ -3,6 +3,7 @@
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
 ## 2026-12-26
+- **Update** 共有 JS の検索試験で、操作イベントなしに条件が復元された場合の件数と表示を検査する。 ([#142](https://github.com/shirashu687/okf-devkit/pull/142), `2a0f825`)
 - **Creation** 両 CLI で概念の確認状況と個別バッジの一致、検索との併用、旧版の互換性を検査する。 ([#130](https://github.com/shirashu687/okf-devkit/issues/130), `37ca7fb`)
 - **Update** 文字列以外の status で注意が出ず、既存のリンクとバッジを保つことを両 CLI で検査する。 ([#140](https://github.com/shirashu687/okf-devkit/pull/140), `916ad1a`)
 - **Creation** 後継参照の注意表示と、従来の警告件数・終了値の維持を両 CLI で検査する。 ([#133](https://github.com/shirashu687/okf-devkit/issues/133), `ab2ebe1`)
