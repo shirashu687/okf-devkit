@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-26T08:18:42Z"
+  at: "2026-12-26T16:17:09Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/node/*.mjs
@@ -68,7 +68,7 @@ node node/cli.mjs --root "C:/path/to/project" lint
 | backlog set | Backlog Item の進捗、依存、親、ラベルを更新し、明示指定時に索引も更新 |
 | backlog migrate | 一件の既存表記をプレビューし、`--write` で移行 |
 | status | Backlog の状態集計、着手可能一覧、JSON 出力 |
-| render | 共有HTMLアセット、OKF 0.3 以降のルート索引の概要・廃止済み文書の後継参照に関する注意、目次・関連・被リンク・Mermaid、output / check / hook / open |
+| render | 共有HTMLアセット、OKF 0.3 以降のルート索引の概要・確認状況による絞り込み・廃止済み文書の後継参照に関する注意、目次・関連・被リンク・Mermaid、output / check / hook / open |
 | sync | index → log → lint → stale、gateの指紋による差し戻し制限 |
 
 `new doc` の Project Overview / Architecture / Reference / How-To 型では `--code-globs "src/**"` が必須。複数のglobを指定でき、relatedは空リストで生成する。既存スクリプトにも根拠コード引数を追加する。
@@ -120,7 +120,7 @@ Node.js版はシンボリックリンクを含む出力先が対象範囲外な�
 
 HTML の Backlog 進捗一覧は Python 版と同じ読み取り専用表示で、設定ディレクトリ・状態別件数・本文リンクを扱う。手順は [Backlog の進捗表示](/render/backlog-progress.md) を参照。
 
-HTML の階層ナビ・元ファイル表示も Python 版と同じ構造を生成する。[階層ナビの手順](/render/navigation.md) を参照。
+HTML の階層ナビ・元ファイル表示も Python 版と同じ構造を生成する。確認状況の選択欄がある場合、両 CLI で共有する JavaScript が履歴から復元された条件に一覧と件数を合わせる。[階層ナビの手順](/render/navigation.md) を参照。
 
 `init` は shared 層の履歴をバンドルルートの `log.md` に作成し、生成設定の `log.paths.shared` と一致させる。層をまたぐ本文の配置先 `project/` とは分離され、`log --layer shared --write` はこの既存ファイルへ追記する。既存プロジェクトの `project/log.md` は自動移動・削除しない。
 

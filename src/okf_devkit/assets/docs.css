@@ -64,6 +64,14 @@ button, input { font: inherit; }
 }
 .search-label { display: block; margin-bottom: .35rem; color: var(--muted); font-size: .75rem; font-weight: 700; }
 #doc-search { width: 100%; padding: .65rem .75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); }
+.trust-filter { min-width: 0; margin: 1rem 0 .4rem; padding: 0; border: 0; }
+.trust-filter legend { padding: 0; margin-bottom: .3rem; font-size: .75rem; font-weight: 700; color: var(--muted); }
+.trust-filter label { display: flex; align-items: center; gap: .5rem; padding: .3rem .5rem; border-radius: 8px; font-size: .83rem; cursor: pointer; }
+.trust-filter input { margin: 0; accent-color: var(--accent); }
+.trust-filter label:hover { background: var(--surface-muted); }
+.trust-filter label:has(:checked) { background: var(--accent-soft); font-weight: 700; }
+.trust-filter label:focus-within { outline: 2px solid var(--accent); }
+.trust-filter [data-count] { margin-left: auto; font-variant-numeric: tabular-nums; }
 #doc-search-status { color: var(--muted); font-size: .8rem; }
 .decision-match:not(:empty) { display: block; margin-top: .45rem; padding-left: .5rem; border-left: 2px solid var(--accent); color: var(--text); font-size: .8rem; line-height: 1.6; font-weight: 400; overflow-wrap: anywhere; }
 .decision-match mark { background: var(--accent-soft); color: var(--text); font-weight: 700; }

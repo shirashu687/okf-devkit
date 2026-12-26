@@ -40,28 +40,51 @@
     return false;
   }
 
-  search?.addEventListener("input", () => {
+  const filter = document.querySelector(".site-nav li[data-trust]") && document.querySelector(".trust-filter");
+  let appliedInput, appliedTier;
+  function filterNavigation(event) {
+    const tier = filter?.querySelector("input:checked")?.value || "";
     const input = search.value.trim();
+    // History may restore controls silently. Keep manual folder toggles if nothing changed.
+    if (event?.type === "pageshow" && input === appliedInput && tier === appliedTier) return;
+    appliedInput = input;
+    appliedTier = tier;
+    const counts = new Map();
     const query = input.toLocaleLowerCase("ja");
     // Match literally on the original text: Unicode lowercasing can change character offsets.
     const pattern = input && input.length <= 320 && new RegExp(input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu");
     let matches = 0;
     document.querySelectorAll(".site-nav li[data-search]").forEach((item) => {
       const inDecision = item.dataset.decision && matchDecision(item, pattern);
-      item.hidden = !inDecision && !item.dataset.search.includes(query);
+      const found = inDecision || item.dataset.search.includes(query);
+      const trust = item.dataset.trust;
+      if (found && trust) counts.set(trust, (counts.get(trust) || 0) + 1);
+      item.hidden = !found || (!!tier && trust !== tier);
       if (!item.hidden) matches++;
     });
+    filter?.querySelectorAll("[data-count]").forEach((counter) => {
+      counter.textContent = String(counts.get(counter.dataset.count) || 0);
+    });
     const status = document.querySelector("#doc-search-status");
-    if (status) status.textContent = query ? `${matches} 件が一致` : "";
+    if (status) {
+      status.textContent = tier ? `該当する概念：${matches} 件` : query ? `${matches} 件が一致` : "";
+    }
     document.querySelectorAll(".site-nav details").forEach((directory) => {
       const visible = [...directory.querySelectorAll("li[data-search]")].some((item) => !item.hidden);
       directory.parentElement.hidden = !visible;
-      directory.open = query !== "" ? visible : directory.dataset.current === "true";
+      directory.open = (query || tier) ? visible : directory.dataset.current === "true";
     });
     document.querySelectorAll(".site-nav section").forEach((section) => {
       section.hidden = ![...section.querySelectorAll("li[data-search]")].some((item) => !item.hidden);
     });
-  });
+  }
+  search?.addEventListener("input", filterNavigation);
+  if (search && filter) {
+    filter.hidden = false;
+    filter.addEventListener("change", filterNavigation);
+    window.addEventListener("pageshow", filterNavigation);
+    filterNavigation();
+  }
 
   document.querySelectorAll('.backlog-progress').forEach((progress) => {
     const tools = progress.querySelector('.backlog-tools');

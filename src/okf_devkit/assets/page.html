@@ -25,6 +25,13 @@
     <aside class="sidebar" id="site-nav">
       <label class="search-label" for="doc-search">ドキュメント検索</label>
       <input id="doc-search" type="search" placeholder="タイトル・タグ・課題・理由">
+      <fieldset class="trust-filter" hidden>
+        <legend>概念の確認状況</legend>
+        <label><input type="radio" name="trust" value="" checked>すべてのページ</label>
+        <label><input type="radio" name="trust" value="human-reviewed">人間レビュー済み <span data-count="human-reviewed"></span></label>
+        <label><input type="radio" name="trust" value="machine-confirmed">機械確認済み <span data-count="machine-confirmed"></span></label>
+        <label><input type="radio" name="trust" value="unverified">未検証 <span data-count="unverified"></span></label>
+      </fieldset>
       <div id="doc-search-status" role="status"></div>
       <nav class="site-nav" aria-label="ドキュメント一覧">{{NAVIGATION}}</nav>
     </aside>

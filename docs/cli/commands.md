@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-26T08:18:42Z"
+  at: "2026-12-26T13:06:14Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
@@ -212,7 +212,7 @@ OKF 0.3 では、予約ファイル以外の Markdown に空でない `type` が
 
 0.3 の HTML では CommonMark のリンク、GFM テーブル、脚注を表示する。パスは記述ファイルからの相対、または先頭 `/` のバンドルルート基準で解決する。版が 0.2 以前、または未宣言の場合に限り、相対のパスフィールドをバンドルルートから再試行する。Markdown 本文のリンクにはこの再試行を適用しない。廃止済み文書の `superseded_by` は後継文書として表示する。注意の対象は `status` が文字列の `deprecated` の文書に限る。後継を解決できない場合や参照が自身に戻る場合、循環に入る場合は [HTML に注意を表示する](/render/navigation.md)。この表示は `render` の警告件数や `check` の終了値に影響しない。
 
-0.3 の信頼ラベルは `generated.at` 以降の有効な `verified` から決める。同時刻の検証も含み、`generated` がなければ有効な検証をすべて評価する。`team:` は機械確認の扱い。以前の検証は原文に残る。鮮度は `stale_after` と現在時刻を比べ、日付のみの場合は UTC の 00:00 とする。不正な値は `lint`、`stale`、HTML で表示する。プロジェクト独自の `code_globs` の変更検知は別に報告する。`sync` は 0.3 でもプロジェクトの規約を検査する。
+0.3 の信頼ラベルは `generated.at` 以降の有効な `verified` から決める。同時刻の検証も含み、`generated` がなければ有効な検証をすべて評価する。`team:` は機械確認の扱い。以前の検証は原文に残る。HTML では[サイドナビの確認状況](/render/navigation.md)から、概念を現在の信頼ラベルで絞り込める。表示や絞り込みで `generated`・`verified` は変わらない。鮮度は `stale_after` と現在時刻を比べ、日付のみの場合は UTC の 00:00 とする。不正な値は `lint`、`stale`、HTML で表示する。プロジェクト独自の `code_globs` の変更検知は別に報告する。`sync` は 0.3 でもプロジェクトの規約を検査する。
 
 ## 新規文書の根拠コードと検査
 

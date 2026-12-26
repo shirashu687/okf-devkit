@@ -472,6 +472,79 @@ test("sidebar search opens matching directories and restores current ancestors",
   assert.equal(section.hidden,false);assert.equal(active.open,true);assert.equal(other.open,false);
 });
 
+test("trust filter: concept counts, combined search, empty results and reset", () => {
+  const items = [["index"], ["log"], ["api", "human-reviewed"], ["other", "machine-confirmed"],
+    ["api old", "unverified"], ["api new", "unverified"]].map(([search, trust]) => ({dataset: {search, trust}}));
+  const options = ["", "human-reviewed", "machine-confirmed", "unverified"].map(value => ({
+    value, checked: !value,
+  }));
+  const counts = options.slice(1).map(({value}) => ({dataset: {count: value}}));
+  let input, change, pageshow;
+  const search = {value: "", addEventListener: (_, fn) => { input = fn; }};
+  const filter = {
+    hidden: true, addEventListener: (_, fn) => { change = fn; },
+    querySelector: () => options.find(o => o.checked),
+    querySelectorAll: () => counts,
+  };
+  const status = {};
+  const group = {dataset: {current: "false"}, parentElement: {}, querySelectorAll: () => items.slice(2)};
+  const document = {
+    documentElement: {dataset: {}},
+    querySelector: s => ({"#doc-search": search, ".trust-filter": filter, "#doc-search-status": status,
+      ".site-nav li[data-trust]": items.find(i => i.dataset.trust)})[s],
+    querySelectorAll: s => ({".site-nav li[data-search]": items, ".site-nav details": [group]})[s] || [],
+  };
+  const start = () => vm.runInNewContext(fs.readFileSync(path.join(repo, "src/okf_devkit/assets/docs.js"), "utf8"), {
+    window: {addEventListener: (name, fn) => { if (name === "pageshow") pageshow = fn; }},
+    document, localStorage: {getItem: () => null}, matchMedia: () => ({matches: false}),
+  });
+  const choose = value => { for (const o of options) o.checked = o.value === value; change(); };
+  const visible = () => items.filter(i => !i.hidden).map(i => i.dataset.search);
+  start();
+  assert.equal(filter.hidden, false);
+  assert.deepEqual(counts.map(c => c.textContent), ["1", "1", "2"]);
+  choose("unverified");
+  assert.deepEqual(visible(), ["api old", "api new"]);
+  assert.equal(group.open, true);
+  search.value = "API"; input();
+  assert.deepEqual(counts.map(c => c.textContent), ["1", "0", "2"]);
+  choose("machine-confirmed");
+  assert.deepEqual(visible(), []);
+  assert.match(status.textContent, /0 件/);
+  assert.equal(group.parentElement.hidden, true);
+  choose("human-reviewed");
+  assert.deepEqual(visible(), ["api"]);
+  choose("");
+  assert.deepEqual(visible(), ["api", "api old", "api new"]);
+  search.value = ""; input();
+  assert.equal(visible().length, items.length);
+  assert.equal(group.open, false);
+  assert.equal(status.textContent, "");
+  // History can restore the form without dispatching input or change.
+  options[0].checked = false;
+  options[1].checked = true;
+  pageshow({type: "pageshow", persisted: false});
+  assert.deepEqual(visible(), ["api"]);
+  assert.equal(group.open, true);
+  assert.equal(status.textContent, "該当する概念：1 件");
+  search.value = "API";
+  pageshow({type: "pageshow", persisted: false});
+  assert.deepEqual(counts.map(c => c.textContent), ["1", "0", "2"]);
+  assert.deepEqual(visible(), ["api"]);
+  assert.equal(options[1].checked, true);
+  group.open = false;
+  pageshow({type: "pageshow", persisted: true});
+  assert.equal(group.open, false);
+  for (const item of items) delete item.dataset.trust;
+  filter.hidden = true;
+  options[0].checked = false;
+  options[1].checked = true;
+  start();
+  assert.equal(filter.hidden, true);
+  search.value = "index"; input();
+  assert.deepEqual(visible(), ["index"]);
+});
+
 test("decision search shows the matching text safely and clears the excerpt", () => {
   let onInput;
   const search = {value: "", addEventListener: (_, fn) => {onInput = fn;}};
