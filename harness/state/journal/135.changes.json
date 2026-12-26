@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "08d67de8075f24f85da910e15c2ab8ab13eb56c8",
+  "worklog": "harness/state/journal/135.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "両 CLI の一時リポジトリで index と sync を実行し、YAML と手書き原文の保持、本文だけの更新、境界不明時の全索引の書き込み中止を検証する。"
+    }
+  ]
+}

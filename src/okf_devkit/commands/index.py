@@ -6,8 +6,10 @@ import sys
 from pathlib import Path
 from ..config import Bundle
 from ..doc import Doc
-from ..errors import MarkerError
-from ..fsutil import atomic_write_bytes, extract_date, read_text, rel_posix, write_if_changed
+from ..errors import MarkerError, OkfError
+from ..fsutil import atomic_write_bytes, extract_date, rel_posix, write_if_changed
+from .backlog_metadata import frontmatter_bounds
+
 
 def md_escape_label(text: str) -> str:
     """Markdown のリンクラベルとして安全な文字列にする。"""
@@ -211,8 +213,27 @@ def split_markers(text: str, start: str, end: str, where: str) -> tuple[str, str
     )
 
 
+def _has_opening(text: str) -> bool:
+    return re.match(r"[^\r\n]*", text)[0].removeprefix("\ufeff").strip() == "---"
+
+
 def read_index(bundle: Bundle, path: Path) -> str:
-    return path.read_bytes().decode("utf-8") if bundle.okf03 else read_text(path)
+    text = path.read_bytes().decode("utf-8")
+    if bundle.okf03 or _has_opening(text):
+        return text
+    # 旧版でメタデータがない場合だけ従来の正規化を行う。
+    return text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _index_body_offset(text: str, strict: bool, where: str) -> int:
+    """改行を正規化する Doc ではなく、原文上で終端行の直後を求める。"""
+    if not _has_opening(text):
+        return 0
+    try:
+        _, close, _ = frontmatter_bounds(text, strict)
+    except OkfError as exc:
+        raise MarkerError(f"{where}: {exc}") from exc
+    return close + re.match(r"[^\r\n]*(?:\r\n|\r|\n|$)", text[close:]).end()
 
 
 def render_index(bundle: Bundle, directory: Path, block: str, *, repo_root: Path | None = None) -> str:
@@ -239,14 +260,15 @@ def render_index(bundle: Bundle, directory: Path, block: str, *, repo_root: Path
 
     text = read_index(bundle, index_path)
     where = rel_posix(index_path, repo_root)
-    newline = ("\r\n" if "\r\n" in text else "\n") if bundle.okf03 else "\n"
+    newline = "\r\n" if "\r\n" in text else "\n"
     auto = auto.replace("\n", newline)
-    parts = split_markers(text, start, end, where)
+    offset = _index_body_offset(text, bundle.okf03, where)
+    parts = split_markers(text[offset:], start, end, where)
     if parts is not None:
         pre, post = parts
-        return f"{pre}{auto[:-len(newline)]}{post}"
+        return f"{text[:offset]}{pre}{auto[:-len(newline)]}{post}"
     # マーカーが無ければ末尾に追加する
-    if bundle.okf03:
+    if bundle.okf03 or offset:
         separator = newline if text.endswith(newline) else newline * 2
         return text + separator + auto
     return text.rstrip("\n") + "\n\n" + auto
@@ -284,7 +306,7 @@ def cmd_index(bundle: Bundle, args, *, repo_root: Path | None = None, writer=Non
             continue
         changed.append(rel_posix(index_path, repo_root))
         if args.write:
-            if bundle.okf03:
+            if bundle.okf03 or "\r" in content:
                 atomic_write_bytes(index_path, content.encode("utf-8"))
             else:
                 (write_if_changed if writer is None else writer)(index_path, content)

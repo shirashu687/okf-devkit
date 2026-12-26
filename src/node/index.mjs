@@ -3,12 +3,13 @@ import path from "node:path";
 import {
   Doc,
   MarkerError,
+  OkfError,
   compare,
   extractDate,
-  read,
   rel,
   write,
 } from "./core.mjs";
+import { frontmatterBounds } from "./backlog-metadata.mjs";
 
 const clean = (value) =>
   String(value)
@@ -139,8 +140,25 @@ function backlogBlock(b, dir) {
   }
   return sections.join("\n\n") + "\n";
 }
-export const readIndex = (bundle, file) =>
-  bundle.okf03 ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(file)) : read(file);
+const hasOpening = (text) => text.match(/^[^\r\n]*/)[0].trim() === "---";
+
+export function readIndex(bundle, file) {
+  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(file));
+  // Keep legacy normalization only for indexes without metadata.
+  return bundle.okf03 || hasOpening(text) ? text : text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+}
+
+function indexBodyOffset(text, strict, where) {
+  if (!hasOpening(text)) return 0;
+  // Doc normalizes line endings. Locate the closing line in the original text instead.
+  try {
+    const [, close] = frontmatterBounds(text, strict);
+    return close + text.slice(close).match(/^[^\r\n]*(?:\r\n|\r|\n|$)/)[0].length;
+  } catch (e) {
+    if (!(e instanceof OkfError)) throw e;
+    throw new MarkerError(`${where}: ${e.message}`);
+  }
+}
 
 export function renderIndex(b, dir, block = indexBlock(b, dir)) {
   const { start_marker: start, end_marker: end } = b.index,
@@ -156,18 +174,20 @@ export function renderIndex(b, dir, block = indexBlock(b, dir)) {
     );
   }
   const text = readIndex(b, file);
-  const newline = b.okf03 && text.includes("\r\n") ? "\r\n" : "\n";
+  const offset = indexBodyOffset(text, b.okf03, rel(file, b.repo));
+  const newline = text.includes("\r\n") ? "\r\n" : "\n";
   auto = auto.replaceAll("\n", newline);
-  const ns = text.split(start).length - 1, ne = text.split(end).length - 1;
+  const body = text.slice(offset);
+  const ns = body.split(start).length - 1, ne = body.split(end).length - 1;
   if (!ns && !ne) {
-    if (b.okf03) return text + newline.repeat(text.endsWith(newline) ? 1 : 2) + auto;
+    if (b.okf03 || offset) return text + newline.repeat(text.endsWith(newline) ? 1 : 2) + auto;
     return text.replace(/\n+$/, "") + "\n\n" + auto;
   }
-  if (ns === 1 && ne === 1 && text.indexOf(start) < text.indexOf(end))
+  if (ns === 1 && ne === 1 && body.indexOf(start) < body.indexOf(end))
     return (
-      text.slice(0, text.indexOf(start)) +
+      text.slice(0, offset + body.indexOf(start)) +
       auto.slice(0, -newline.length) +
-      text.slice(text.indexOf(end) + end.length)
+      body.slice(body.indexOf(end) + end.length)
     );
   throw new MarkerError(
     `${rel(file, b.repo)}: 自動生成マーカーが破損しています（start ${ns} 個 / end ${ne} 個）。1 組を正しい順序に修正してください。`,
@@ -199,7 +219,7 @@ export function cmdIndex(b, args = {}) {
   for (const [file, content] of plan) {
     if (fs.existsSync(file) && readIndex(b, file) === content) continue;
     changed.push(rel(file, b.repo));
-    if (args.write) write(file, b.okf03 ? Buffer.from(content) : content);
+    if (args.write) write(file, Buffer.from(content));
   }
   if (args.check && changed.length) {
     console.log("index.md が最新ではありません:");

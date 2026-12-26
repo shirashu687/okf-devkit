@@ -1256,6 +1256,96 @@ test("OKF 0.3 reads core YAML concepts and preserves the root index metadata", (
   }
 });
 
+for (const runtime of ["python", "node"]) {
+  const start = "<!-- okf:auto:start -->", end = "<!-- okf:auto:end -->";
+  const header = (example) =>
+    '\uFEFF---\r\nokf_version: "0.3"\nx-note: |\r\n  ---\n' +
+    '  原文\rx-team: {keep: [on, false]} # comment\r\n' +
+    `x-example: "${example}"\n---\r\n# 手書き\n`;
+  const fixture = (t, config = "") => {
+    const root = temp(t);
+    git(root, "init", "-q");
+    put(root, "okf.yml", "bundle_root: docs\nlog: {layers: []}\n" + config);
+    put(root, "docs/api/index.md", "# API\n");
+    put(root, "docs/log.md", "# History\n");
+    return root;
+  };
+
+  for (const mode of ["YAML only", "YAML and body", "custom sync"]) {
+    test(`index frontmatter: ${mode} (${runtime})`, (t) => {
+      const custom = mode === "custom sync";
+      const [open, close] = custom ? ["<!-- BEGIN -->", "<!-- END -->"] : [start, end];
+      const root = fixture(t, custom ? `index:\n  start_marker: "${open}"\n  end_marker: "${close}"\n` : "");
+      const pre = header(open + "KEEP" + close);
+      const tail = mode === "YAML only" ? "\r\n" : "\n\r\n手書きの末尾";
+      const old = mode === "YAML only" ? "" : open + "\nobsolete\n" + close + tail;
+      const file = put(root, "docs/index.md", pre + old);
+      ok(run(root, custom ? ["sync"] : ["index", "--write"], { runtime }));
+      const expected = pre + (old ? "" : "\r\n\r\n") + open +
+        "\r\n## ディレクトリ\r\n* [API](/api/index.md)\r\n" + close + tail;
+      assert.equal(fs.readFileSync(file, "utf8"), expected);
+      ok(run(root, ["index", "--write"], { runtime }));
+      ok(run(root, ["index", "--check"], { runtime }));
+      assert.deepEqual(fs.readFileSync(file), Buffer.from(expected));
+    });
+  }
+
+  for (const [name, broken] of [
+    ["start in YAML", header(start) + end],
+    ["end in YAML", header(end) + start],
+    ["unclosed", '---\nokf_version: "0.3"\nx-note: |\n  ---\n  ' + start + "KEEP" + end],
+  ]) {
+    test(`index frontmatter: reject ${name} before any index write (${runtime})`, (t) => {
+      const root = fixture(t);
+      put(root, "docs/index.md", broken);
+      const before = snapshot(root, "docs", null);
+      for (const args of [["index", "--write"], ["sync"]]) {
+        const result = run(root, args, { runtime });
+        assert.deepEqual(snapshot(root, "docs", null), before);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /docs\/index\.md: .*(?:マーカー|frontmatter)/);
+      }
+    });
+  }
+
+  test(`index frontmatter: legacy, undeclared and unknown versions (${runtime})`, (t) => {
+    const root = fixture(t);
+    for (const version of ["0.2", null, "0.10", "future"]) {
+      const field = version ? `okf_version: "${version}"\n` : "";
+      const pre = `\uFEFF---\r\n${field}# ${start}KEEP${end}\r\n${version === "0.2" ? "..." : "---"}\n# Manual\r\n`;
+      const file = put(root, "docs/index.md", pre);
+      ok(run(root, ["index", "--write"], { runtime }));
+      assert.ok(fs.readFileSync(file, "utf8").startsWith(pre + "\r\n" + start));
+      ok(run(root, ["index", "--check"], { runtime }));
+    }
+  });
+
+  test(`index frontmatter: closing line at EOF and reserved files (${runtime})`, (t) => {
+    const root = fixture(t);
+    const pre = `---\nokf_version: "0.3"\nx-example: "${start}KEEP${end}"\n---`;
+    const file = put(root, "docs/index.md", pre);
+    const child = put(root, "docs/api/index.md", pre + "\n# API\n");
+    const log = put(root, "docs/log.md", `# History\n${start}KEEP${end}\n`);
+    const originalLog = fs.readFileSync(log);
+    ok(run(root, ["index", "--write"], { runtime }));
+    assert.ok(fs.readFileSync(file, "utf8").startsWith(pre + "\n\n" + start));
+    assert.ok(fs.readFileSync(child, "utf8").startsWith(pre + "\n# API\n\n" + start));
+    assert.deepEqual(fs.readFileSync(log), originalLog);
+    assert.match(run(root, ["lint", "--project"], { runtime }).stdout, /api\/index\.md.*error L7/);
+  });
+
+  test(`index frontmatter: unsafe child prevents parent update (${runtime})`, (t) => {
+    const root = fixture(t);
+    put(root, "docs/index.md", '---\nokf_version: "0.3"\n---\n# Root\n');
+    put(root, "docs/api/index.md", `---\nx-note: "${start}KEEP${end}"\n`);
+    const before = snapshot(root, "docs", null);
+    const result = run(root, ["index", "--write"], { runtime });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /docs\/api\/index\.md: .*frontmatter/);
+    assert.deepEqual(snapshot(root, "docs", null), before);
+  });
+}
+
 test("OKF resolves path fields, preserves broken links and limits the legacy retry", (t) => {
   for (const runtime of ["python", "node"]) {
     const root = temp(t);
