@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-26T21:29:15Z"
+  at: "2026-12-26T21:50:50Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/node/*.mjs
@@ -62,7 +62,9 @@ python -m venv .venv
 
 両方の `doctor` の「CLI 実体」が、このルートの `node/cli.mjs` と `src/okf_devkit/cli.py` を指すことを確認する。異なる場合は作業場所や仮想環境を見直す。上の `render --check` を `lint`、`index --check` に替えて検査し、HTML の更新には `render` を使う。本体の文書は OKF 0.2 のまま利用できる。
 
-本体の終了 hook は同じ worktree の Node.js 24 以上と npm 依存を必要とする。厳格な `.okf/hooks/render_hook.sh` と `.ps1` は `checkout.cjs` で入口やロックにある依存の配置を検査し、対象の `node/cli.mjs` に `--root` を渡す。依存が不足したらその worktree で `npm ci --ignore-scripts` を実行する。ほかの導入版、主 worktree、Python への切り替えや自動取得は行わない。
+本体の終了 hook は同じ worktree の Node.js 24 以上と npm 依存を必要とする。厳格な `.okf/hooks/render_hook.sh` と `.ps1` は `checkout.cjs` で入口、`src/node/*.mjs`、描画資産、ロックにある依存の配置を検査し、対象の `node/cli.mjs` に `--root` を渡す。ほかの導入版、主 worktree、Python への切り替えや自動取得は行わない。
+
+依存不足なら対象のルートで `npm ci --ignore-scripts` を実行する。これではソースや資産のリンク、`src/node/node_modules` や `src/node_modules` に残った同名の直接依存は解消されない。診断に示されたパスの用途や変更内容を確認し、必要なものを退避してから本体の配置に戻す。
 
 `node node/cli.mjs --root . upgrade --check --agent all` で両ラッパーが「差分あり（手動確認）」となるのは意図した変更。下の導入先用コピーで上書きしない。ほかの差分は個別に確認する。生成結果の確認は [厳格なラッパーの手動実行](/agents/completion-hooks.md) で行う。
 

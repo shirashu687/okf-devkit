@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-26T21:29:15Z"
+  at: "2026-12-26T21:50:50Z"
 code_globs:
   - src/okf_devkit/commands/init.py
   - src/okf_devkit/scaffold/agent-hooks/*
@@ -116,7 +116,7 @@ Copilotは互換設定の `.claude/settings.json` も追加で読み込む。そ
 
 ## runtimeと手動フォールバック
 
-okf-devkit 本体では [本体の自己利用](/cli/node-runtime.md#本体の自己利用) に従い、対象 worktree の Node 版だけを使う。Node.js や依存がない場合、厳格なラッパーは診断して終了値1を返す。終了イベントのアダプターはその場合も0を返すため、終了値だけで生成成功を判断しない。
+okf-devkit 本体では [本体の自己利用](/cli/node-runtime.md#本体の自己利用) に従い、対象 worktree の Node 版だけを使う。Node.js や依存がない場合、実装・描画資産のリンクがある場合、ソースに近い場所に同名の直接依存がある場合は、厳格なラッパーが診断して描画前に終了値1を返す。終了イベントのアダプターはその場合も0を返すため、終了値だけで生成成功を判断しない。
 
 配布版を導入したプロジェクトでは、厳格なラッパーはローカルnpmパッケージ、primary worktreeの依存、Python環境、開発checkoutを探索する。詳しい順序は [Node/Python実行経路](/cli/node-runtime.md) を参照する。クラウドではこのWindows PCのvenvやprimary worktreeを前提にせず、その環境にNode.jsとcheckoutの依存を準備するか、Pythonへ `okf-devkit` をインストールしてPATHから利用可能にする。hook内でインストールや認証は行わない。
 

@@ -3,6 +3,7 @@
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
 ## 2026-12-26
+- **Update** 本体の hook で実装と描画資産のリンクや、ルートの依存より先に見つかる同名パッケージを検出する。 ([#146](https://github.com/shirashu687/okf-devkit/pull/146), `b98cb2b`)
 - **Update** 本体の終了 hook と文書 CI で作業中の checkout を使い、別 worktree や導入版との競合を検査する。 ([#144](https://github.com/shirashu687/okf-devkit/issues/144), `9b03125`)
 - **Update** 共有 JS の検索試験で、操作イベントなしに条件が復元された場合の件数と表示を検査する。 ([#142](https://github.com/shirashu687/okf-devkit/pull/142), `2a0f825`)
 - **Creation** 両 CLI で概念の確認状況と個別バッジの一致、検索との併用、旧版の互換性を検査する。 ([#130](https://github.com/shirashu687/okf-devkit/issues/130), `37ca7fb`)
