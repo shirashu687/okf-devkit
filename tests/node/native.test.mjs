@@ -479,7 +479,7 @@ test("trust filter: concept counts, combined search, empty results and reset", (
     value, checked: !value,
   }));
   const counts = options.slice(1).map(({value}) => ({dataset: {count: value}}));
-  let input, change;
+  let input, change, pageshow;
   const search = {value: "", addEventListener: (_, fn) => { input = fn; }};
   const filter = {
     hidden: true, addEventListener: (_, fn) => { change = fn; },
@@ -495,6 +495,7 @@ test("trust filter: concept counts, combined search, empty results and reset", (
     querySelectorAll: s => ({".site-nav li[data-search]": items, ".site-nav details": [group]})[s] || [],
   };
   const start = () => vm.runInNewContext(fs.readFileSync(path.join(repo, "src/okf_devkit/assets/docs.js"), "utf8"), {
+    window: {addEventListener: (name, fn) => { if (name === "pageshow") pageshow = fn; }},
     document, localStorage: {getItem: () => null}, matchMedia: () => ({matches: false}),
   });
   const choose = value => { for (const o of options) o.checked = o.value === value; change(); };
@@ -519,6 +520,21 @@ test("trust filter: concept counts, combined search, empty results and reset", (
   assert.equal(visible().length, items.length);
   assert.equal(group.open, false);
   assert.equal(status.textContent, "");
+  // History can restore the form without dispatching input or change.
+  options[0].checked = false;
+  options[1].checked = true;
+  pageshow({type: "pageshow", persisted: false});
+  assert.deepEqual(visible(), ["api"]);
+  assert.equal(group.open, true);
+  assert.equal(status.textContent, "該当する概念：1 件");
+  search.value = "API";
+  pageshow({type: "pageshow", persisted: false});
+  assert.deepEqual(counts.map(c => c.textContent), ["1", "0", "2"]);
+  assert.deepEqual(visible(), ["api"]);
+  assert.equal(options[1].checked, true);
+  group.open = false;
+  pageshow({type: "pageshow", persisted: true});
+  assert.equal(group.open, false);
   for (const item of items) delete item.dataset.trust;
   filter.hidden = true;
   options[0].checked = false;

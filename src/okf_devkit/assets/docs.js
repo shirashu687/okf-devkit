@@ -41,10 +41,15 @@
   }
 
   const filter = document.querySelector(".site-nav li[data-trust]") && document.querySelector(".trust-filter");
-  function filterNavigation() {
+  let appliedInput, appliedTier;
+  function filterNavigation(event) {
     const tier = filter?.querySelector("input:checked")?.value || "";
-    const counts = new Map();
     const input = search.value.trim();
+    // History may restore controls silently. Keep manual folder toggles if nothing changed.
+    if (event?.type === "pageshow" && input === appliedInput && tier === appliedTier) return;
+    appliedInput = input;
+    appliedTier = tier;
+    const counts = new Map();
     const query = input.toLocaleLowerCase("ja");
     // Match literally on the original text: Unicode lowercasing can change character offsets.
     const pattern = input && input.length <= 320 && new RegExp(input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu");
@@ -77,6 +82,7 @@
   if (search && filter) {
     filter.hidden = false;
     filter.addEventListener("change", filterNavigation);
+    window.addEventListener("pageshow", filterNavigation);
     filterNavigation();
   }
 
