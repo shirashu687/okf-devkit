@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "f54ba9f84092004add8845b4c0a7bf3b144feb25",
+  "worklog": "harness/state/journal/130.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "同一入力に対する両 CLI の信頼ラベルと個別バッジの一致、旧版・予約ファイルの除外、原文保持を確認する。"
+    },
+    {
+      "path": "tests/node/native.test.mjs",
+      "reason": "サイドナビの確認状況と検索語の併用、件数、空結果、解除、旧版の非表示を共有 JS で検査する。"
+    }
+  ]
+}

@@ -59,6 +59,7 @@ class Page:
     char_count: int = 0
     outbound: set[str] = field(default_factory=set)
     replacement: tuple[str | None, str] | None = None
+    nav_trust: tuple[str, str] | None = None
 
 
 @dataclass
@@ -406,10 +407,12 @@ def _render_navigation(pages: list[Page], current: Page, bundle: Any) -> str:
             )).lower()
             progress = f" · {html.escape(state)}" if state else ""
             decision = f' data-decision="{html.escape(page.decision_text)}"' if page.decision_text else ""
+            trust = f' data-trust="{page.nav_trust[0]}"' if page.nav_trust else ""
+            label = f' · <span class="nav-trust">{page.nav_trust[1]}</span>' if page.nav_trust else ""
             preview = '<span class="decision-match"></span>' if decision else ""
-            chunks.append(f'<li data-search="{html.escape(search, quote=True)}"{decision}>'
+            chunks.append(f'<li data-search="{html.escape(search, quote=True)}"{decision}{trust}>'
                           f'<a href="{html.escape(href, quote=True)}"{active}>{html.escape(page.doc.title)}'
-                          f'<small><code>{html.escape(page.doc.name)}</code>{progress}</small>{preview}</a></li>')
+                          f'<small><code>{html.escape(page.doc.name)}</code>{progress}{label}</small>{preview}</a></li>')
         for child in sorted(children.get(directory, []), key=rank):
             contains_current = current.source_rel.startswith(child + "/")
             expanded = ' open' if contains_current else ''
@@ -477,10 +480,11 @@ def _bundle_summary(page: Page) -> str:
     return '<section class="bundle-summary" aria-label="バンドル概要">' + "".join(parts) + '</section>' if parts else ""
 
 
-def _render_badges(doc: Any, now: dt.datetime) -> str:
+def _render_badges(page: Page, now: dt.datetime) -> str:
+    doc = page.doc
     type_name = doc.type or ("Index" if doc.name == "index.md" else "Log" if doc.name == "log.md" else "Document")
     status = doc.status
-    trust_class, trust_label = _trust_level(doc)
+    trust_class, trust_label = page.nav_trust or _trust_level(doc)
     values = [
         ("type", type_name),
         (f"status-{status}", status),
@@ -635,6 +639,8 @@ def render_bundle(
         _prepare_page(page, md)
         _rewrite_page_links(bundle, page, page_sources, actual_output_root, warnings)
         if page.source_rel in concepts:
+            if bundle.okf03:
+                page.nav_trust = _trust_level(page.doc)
             for key, value in _path_fields(page.doc):
                 if not isinstance(value, str) or not value:
                     continue
@@ -689,7 +695,7 @@ def render_bundle(
             "TYPE_CLASS": html.escape(_type_class(type_name), quote=True),
             "LONG_CLASS": " long-document" if long_page else "",
             "BREADCRUMBS": _render_breadcrumbs(page, page_sources),
-            "BADGES": _render_badges(page.doc, now),
+            "BADGES": _render_badges(page, now),
             "REPLACEMENT_NOTICE": _replacement_notice(page, successors, cycles),
             "NAVIGATION": _render_navigation(pages, page, bundle),
             "TOC": _render_toc(page.headings),

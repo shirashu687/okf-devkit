@@ -260,8 +260,10 @@ function navigation(pages, current, b) {
       const search = [p.doc.title, p.doc.description, p.doc.type, p.source, state, tagText].join(" ").toLowerCase();
       const progress = state ? ` · ${escape(state)}` : "";
       const decision = p.decisionText ? ` data-decision="${escape(p.decisionText)}"` : "";
+      const trust = p.navTrust ? ` data-trust="${p.navTrust[0]}"` : "";
+      const label = p.navTrust ? ` · <span class="nav-trust">${p.navTrust[1]}</span>` : "";
       const preview = decision ? '<span class="decision-match"></span>' : "";
-      chunks.push(`<li data-search="${escape(search)}"${decision}><a href="${escape(href)}"${active}>${escape(p.doc.title)}<small><code>${escape(p.doc.name)}</code>${progress}</small>${preview}</a></li>`);
+      chunks.push(`<li data-search="${escape(search)}"${decision}${trust}><a href="${escape(href)}"${active}>${escape(p.doc.title)}<small><code>${escape(p.doc.name)}</code>${progress}${label}</small>${preview}</a></li>`);
     }
     for (const child of [...(children.get(directory) || [])].sort((a,b) => rank(a) - rank(b) || compare(a,b))) {
       const containsCurrent = current.source.startsWith(child + "/");
@@ -319,23 +321,22 @@ function bundleSummary(page) {
   return parts.length ? '<section class="bundle-summary" aria-label="バンドル概要">' + parts.join("") + '</section>' : "";
 }
 
-function badges(doc, now) {
-  const type =
-      doc.type ||
-      (doc.name === "index.md"
-        ? "Index"
-        : doc.name === "log.md"
-          ? "Log"
-          : "Document"),
-    verified = doc.get("verified", []);
+function trustLevel(doc) {
+  const verified = doc.get("verified", []);
   const tier = doc.okf03 ? doc.currentTrust() : null;
   const labels = { unverified: "未検証", "machine-confirmed": "機械確認済み", "human-reviewed": "人間レビュー済み" };
-  const trust = tier ? [tier, labels[tier]] :
+  return tier ? [tier, labels[tier]] :
     !Array.isArray(verified) || !verified.length
       ? ["unverified", "未検証"]
       : verified.some((v) => String(v?.by || "").startsWith("human:"))
         ? ["human-reviewed", "人間レビュー済み"]
         : ["machine-confirmed", "機械確認済み"];
+}
+
+function badges(page, now) {
+  const { doc } = page;
+  const type = doc.type || (doc.name === "index.md" ? "Index" : doc.name === "log.md" ? "Log" : "Document");
+  const trust = page.navTrust ?? trustLevel(doc);
   const values = [["type", type], [`status-${doc.status}`, doc.status], trust];
   const freshness = doc.okf03 ? doc.okfFreshness(now) : null;
   if (freshness) values.push([freshness, freshness === "stale" ? "要再確認" : "stale_after の形式不正"]);
@@ -460,6 +461,7 @@ export function renderBundle(b, output = b.root, doWrite = true, removeStale = t
       }
     }
     if (concepts.has(page.source)) {
+      if (b.okf03) page.navTrust = trustLevel(page.doc);
       for (const [key, value] of pathFields(page.doc)) {
         if (typeof value !== "string" || !value) continue;
         const [target, suffix] = localReference(b, page.source, value, true);
@@ -518,7 +520,7 @@ export function renderBundle(b, output = b.root, doWrite = true, removeStale = t
           ? " long-document"
           : "",
       BREADCRUMBS: breadcrumbs(p, sources),
-      BADGES: badges(p.doc, now),
+      BADGES: badges(p, now),
       REPLACEMENT_NOTICE: replacementNotice(p, successors, cycles),
       NAVIGATION: navigation(pages, p, b),
       TOC: toc(p.headings),

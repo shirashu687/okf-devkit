@@ -1721,6 +1721,62 @@ test("OKF resolves path fields, preserves broken links and limits the legacy ret
   }
 });
 
+test("trust filter: navigation reuses current badges for concepts only in both CLIs", (t) => {
+  const root = temp(t);
+  put(root, "okf.yml", "bundle_root: docs\nlog: {layers: []}\n");
+  const at = "2026-01-01T00:00:00.000000002Z";
+  const old = { by: "human:prior", at: "2026-01-01T00:00:00.000000001Z" };
+  const equal = { by: "human:today", at };
+  const generated = { by: "process:write", at };
+  const examples = [
+    ["old", "unverified", { generated, verified: old }],
+    ["team", "machine-confirmed", { generated, verified: [old, { by: "team:api", at }] }],
+    ["equal", "human-reviewed", { generated, verified: equal, stale_after: "2000-01-01" }],
+    ["no-generation", "human-reviewed", { verified: equal }],
+    ["missing", "unverified", {}],
+    ["bad-date", "unverified", { generated, verified: { by: "human:first", at: "2026-02-30T12:00:00Z" } }],
+    ["bad-generation", "unverified", { generated: { by: "process:write", at: "unknown" }, verified: equal }],
+  ];
+  for (const [name, , fields] of examples)
+    put(root, "docs/api/" + name + ".md", "---\n" + YAML.stringify({ type: "Note", title: name, ...fields }) + "---\n# " + name + "\n");
+  for (const reserved of ["log", "api/log", "api/index"])
+    put(root, "docs/" + reserved + ".md", "---\ntype: Note\n---\n# Reserved\n");
+  put(root, "docs/plain.md", "# No type\n");
+  for (const version of ["0.3", "0.10", "future", "0.2", null]) {
+    const modern = version !== "0.2" && version !== null;
+    put(root, "docs/index.md", (version ? `---\nokf_version: "${version}"\n---\n` : "") + "# Guide\n\n[Old](api/old.md)\n\n## Trust Filter\n");
+    const before = snapshot(root, "docs", null);
+    const navs = [];
+    for (const runtime of ["python", "node"]) {
+      assert.match(ok(run(root, ["render"], { runtime })), /warn 0 件/);
+      assert.deepEqual(snapshot(root, "docs", null), before);
+      const read = (name) => fs.readFileSync(path.join(root, "_site", name + ".html"), "utf8");
+      const nav = read("index").split('<nav class="site-nav"')[1].split("</nav>")[0];
+      navs.push(nav);
+      assert.equal(read("index").match(/id="trust-filter"/g)?.length, 1);
+      assert.match(read("index"), /<h2 id="trust-filter">/);
+      assert.ok(nav.includes('href="api/index.html"') && nav.includes('href="log.html"'));
+      assert.match(read("index"), /<a href="api\/old.html">Old<\/a>/);
+      assert.equal(nav.match(/data-trust=/g)?.length ?? 0, modern ? examples.length : 0);
+      if (!modern) {
+        assert.doesNotMatch(nav, /nav-trust/);
+        assert.match(read("api/team"), /badge human-reviewed/);
+        continue;
+      }
+      assert.doesNotMatch(nav, /human:|team:api|process:write|2026-01|plain\.html/);
+      for (const [name, tier] of examples) {
+        const page = read("api/" + name);
+        const badge = page.match(/<span class="badge (human-reviewed|machine-confirmed|unverified)">([^<]+)<\/span>/);
+        assert.equal(badge[1], tier, name);
+        const item = nav.split("</li>").find(item => item.includes(`href="api/${name}.html"`));
+        assert.ok(item.includes(`data-trust="${tier}"`), name);
+        assert.ok(item.includes(`<span class="nav-trust">${badge[2]}</span>`), name);
+      }
+    }
+    assert.equal(navs[0], navs[1]);
+  }
+});
+
 test("OKF 0.3 evaluates current trust and RFC 3339 freshness in both CLIs and HTML", (t) => {
   const now = Date.now();
   const future = new Date(now + 10 * 60 * 1000).toISOString();
