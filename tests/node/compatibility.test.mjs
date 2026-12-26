@@ -1604,6 +1604,37 @@ for (const runtime of ["python", "node"]) {
     assert.doesNotMatch(read("three"), /後継文書 — /);
   });
 
+  test(`successor notice: only string statuses participate in cycles (${runtime})`, (t) => {
+    for (const version of ["0.3", "0.2", null]) {
+      const { root, add, read, notice, render } = fixture(t, version);
+      const modern = version === "0.3";
+      add("a", "b.md", { type: "Note" });
+      add("b", "a.md", { type: "Note", status: ["deprecated"] });
+      if (modern) ok(run(root, ["lint"], { runtime }));
+      render();
+      assert.equal(notice("a"), "");
+      assert.equal(notice("b"), "");
+      assert.equal(read("a").includes('後継文書 — <a href="b.html">'), modern);
+      // Preserve the existing Node-only coercion for badges and links.
+      assert.equal(read("b").includes('後継文書 — <a href="a.html">'), modern && runtime === "node");
+      assert.equal(read("b").includes('class="badge status-deprecated"'), modern && runtime === "node");
+      assert.match(read("b"), /<p>History<\/p>/);
+
+      add("b", "a.md", { type: "Note", status: "deprecated" });
+      render();
+      for (const name of ["a", "b"]) assert.equal(notice(name).includes("循環"), modern);
+      assert.equal(read("b").includes('後継文書 — <a href="a.html">'), modern);
+    }
+  });
+
+  test(`successor notice: non-string statuses never trigger unresolved notices (${runtime})`, (t) => {
+    const { add, notice, render } = fixture(t);
+    const values = [null, { name: "deprecated" }, [], ["deprecated"], [["deprecated"]], 1, true];
+    values.forEach((status, i) => add("bad" + i, "missing.md", { status }));
+    render();
+    values.forEach((_, i) => assert.equal(notice("bad" + i), ""));
+  });
+
   test(`successor notice: legacy path fallback without a notice (${runtime})`, (t) => {
     for (const version of ["0.2", null]) {
       const { add, notice, read, render } = fixture(t, version);

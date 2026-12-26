@@ -386,7 +386,7 @@ function successorCycles(successors) {
 }
 
 function replacementNotice(page, successors, cycles) {
-  if (!page.replacement) return "";
+  if (!page.replacement || typeof page.doc.fm.status !== "string") return "";
   let message;
   if (!successors.has(page.source))
     message = "指定された後継文書をこのバンドル内で確認できません。";
@@ -466,7 +466,8 @@ export function renderBundle(b, output = b.root, doWrite = true, removeStale = t
         const linked = concepts.has(target);
         if (linked) page.outbound.add(target);
         if (b.okf03 && key === "superseded_by") {
-          if (linked) successors.set(page.source, target);
+          // pathFields checks deprecated after coercion. Only notices require a string status.
+          if (linked && typeof page.doc.fm.status === "string") successors.set(page.source, target);
           page.replacement = [linked ? encodePath(relativeHtml(page.output, target)) + suffix : null, value];
         }
       }

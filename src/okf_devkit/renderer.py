@@ -519,7 +519,7 @@ def _successor_cycles(successors: dict[str, str]) -> dict[str, bool]:
 
 
 def _replacement_notice(page: Page, successors: dict[str, str], cycles: dict[str, bool]) -> str:
-    if not page.replacement:
+    if not page.replacement or not isinstance(page.doc.fm.get("status"), str):
         return ""
     if page.source_rel not in successors:
         message = "指定された後継文書をこのバンドル内で確認できません。"
@@ -644,7 +644,8 @@ def render_bundle(
                     page.outbound.add(target)
                 if bundle.okf03 and key == "superseded_by":
                     href = quote(_relative_html(page.output_rel, target), safe="/:@-._~!$&'()*+,;=") + suffix if linked else None
-                    if linked:
+                    # _path_fields checks deprecated after coercion. Only notices require a string status.
+                    if linked and isinstance(page.doc.fm.get("status"), str):
                         successors[page.source_rel] = target
                     page.replacement = (href, value)
         related = page.doc.get("related", [])
