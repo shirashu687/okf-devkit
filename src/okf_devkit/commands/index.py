@@ -242,20 +242,28 @@ def _index_body_offset(text: str, strict: bool, where: str) -> int:
     first = next(lines)
     if first[1].removeprefix("\ufeff") != "---":
         raise MarkerError(f"{where}: frontmatter の開始行は `---` だけにしてください")
+    validate = False
     for line in lines:
-        # 字下げされた区切り行は YAML のブロック文字列の一部になり得る。
-        if line[1] == "---":
+        value = line[1]
+        if value == "---" and not validate:
             return line.end()
-        if line[1] != "...":
+        # 空白付きの候補を飛ばして本文の水平線に進まない。字下げと 0.3 の
+        # YAML 文書終端は、終端までが有効な YAML の場合に限り内部に許す。
+        if not re.match(r"[\s\ufeff]*(?:---|\.\.\.)(?:$|[\s\ufeff])", value):
             continue
-        # 旧版の版判定が途中で止まった可能性があるので、同じ終端候補で確認する。
-        if not strict:
-            try:
-                header = parse_yaml(text[first.end():line.start()], where, unique_keys=True)
-            except OkfError:
-                break
-            if isinstance(header, dict) and str(header.get("okf_version")) in ("0.1", "0.2"):
-                return line.end()
+        if value.startswith(" ") or (strict and re.fullmatch(r"\.\.\.(?:[ \t]+#[^\r\n]*)?", value)):
+            validate = True
+            continue
+        if value not in ("---", "..."):
+            break
+        # パーサに渡す複製だけを正規化し、位置と出力には原文を使う。
+        yaml = re.sub(r"\r\n?", "\n", text[first.end():line.start()])
+        try:
+            header = parse_yaml(yaml, where, core=strict, unique_keys=True)
+        except OkfError:
+            break
+        if isinstance(header, dict) and (value == "---" or str(header.get("okf_version")) in ("0.1", "0.2")):
+            return line.end()
         break
     raise MarkerError(f"{where}: frontmatter の終端を確定できません。列頭の `---` を確認してください")
 
@@ -288,17 +296,17 @@ def render_index(bundle: Bundle, directory: Path, block: str, *, repo_root: Path
 
     text = read_index(bundle, index_path)
     where = rel_posix(index_path, repo_root)
-    newline = "\r\n" if "\r\n" in text else "\n"
-    auto = auto.replace("\n", newline)
     offset = _index_body_offset(text, bundle.okf03, where)
     parts = split_markers(text[offset:], start, end, where, keep_markers=True)
+    # 保持する末尾 CR と生成する LF が初回だけ CRLF になるのを防ぐ。
+    prefix = text[:offset] + parts[0] if parts is not None else text
+    newline = "\r\n" if "\r\n" in text or prefix.endswith("\r") else "\n"
     if parts is not None:
-        pre, post = parts
-        return text[:offset] + pre + newline + block.replace("\n", newline) + post
+        return prefix + newline + block.replace("\n", newline) + parts[1]
     # マーカーが無ければ末尾に追加する
     if bundle.okf03 or offset:
-        separator = newline if text.endswith(newline) else newline * 2
-        return text + separator + auto
+        separator = newline if text.endswith((newline, "\r")) else newline * 2
+        return text + separator + auto.replace("\n", newline)
     return text.rstrip("\n") + "\n\n" + auto
 
 

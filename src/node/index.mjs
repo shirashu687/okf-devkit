@@ -6,6 +6,7 @@ import {
   OkfError,
   compare,
   extractDate,
+  isMap,
   parseYaml,
   rel,
   write,
@@ -157,19 +158,26 @@ function indexBodyOffset(text, strict, where) {
   const first = lines.next().value;
   if (first[1].replace(/^\uFEFF/, "") !== "---")
     throw new MarkerError(`${where}: frontmatter の開始行は \`---\` だけにしてください`);
+  let validate = false;
   for (const line of lines) {
-    // Indented separators may belong to a YAML scalar. Never trim these lines.
-    if (line[1] === "---") return line.index + line[0].length;
-    if (line[1] !== "...") continue;
-    // Legacy version detection may have stopped early at an indented separator.
-    if (!strict) {
-      try {
-        const header = parseYaml(text.slice(first[0].length, line.index), where);
-        if (["0.1", "0.2", 0.1, 0.2].includes(header?.okf_version))
-          return line.index + line[0].length;
-      } catch (e) {
-        if (!(e instanceof OkfError)) throw e;
-      }
+    const value = line[1];
+    if (value === "---" && !validate) return line.index + line[0].length;
+    // Never skip a padded fence in search of a later Markdown rule. Only
+    // YAML indentation and a strict YAML document end can be internal.
+    if (!/^[\s\u0085\u001c-\u001f]*(?:---|\.\.\.)(?:$|[\s\u0085\u001c-\u001f])/u.test(value)) continue;
+    if (value.startsWith(" ") || (strict && /^\.\.\.(?:[ \t]+#[^\r\n]*)?$/.test(value))) {
+      validate = true;
+      continue;
+    }
+    if (value !== "---" && value !== "...") break;
+    // Normalize only the parser input. The offset always refers to the original.
+    const yaml = text.slice(first[0].length, line.index).replace(/\r\n?/g, "\n");
+    try {
+      const header = parseYaml(yaml, where, strict);
+      if (isMap(header) && (value === "---" || ["0.1", "0.2", 0.1, 0.2].includes(header.okf_version)))
+        return line.index + line[0].length;
+    } catch (e) {
+      if (!(e instanceof OkfError)) throw e;
     }
     break;
   }
@@ -199,19 +207,23 @@ export function renderIndex(b, dir, block = indexBlock(b, dir)) {
   }
   const text = readIndex(b, file);
   const offset = indexBodyOffset(text, b.okf03, rel(file, b.repo));
-  const newline = text.includes("\r\n") ? "\r\n" : "\n";
-  auto = auto.replaceAll("\n", newline);
   const body = text.slice(offset);
   const starts = markerMatches(body, start), ends = markerMatches(body, end);
   const ns = starts.length, ne = ends.length;
+  // A generated LF must not combine with a preserved CR on the first write.
+  const prefix = ns ? text.slice(0, offset + starts[0].index + starts[0][0].length) : text;
+  const newline = text.includes("\r\n") || prefix.endsWith("\r") ? "\r\n" : "\n";
   if (!ns && !ne) {
-    if (b.okf03 || offset) return text + newline.repeat(text.endsWith(newline) ? 1 : 2) + auto;
+    auto = auto.replaceAll("\n", newline);
+    if (b.okf03 || offset) {
+      const separator = text.endsWith(newline) || text.endsWith("\r") ? newline : newline.repeat(2);
+      return text + separator + auto;
+    }
     return text.replace(/\n+$/, "") + "\n\n" + auto;
   }
   if (ns === 1 && ne === 1 && starts[0].index + starts[0][0].length <= ends[0].index)
     return (
-      text.slice(0, offset + starts[0].index + starts[0][0].length) +
-      newline + block.replaceAll("\n", newline) +
+      prefix + newline + block.replaceAll("\n", newline) +
       body.slice(ends[0].index)
     );
   throw new MarkerError(

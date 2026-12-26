@@ -1275,7 +1275,19 @@ for (const runtime of ["python", "node"]) {
   const scalar = "x-note: |\n  first\n  ---\n  second\n";
   const v3 = 'okf_version: "0.3"\n';
   const example = `${start}KEEP${end}`;
+  const duplicate = (fence, eol = "\n", bom = "", version = "0.2") =>
+    bom + ["---", `okf_version: "${version}"`, fence, "# Intro", start, "old", end,
+      "---", "# Example", start, "# KEEP", end, ""].join(eol);
   for (const [name, source, target = "docs/index.md"] of [
+    ["space before horizontal rule", duplicate("--- ")],
+    ["space on legacy closer", duplicate("... ", "\r")],
+    ["tab on child closer", duplicate("...\t", "\r\n"), "docs/z/index.md"],
+    ["BOM on closer", duplicate("---\uFEFF", "\r", "\uFEFF")],
+    ["NEL on closer", duplicate("...\u0085")],
+    ["wide space on closer", duplicate("---\u3000", "\r\n", "\uFEFF", "0.3")],
+    ["BOM before closer", duplicate("\uFEFF---"), "docs/z/index.md"],
+    ["indented ambiguous closer", duplicate("  ---")],
+    ["v3 end followed by non-YAML", duplicate("...", "\n", "", "0.3")],
     ["indented root", indented],
     ["indented child", indented, "docs/z/index.md"],
     ["late version", `---\n${scalar}${v3}...\n# ${example}\n`],
@@ -1299,6 +1311,44 @@ for (const runtime of ["python", "node"]) {
       }
     });
   }
+
+  const v2 = 'okf_version: "0.2"\n';
+  for (const [name, pre] of [
+    ["v3 explicit YAML end", `---\n${v3}...\n---\n# KEEP\n`],
+    ["v3 end with comments", `\uFEFF---\r\n${scalar}${v3}...\r\n\n# ${example}\r---\n# KEEP\r\n`],
+    ["v3 inline comment", `---\n${v3}... # end\n# ${example}\n---\n# KEEP\n`],
+    ["v1 explicit end", '\uFEFF---\r\nokf_version: "0.1"\r\n...\r\n# KEEP\r\n'],
+    ["v2 mixed CR", '---\nokf_version: "0.2"\r...\n# KEEP\n'],
+    ["v2 final CR", `---\n${v2}---\n# KEEP\r`],
+    ["v3 CR only", `---\n${v3}---\n# KEEP\n`.replaceAll("\n", "\r")],
+  ]) {
+    test(`index boundary: preserve ${name} through repeated writes (${runtime})`, (t) => {
+      const root = fixture(t);
+      const file = put(root, "docs/index.md", pre);
+      ok(run(root, ["index", "--write"], { runtime }));
+      const first = fs.readFileSync(file);
+      assert.ok(first.toString().startsWith(pre));
+      assert.ok(first.toString().slice(pre.length).includes(start));
+      ok(run(root, ["index", "--check"], { runtime }));
+      ok(run(root, ["index", "--write"], { runtime }));
+      assert.deepEqual(fs.readFileSync(file), first);
+      ok(run(root, ["sync"], { runtime }));
+      assert.deepEqual(fs.readFileSync(file), first);
+    });
+  }
+
+  test(`index boundary: lone CR at end of custom start marker (${runtime})`, (t) => {
+    const open = "<!-- BEGIN -->\n", close = "<!-- END -->";
+    const root = fixture(t, YAML.stringify({ index: { start_marker: open, end_marker: close } }));
+    const pre = `---\n${v3}---\n<!-- BEGIN -->\r`, tail = close + "\n";
+    const file = put(root, "docs/index.md", pre + "old\n" + tail);
+    ok(run(root, ["index", "--write"], { runtime }));
+    const first = fs.readFileSync(file);
+    assert.equal(first.toString(), pre + "\r\n## ディレクトリ\r\n* [API](/api/index.md)\r\n" + tail);
+    ok(run(root, ["index", "--check"], { runtime }));
+    ok(run(root, ["index", "--write"], { runtime }));
+    assert.deepEqual(fs.readFileSync(file), first);
+  });
 
   test(`index boundary: explicit legacy terminator after a scalar (${runtime})`, (t) => {
     const root = fixture(t);

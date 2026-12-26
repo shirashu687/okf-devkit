@@ -6,7 +6,7 @@
   "changes": [
     {
       "path": "tests/node/compatibility.test.mjs",
-      "reason": "両 CLI の一時リポジトリで index と sync を実行し、YAML と手書き原文の保持、本文だけの更新、字下げ・版宣言の位置・Unicode 空白による境界の曖昧さを検出したときの全索引の書き込み中止、複数行マーカーの冪等性を検証する。"
+      "reason": "両 CLI の一時リポジトリで index と sync を実行し、YAML と手書き原文の保持、本文だけの更新、字下げ・版宣言の位置・Unicode 空白による境界の曖昧さを検出したときの全索引の書き込み中止、明示的な YAML 文書終端、単独 CR や複数行マーカーでの冪等性を検証する。"
     }
   ]
 }
