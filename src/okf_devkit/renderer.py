@@ -442,6 +442,41 @@ def _render_breadcrumbs(page: Page, page_sources: set[str]) -> str:
     return '<nav class="breadcrumbs" aria-label="パンくず">' + '<span aria-hidden="true">/</span>'.join(crumbs) + "</nav>"
 
 
+def _bundle_summary(page: Page) -> str:
+    if page.source_rel != "index.md" or not page.doc.okf03:
+        return ""
+
+    # Doc.title は見出しやファイル名を補うため、明記された文字列だけを読む。
+    def normalized(text: str) -> str:
+        return re.sub(r"[\s\ufeff]+", " ", text).strip()
+
+    def field(key: str) -> str:
+        value = page.doc.fm.get(key)
+        return value if isinstance(value, str) and normalized(value) else ""
+
+    title, description, license_text = field("title"), field("description"), field("license")
+    title_text = normalized(title)
+    for token, inline in zip(page.tokens, page.tokens[1:]):
+        if not title:
+            break
+        if token.type != "heading_open" or token.tag != "h1":
+            continue
+        visible = "".join(" " if part.type in ("softbreak", "hardbreak") else part.content
+                          for part in inline.children or [])
+        if title_text in (normalized(inline.content), normalized(visible)):
+            title = ""
+            break
+
+    parts = []
+    if title:
+        parts.append(f'<p class="bundle-title">{html.escape(title)}</p>')
+    if description:
+        parts.append(f'<p>{html.escape(description)}</p>')
+    if license_text:
+        parts.append(f'<p class="bundle-license">ライセンス <span>{html.escape(license_text)}</span></p>')
+    return '<section class="bundle-summary" aria-label="バンドル概要">' + "".join(parts) + '</section>' if parts else ""
+
+
 def _render_badges(doc: Any, now: dt.datetime) -> str:
     type_name = doc.type or ("Index" if doc.name == "index.md" else "Log" if doc.name == "log.md" else "Document")
     status = doc.status
@@ -621,6 +656,7 @@ def render_bundle(
             "NAVIGATION": _render_navigation(pages, page, bundle),
             "TOC": _render_toc(page.headings),
             "CONTENT": page.body_html,
+            "BUNDLE_SUMMARY": _bundle_summary(page),
             "BACKLOG": _render_backlog(pages, page, bundle),
             "RELATED": _render_related(bundle, page, page_sources, actual_output_root),
             "BACKLINKS": _render_backlinks(page, pages_by_source),

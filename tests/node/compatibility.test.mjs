@@ -1456,6 +1456,75 @@ for (const runtime of ["python", "node"]) {
   });
 }
 
+for (const runtime of ["python", "node"]) {
+  const fixture = (t) => {
+    const root = temp(t);
+    put(root, "okf.yml", "bundle_root: docs\nsite_name: Example\n");
+    return root;
+  };
+  const html = (root, file = "index") => fs.readFileSync(path.join(root, "_site", file + ".html"), "utf8");
+  const render = (root, fm, body = "# Guide\n") => {
+    const source = `---\n${YAML.stringify(fm)}---\n${body}`;
+    const file = put(root, "docs/index.md", source);
+    ok(run(root, ["render"], { runtime }));
+    assert.equal(fs.readFileSync(file, "utf8"), source);
+    return html(root);
+  };
+  const summary = (page) => page.match(/<section class="bundle-summary"[^>]*>(.*?)<\/section>/s)?.[1] ?? null;
+
+  test(`bundle summary: only the modern root index (${runtime})`, (t) => {
+    const root = fixture(t);
+    const fm = { title: "Atlas", description: "Field notes", license: "CC BY 4.0" };
+    for (const file of ["child/index", "note", "log"])
+      put(root, "docs/" + file + ".md", "---\ntype: Reference\n" + YAML.stringify(fm) + "---\n# Example\n");
+    for (const version of ["0.2", null, "0.3", "0.10", "future"]) {
+      const page = render(root, version ? { okf_version: version, ...fm } : fm);
+      assert.ok(page.includes(`OKF <span>v${version ?? "0.2"}</span>`));
+      if (!version || version === "0.2") assert.equal(summary(page), null);
+      else {
+        for (const text of Object.values(fm)) assert.ok(summary(page)?.includes(text), text);
+        assert.ok(page.indexOf('class="bundle-summary"') < page.indexOf('class="backlog-progress"'));
+        assert.equal(page.match(/<h1\b/g)?.length, 1);
+      }
+      for (const file of ["child/index", "note", "log"]) assert.equal(summary(html(root, file)), null);
+    }
+  });
+
+  test(`bundle summary: optional strings and matching H1 (${runtime})`, (t) => {
+    const root = fixture(t);
+    const display = (fm, body) => summary(render(root, { okf_version: "0.3", ...fm }, body));
+    for (const fm of [{}, { title: " ", description: "", license: "　" },
+      { title: "\uFEFF", description: "\u0085", license: null },
+      { title: 123, description: false, license: ["MIT"] },
+      { title: ["A"], description: { name: "B" }, license: null }, { title: "Guide" }])
+      assert.equal(display(fm), null);
+    assert.equal(display({ title: "Guide" }, "**Guide**\n=======\n"), null);
+    assert.match(display({ title: "Atlas" }, "No heading\n"), />Atlas</);
+    assert.match(display({ description: "Overview" }), />Overview</);
+    assert.doesNotMatch(display({ license: "MIT" }), /Guide/);
+    const duplicate = display({ title: " Guide ", license: "MIT" });
+    assert.match(duplicate, /MIT/);
+    assert.doesNotMatch(duplicate, /Guide/);
+    const long = "Long".repeat(250);
+    assert.ok(display({ title: long, description: false, license: ["MIT"] }).includes(long));
+  });
+
+  test(`bundle summary: escaped text, no link or file resolution (${runtime})`, (t) => {
+    const root = fixture(t);
+    put(root, "LICENSE", "Do not read this file");
+    const page = render(root, {
+      okf_version: "0.3", title: '<img src=x onerror="alert(1)">', description: "</section><script>'&</script>",
+      license: "LICENSE [link](https://example.org) <b>MIT</b>", "x-extra": "Hidden",
+    });
+    const text = summary(page);
+    assert.ok(text?.includes("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;"));
+    assert.ok(text.includes("&lt;/section&gt;&lt;script&gt;&#x27;&amp;&lt;/script&gt;"));
+    assert.ok(text.includes("LICENSE [link](https://example.org) &lt;b&gt;MIT&lt;/b&gt;"));
+    assert.doesNotMatch(text, /Hidden|Do not read|<a |<img|<script/);
+    assert.match(ok(run(root, ["render"], { runtime })), /書き込み 0 件/);
+  });
+}
+
 test("OKF resolves path fields, preserves broken links and limits the legacy retry", (t) => {
   for (const runtime of ["python", "node"]) {
     const root = temp(t);
