@@ -40,6 +40,7 @@
 
 | ID | 状態 | 初回 | 回数 | 分類 | 重要度 | 症状 | 対処案 | 適用範囲 | 確認方法 | 期限 | 結果・反映先 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| IMP-0018 | 却下 | 2026-12-26 | 1 | automated checks | 中 | 配列の status が Node で文字列に変換され、別の文書にも循環の注意が出た。 | YAML の型を変えて比較する汎用検査 | 両 CLI の HTML | 注意の有無と既存リンクを実ファイルで比較 | 未定（試行なし） | [#133 作業記録](state/journal/133.md)。後継参照に絞って検査し、汎用化は見送る。 |
 | IMP-0017 | 却下 | 2026-12-26 | 2 | automated checks | 高 | 索引の区切りと改行の組み合わせで原文消失や生成区間の重複を見逃した。 | 原文と更新後の差分を複数の表記で検証する共通検査 | 両 CLI の索引更新 | 一時ファイルで拒否時の全件不変と連続実行時の一致を確認 | 未定（試行なし） | [#135 作業記録](state/journal/135.md)。個別の回帰検査で対処し、汎用検査の追加は見送る。 |
 | IMP-0016 | 却下 | 2026-11-29 | 1 | information access | 低 | Cloud の隔離演習で Codex CLI がモデルへの接続を拒否され、明示起動の実機結果を取得できなかった。 | 許可済みの環境で模擬 Issue 操作を使った実機演習を再確認する候補 | 開発用スキルの実機演習 | 明示起動と模擬ツールの呼び出し結果を照合 | 未定（試行未開始） | [Issue #98 作業記録](state/journal/issue-98.md)。評価枠 10 件は既存観測を優先し、環境に限られた単発の観測として記録。再発時に再評価する。 |
 | IMP-0011 | 却下 | 2026-10-03 | 1 | automated checks | 低 | 自リポジトリdocs追加の手書きログで日付順warnとhashなしによるlog追記拒否を検出した。 | 最終確認にlintと対象範囲log実行を含める候補 | docs/ の変更履歴更新 | lint warn0とlog --writeの終了値・対象版を照合 | 未定（試行未開始） | [Issues 4 / 5 worklog](state/journal/issues-4-5-self-docs.md)。修正済み、恒久採用なし。  Priority rejection 2026-10-04: low one-off log ordering/hash omission corrected before completion, no recurrence/trial/adoption. Retain source and reevaluate this ID on recurrence; prioritize current viewer/hook and cleanup safety observations. |
@@ -48,6 +49,11 @@
 
 
 ## 詳細
+
+### IMP-0018
+
+- [PR #140 の第1回レビュー](https://github.com/shirashu687/okf-devkit/pull/140#issuecomment-8088397908)で確認。既存の表示判定を流用し、変換前の型を検査しなかったと考えられる。通常の参照元にも誤表示が及ぶが原文は変わらないため重要度は中。
+- 既存の索引更新とは別の事象。配列での誤判定を再現し、文字列に直した場合と旧版を含めて両 CLI で検査した。評価枠10件を維持し、表示項目ごとに許容する型が異なるため、この1件を根拠に共通検査を設ける案は却下。試行・採用なし。再発時は同じ ID で再評価する。
 
 ### IMP-0017
 

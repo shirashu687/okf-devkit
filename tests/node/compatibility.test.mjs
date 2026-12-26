@@ -1525,6 +1525,144 @@ for (const runtime of ["python", "node"]) {
   });
 }
 
+for (const runtime of ["python", "node"]) {
+  const fixture = (t, version = "0.3") => {
+    const root = temp(t);
+    git(root, "init", "-q");
+    put(root, "okf.yml", "bundle_root: docs\nlog: {layers: []}\n");
+    put(root, "docs/index.md", version ? `---\nokf_version: "${version}"\n---\n# Docs\n` : "# Docs\n");
+    const add = (name, successor, fields = {}, body = "History") => {
+      const fm = { type: "Reference", title: name, description: "API history", tags: ["api"],
+        status: "deprecated", layer: "shared", generated: { by: "process:docs", at: "2026-01-01T00:00:00Z" },
+        superseded_by: successor, ...fields };
+      put(root, "docs/" + name + ".md", "---\n" + YAML.stringify(fm) + `---\n# ${name}\n\n${body}\n`);
+    };
+    const read = (name) => fs.readFileSync(path.join(root, "_site", name + ".html"), "utf8");
+    const notice = (name) => read(name).match(/<aside class="replacement-notice".*?<\/aside>/s)?.[0] ?? "";
+    const render = () => {
+      const before = snapshot(root, "docs", null);
+      assert.match(ok(run(root, ["render"], { runtime })), /warn 0 件/);
+      assert.deepEqual(snapshot(root, "docs", null), before);
+    };
+    return { root, add, read, notice, render };
+  };
+
+  test(`successor notice: resolved cycles and incoming paths (${runtime})`, (t) => {
+    const { add, read, notice, render } = fixture(t);
+    add("a", "b.md#new");
+    add("b", "/a%2Emd?rev=1#old");
+    add("sub/entry", "../a.md");
+    add("z", "sub/entry.md");
+    add("three", "four.md");
+    add("four", "five.md");
+    add("five", "three.md");
+    add("self", "./self.md#history");
+    add("incoming", "self.md");
+    render();
+    for (const name of ["a", "b", "sub/entry", "z", "three", "four", "five", "incoming"])
+      assert.match(notice(name), /循環/, name);
+    assert.match(notice("self"), /この文書自身/);
+    assert.match(read("self"), /後継文書 — <a href="self.html#history">/);
+    assert.match(read("b"), /後継文書 — <a href="a.html\?rev=1#old">/);
+    assert.match(read("a"), /status-deprecated.*deprecated/);
+    assert.match(read("a"), /<p>History<\/p>/);
+    assert.doesNotMatch(read("a"), /http-equiv="refresh"/i);
+  });
+
+  test(`successor notice: unresolved targets stay escaped and unlinked (${runtime})`, (t) => {
+    const { root, add, read, notice, render } = fixture(t);
+    put(root, "docs/plain.md", "# No type\n");
+    put(root, "outside.md", "# Outside\n");
+    add("log", "missing.md");
+    add("sub/index", "missing.md");
+    const refs = ["missing.md", "plain.md", "log.md", "/index.md", "sub/index.md", "../outside.md",
+      "%2e%2e/outside.md", "sub%2Fpage.md", "https://example.invalid/doc", "//example.invalid/doc",
+      "urn:example:id", "#fragment", "javascript:alert(1)", "<img src=x>" + "x".repeat(1000)];
+    refs.forEach((ref, i) => add("bad" + i, ref));
+    render();
+    for (const name of ["index", "log", "sub/index"]) assert.equal(notice(name), "");
+    refs.forEach((ref, i) => {
+      assert.match(notice("bad" + i), /確認できません/, ref);
+      assert.doesNotMatch(read("bad" + i), /後継文書 — <a |<img src=x>/);
+    });
+    assert.ok(read("bad" + (refs.length - 1)).includes("&lt;img src=x&gt;"));
+  });
+
+  test(`successor notice: ignore unrelated edges and optional fields (${runtime})`, (t) => {
+    const { add, read, notice, render } = fixture(t);
+    add("one", "two.md?lang=ja&v=1#new");
+    add("two", "three.md", { resource: "one.md", related: ["one.md"] }, "[History](one.md)");
+    add("three", "one.md", { status: "stable" });
+    add("none", undefined);
+    add("empty", "");
+    add("sub/no-retry", "three.md");
+    render();
+    for (const name of ["one", "two", "three", "none", "empty"]) assert.equal(notice(name), "");
+    assert.match(notice("sub/no-retry"), /確認できません/);
+    assert.ok(read("one").includes('後継文書 — <a href="two.html?lang=ja&amp;v=1#new">'));
+    assert.match(read("two"), /後継文書 — <a href="three.html">/);
+    assert.doesNotMatch(read("three"), /後継文書 — /);
+  });
+
+  test(`successor notice: only string statuses participate in cycles (${runtime})`, (t) => {
+    for (const version of ["0.3", "0.2", null]) {
+      const { root, add, read, notice, render } = fixture(t, version);
+      const modern = version === "0.3";
+      add("a", "b.md", { type: "Note" });
+      add("b", "a.md", { type: "Note", status: ["deprecated"] });
+      if (modern) ok(run(root, ["lint"], { runtime }));
+      render();
+      assert.equal(notice("a"), "");
+      assert.equal(notice("b"), "");
+      assert.equal(read("a").includes('後継文書 — <a href="b.html">'), modern);
+      // Preserve the existing Node-only coercion for badges and links.
+      assert.equal(read("b").includes('後継文書 — <a href="a.html">'), modern && runtime === "node");
+      assert.equal(read("b").includes('class="badge status-deprecated"'), modern && runtime === "node");
+      assert.match(read("b"), /<p>History<\/p>/);
+
+      add("b", "a.md", { type: "Note", status: "deprecated" });
+      render();
+      for (const name of ["a", "b"]) assert.equal(notice(name).includes("循環"), modern);
+      assert.equal(read("b").includes('後継文書 — <a href="a.html">'), modern);
+    }
+  });
+
+  test(`successor notice: non-string statuses never trigger unresolved notices (${runtime})`, (t) => {
+    const { add, notice, render } = fixture(t);
+    const values = [null, { name: "deprecated" }, [], ["deprecated"], [["deprecated"]], 1, true];
+    values.forEach((status, i) => add("bad" + i, "missing.md", { status }));
+    render();
+    values.forEach((_, i) => assert.equal(notice("bad" + i), ""));
+  });
+
+  test(`successor notice: legacy path fallback without a notice (${runtime})`, (t) => {
+    for (const version of ["0.2", null]) {
+      const { add, notice, read, render } = fixture(t, version);
+      add("sub/old", "target.md");
+      add("target", "sub/old.md");
+      render();
+      assert.match(read("target"), /href="sub\/old.html">sub\/old<\/a>/);
+      assert.equal(notice("target") + notice("sub/old"), "");
+      assert.doesNotMatch(read("sub/old"), /後継文書 — /);
+    }
+  });
+
+  test(`successor notice: check preserves warning and exit contracts (${runtime})`, (t) => {
+    const { root, add } = fixture(t);
+    add("old", "new.md");
+    add("new", "old.md");
+    add("self", "self.md");
+    add("missing", "unknown.md");
+    ok(run(root, ["index", "--write"], { runtime }));
+    assert.match(ok(run(root, ["check"], { runtime })), /HTML 検証: .*warn 0 件/);
+    add("missing", "unknown.md", {}, "[Broken](broken.md)");
+    const broken = run(root, ["check"], { runtime });
+    assert.equal(broken.status, 1);
+    assert.match(broken.stdout, /HTML 検証: .*warn 1 件/);
+    assert.equal(fs.existsSync(path.join(root, "_site")), false);
+  });
+}
+
 test("OKF resolves path fields, preserves broken links and limits the legacy retry", (t) => {
   for (const runtime of ["python", "node"]) {
     const root = temp(t);

@@ -501,6 +501,38 @@ def _render_badges(doc: Any, now: dt.datetime) -> str:
     ) + "</div>"
 
 
+def _successor_cycles(successors: dict[str, str]) -> dict[str, bool]:
+    """後継は各概念に最大1件。循環への流入も含め、経路全体の結果を再帰なしで記録する。"""
+    cycles: dict[str, bool] = {}
+    for start in successors:
+        if start in cycles:
+            continue
+        path: set[str] = set()
+        current = start
+        while current in successors and current not in cycles and current not in path:
+            path.add(current)
+            current = successors[current]
+        loops = current in path or cycles.get(current, False)
+        for source in path:
+            cycles[source] = loops
+    return cycles
+
+
+def _replacement_notice(page: Page, successors: dict[str, str], cycles: dict[str, bool]) -> str:
+    if not page.replacement or not isinstance(page.doc.fm.get("status"), str):
+        return ""
+    if page.source_rel not in successors:
+        message = "指定された後継文書をこのバンドル内で確認できません。"
+    elif successors[page.source_rel] == page.source_rel:
+        message = "後継文書にこの文書自身が指定されています。"
+    elif cycles[page.source_rel]:
+        message = "後継文書をたどると参照が循環します。"
+    else:
+        return ""
+    return ('<aside class="replacement-notice" role="note"><strong>この文書は廃止されました</strong>'
+            f'<p>{message}</p></aside>')
+
+
 def _render_related(bundle, page: Page, page_sources: set[str], output_root: Path) -> str:
     raw = page.doc.get("related", [])
     items = []
@@ -597,6 +629,7 @@ def render_bundle(
 
     page_sources = {page.source_rel for page in pages}
     concepts = {page.source_rel for page in pages if page.doc.type and not bundle.is_reserved(page.doc.name)}
+    successors: dict[str, str] = {}
     warnings: list[str] = []
     for page in pages:
         _prepare_page(page, md)
@@ -611,6 +644,9 @@ def render_bundle(
                     page.outbound.add(target)
                 if bundle.okf03 and key == "superseded_by":
                     href = quote(_relative_html(page.output_rel, target), safe="/:@-._~!$&'()*+,;=") + suffix if linked else None
+                    # _path_fields checks deprecated after coercion. Only notices require a string status.
+                    if linked and isinstance(page.doc.fm.get("status"), str):
+                        successors[page.source_rel] = target
                     page.replacement = (href, value)
         related = page.doc.get("related", [])
         if isinstance(related, list):
@@ -623,6 +659,7 @@ def render_bundle(
                         warnings.append(warning)
         page.body_html = md.renderer.render(page.tokens, md.options, {})
 
+    cycles = _successor_cycles(successors)
     template = _asset_text("page.html")
     now = dt.datetime.now(dt.timezone.utc)
     pages_by_source = {page.source_rel: page for page in pages}
@@ -653,6 +690,7 @@ def render_bundle(
             "LONG_CLASS": " long-document" if long_page else "",
             "BREADCRUMBS": _render_breadcrumbs(page, page_sources),
             "BADGES": _render_badges(page.doc, now),
+            "REPLACEMENT_NOTICE": _replacement_notice(page, successors, cycles),
             "NAVIGATION": _render_navigation(pages, page, bundle),
             "TOC": _render_toc(page.headings),
             "CONTENT": page.body_html,

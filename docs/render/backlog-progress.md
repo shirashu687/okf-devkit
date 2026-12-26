@@ -7,7 +7,7 @@ status: stable
 layer: render
 generated:
   by: process:codex
-  at: "2026-12-26T01:35:22Z"
+  at: "2026-12-26T08:19:24Z"
 code_globs:
   - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
   - src/okf_devkit/renderer.py
@@ -33,7 +33,7 @@ okf render --output _site
 出力先の `index.html` をブラウザーで開く。Python 版と Node.js 版は同じ一覧を生成する。トップページに[バンドル概要](/render/navigation.md)があるときは、その下に進捗が表示される。
 ルートと `backlog.dir` の索引 HTML に、状態別の件数とタイトル・ID（採番を含む元ファイルのパス）・`state` の一覧が表示される。タイトルから項目の本文 HTML へ移動できる。本文の「Markdownを開く」から元ファイルを確認できる。既定は `_site` に出力する。隣接出力は `okf render --output docs`（カスタムbundle_rootならそのパス）で同じ情報を確認できる。
 
-`todo` は未着手、`doing` は進行中、`done` は完了、`dropped` は取り下げ。色だけに頼らず文字で表示する。`status` は文書自体の状態なので、進捗の集計には使わない。サイドナビにも Backlog Item のファイル名と状態を表示し、既存の検索欄でタイトル・ID・状態・タグを検索できる。検索はサイドナビの絞り込みであり、一覧の件数は全対象を表す。
+`todo` は未着手、`doing` は進行中、`done` は完了、`dropped` は取り下げ。色だけに頼らず文字で表示する。`status` は文書自体の状態なので、進捗の集計には使わない。文書に `status: deprecated` と文字列で指定し、[後継文書の注意](/render/navigation.md)が出た場合も、一覧の件数は変わらない。サイドナビにも Backlog Item のファイル名と状態を表示し、既存の検索欄でタイトル・ID・状態・タグを検索できる。検索はサイドナビの絞り込みであり、一覧の件数は全対象を表す。
 
 ## 設定と対象
 
