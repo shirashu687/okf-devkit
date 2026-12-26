@@ -27,6 +27,8 @@
 
 作業ディレクトリはリポジトリルート。Pythonは既存の `.venv` を使う。下表はWindowsの実配置で、Python要件・依存は [pyproject.toml](../../pyproject.toml) に従う。仮想環境が起動できない場合は環境の制約を記録し、別Pythonで成功したことに置き換えない。
 
+[本体の自己利用](../../docs/cli/node-runtime.md#本体の自己利用) に沿って worktree ごとに依存を用意し、`doctor` の CLI 実体を照合する。本体の終了 hook は同じ checkout の Node 版を使う。Repository docs ジョブでは Node と editable 導入した Python の両方で検査する。
+
 | 検証・実行条件 | コマンド・参照 |
 | --- | --- |
 | 変更後の必須既存テスト | `.venv/Scripts/python.exe tests/run_all.py` |

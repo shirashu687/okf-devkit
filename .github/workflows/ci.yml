@@ -128,13 +128,33 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
+      - run: npm ci --ignore-scripts
       - run: python -m pip install -e .
-      - run: okf lint
-      - run: okf index --check
+      - name: Verify checkout entry points
+        run: |
+          test "$(realpath node/cli.mjs)" = "$GITHUB_WORKSPACE/node/cli.mjs"
+          node node/cli.mjs --root . doctor
+          python - <<'PYTHON'
+          from pathlib import Path
+          import okf_devkit.cli
+          entry = Path(okf_devkit.cli.__file__).resolve()
+          if entry != Path.cwd() / "src/okf_devkit/cli.py":
+              raise SystemExit(f"Unexpected Python CLI: {entry}")
+          PYTHON
+          python -m okf_devkit.cli --root . doctor
       # --check validates renderability without writing ignored HTML.
-      - run: okf render --check
+      - name: Check repository docs with both checkout CLIs
+        run: |
+          python -m okf_devkit.cli --root . lint
+          python -m okf_devkit.cli --root . index --check
+          python -m okf_devkit.cli --root . render --check
+          node node/cli.mjs --root . lint
+          node node/cli.mjs --root . index --check
+          node node/cli.mjs --root . render --check
       - name: Report stale docs (informational)
-        run: okf stale
+        run: |
+          python -m okf_devkit.cli --root . stale
+          node node/cli.mjs --root . stale
 
   smoke:
     name: End-to-end smoke
