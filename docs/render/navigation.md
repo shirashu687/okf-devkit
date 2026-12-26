@@ -7,7 +7,7 @@ status: stable
 layer: render
 generated:
   by: process:codex
-  at: "2026-12-26T07:55:06Z"
+  at: "2026-12-26T08:18:42Z"
 code_globs:
   - src/okf_devkit/renderer.py
   - src/node/renderer.mjs
@@ -60,7 +60,7 @@ license: CC BY 4.0
 
 OKF 0.3 以降の `status: deprecated` の概念では、ページ下部の「関連ドキュメント」に `superseded_by` で指定した後継文書が表示される。後継が複数世代にわたる場合も、リンクは指定された次の文書へ進む。自動転送はしない。
 
-次の場合はバッジの下にも注意が出る。JavaScript が無効でも読める。
+`status` が文字列の `deprecated` で、次のいずれかに当てはまる場合はバッジの下にも注意が出る。JavaScript が無効でも読める。
 
 - **後継を確認できない**。指定先が存在しない、概念ではない、バンドル外にあるなどの場合。外部 URI やフラグメントだけの指定も含む。指定値はリンクのない文字列として残る。
 - **自己参照**。指定先がこの文書自身の場合。

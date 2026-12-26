@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-26T07:55:06Z"
+  at: "2026-12-26T08:18:42Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/node/*.mjs
@@ -73,6 +73,8 @@ node node/cli.mjs --root "C:/path/to/project" lint
 
 `new doc` の Project Overview / Architecture / Reference / How-To 型では `--code-globs "src/**"` が必須。複数のglobを指定でき、relatedは空リストで生成する。既存スクリプトにも根拠コード引数を追加する。
 Node.js 版では `--root` と `--config` をサブコマンドの後にも指定できる。[コマンド仕様](/cli/commands.md)
+OKF 0.3 以降で `status: [deprecated]` と書くと、Node.js 版では従来どおり廃止バッジや後継リンクが表示されることがある。配列は両 CLI とも[後継参照の注意](/render/navigation.md)の対象外となる。
+
 `render --open` は生成先の `index.html` を既定ブラウザで開く。Windows は rundll32、macOS は open、Linux は xdg-open を使用し、起動コマンドを開始できない場合は警告として扱う。起動後の表示やコマンド終了結果までは確認しない。
 `--check` / `--hook` との併用では開かない。Mermaid の file:// 制限がある場合はローカルHTTP配信を使う。
 `render` は既定でプロジェクトルートの `_site/` へ生成する。`_site/` は Git の除外対象にする。Markdown と同じディレクトリに出力する場合は、`--output docs` の `docs` をバンドルルートに合わせて指定する。旧生成物は後述の整理手順で確認する。

@@ -7,7 +7,7 @@ status: stable
 layer: render
 generated:
   by: process:codex
-  at: "2026-12-26T07:55:06Z"
+  at: "2026-12-26T08:19:24Z"
 code_globs:
   - src/okf_devkit/compat.py
   - src/okf_devkit/parser.py
@@ -57,7 +57,7 @@ okf render --output _site --cleanup-from docs
 
 manifestのない旧版は、旧出力先で現在のレンダラーが作る計画とバイト単位で完全一致するHTMLと共有CSS/JSだけを対象にする。古い版の見た目・編集・判別できないファイルは残す。生成ヘッダーだけを根拠に削除せず、全HTMLの一括削除も行わない。削除済みMarkdownに対応する旧HTMLは、正常なmanifestで未編集と確認できる場合だけ退避できる。
 
-例えば、バンドル概要に対応する前の出力に manifest がない場合、現在の生成結果と異なるルートの `index.html` や `_assets/docs.css` は `cleanup keep` と表示され、旧出力先に残る。廃止済み文書で後継の注意表示が加わった場合も、manifest がなく新旧の HTML が異なれば旧ページを保持する。自分で編集していなくても版による差があるため、計画で個別に確認する。
+例えば、バンドル概要に対応する前の出力に manifest がない場合、現在の生成結果と異なるルートの `index.html` や `_assets/docs.css` は `cleanup keep` と表示され、旧出力先に残る。`status: deprecated` の文書で[後継の注意表示](/render/navigation.md)が加わった場合も、manifest がなく新旧の HTML が異なれば旧ページを保持する。自分で編集していなくても版による差があるため、計画で個別に確認する。
 
 ## 範囲と実行順序
 
