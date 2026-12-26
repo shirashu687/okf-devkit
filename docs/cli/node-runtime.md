@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-26T16:17:09Z"
+  at: "2026-12-26T21:29:15Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/node/*.mjs
@@ -38,6 +38,33 @@ node node/cli.mjs --root "C:/path/to/project" lint
 ```
 
 チェックアウトした版を別のリポジトリで使う場合は、`npm pack --ignore-scripts` で tgz を作る。導入先で `npm install --save-dev --save-exact --ignore-scripts <tgzのパス>` を実行し、`node node_modules/okf-devkit/node/cli.mjs --help` で導入先の CLI を確認する。POSIX 環境では例のパスを実際の配置に合わせる。
+
+## 本体の自己利用
+
+okf-devkit 自身の文書には、作業中の checkout のコードを使う。公開版と開発中の版でバージョン番号が同じこともある。各 worktree のルートで対象の SHA と未コミット変更を確認し、初回と依存変更時にロックファイルに従って依存を用意する。既存の `scripts.okf` は変更せず、本体自身を npm 依存に追加しない。
+
+```sh
+git rev-parse HEAD
+git status --short
+npm ci --ignore-scripts
+npm run okf -- --root . doctor
+node node/cli.mjs --root . render --check
+```
+
+Python 版の検証にはこの checkout 専用の `.venv` を使う。初回だけ作成し、依存や導入設定が変わったら editable 導入をやり直す。Windows では `.venv/bin/python` を `.venv/Scripts/python.exe` に読み替える。
+
+```sh
+python -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m okf_devkit.cli --root . doctor
+.venv/bin/python -m okf_devkit.cli --root . render --check
+```
+
+両方の `doctor` の「CLI 実体」が、このルートの `node/cli.mjs` と `src/okf_devkit/cli.py` を指すことを確認する。異なる場合は作業場所や仮想環境を見直す。上の `render --check` を `lint`、`index --check` に替えて検査し、HTML の更新には `render` を使う。本体の文書は OKF 0.2 のまま利用できる。
+
+本体の終了 hook は同じ worktree の Node.js 24 以上と npm 依存を必要とする。厳格な `.okf/hooks/render_hook.sh` と `.ps1` は `checkout.cjs` で入口やロックにある依存の配置を検査し、対象の `node/cli.mjs` に `--root` を渡す。依存が不足したらその worktree で `npm ci --ignore-scripts` を実行する。ほかの導入版、主 worktree、Python への切り替えや自動取得は行わない。
+
+`node node/cli.mjs --root . upgrade --check --agent all` で両ラッパーが「差分あり（手動確認）」となるのは意図した変更。下の導入先用コピーで上書きしない。ほかの差分は個別に確認する。生成結果の確認は [厳格なラッパーの手動実行](/agents/completion-hooks.md) で行う。
 
 ## 日常操作とhelp
 
@@ -85,6 +112,8 @@ OKF 0.3 以降で `status: [deprecated]` と書くと、Node.js 版では従来�
 
 ## 既存hookの更新
 
+以下のコピーと探索順は配布版の導入先向け。本体では [本体の自己利用](#本体の自己利用) に従う。
+
 対応版の `init` は、Node.js を探して起動するラッパーと、選んだエージェントの未作成の設定ファイルを配置する。導入済みのプロジェクトでは `doctor` と `upgrade --check` で状態を確認し、必要な差分を反映する。POSIX のパスにバックスラッシュが含まれると、PowerShell が別のディレクトリを選んだり Node.js がモジュールを読み込めなかったりする。`doctor` がこの配置や改行、hook ディレクトリのリンクを警告する場合は、以下のコピーを実行せず、先に配置を見直す。ラッパーを置き換える場合は、既存ファイルに独自の変更があるか確認してから以下の 2 ファイルをコピーする。[更新ガイド](/agents/upgrade-existing-okf.md) · [終了 hook の手順](/agents/completion-hooks.md)
 
 ```powershell
@@ -97,9 +126,7 @@ POSIXでは `cp` で同じ2ファイルをコピーする。Git ルートより�
 開発チェックアウトは `src/okf_devkit/defaults.yml` がある場合だけ候補にする。npm依存が未導入でも既存Python環境を優先して利用できる。
 hook実行時にnpmレジストリへアクセスしない。Windows PowerShell 5.1でもUTF-8 BOMなしのhookを読めるよう、ps1のソースはASCIIで記述する。
 
-このリポジトリの `.okf/hooks/` も共有 scaffold と同じラッパーを使い、
-Claude、Copilot、Codexの終了設定は、この共通ラッパーをadvisoryアダプター経由で呼ぶ。
-手動の共通ラッパーは失敗時に非0を返し、終了イベント用アダプターは標準エラーへ診断を残して0と `{}` を返す。
+本体と導入先のどちらでも、Claude、Copilot、Codex の終了設定は advisory アダプター経由でラッパーを呼ぶ。手動の厳格なラッパーは失敗時に非0を返し、終了イベント用アダプターは標準エラーへ診断を残して0と `{}` を返す。
 対応環境、信頼、二重生成の可能性、未検証の実イベントは [終了hookの手順](/agents/completion-hooks.md) を参照する。
 プロジェクト内の設定だけを管理し、利用者のグローバルhook設定は変更しない。
 

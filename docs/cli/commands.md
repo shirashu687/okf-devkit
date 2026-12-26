@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-26T13:06:14Z"
+  at: "2026-12-26T21:29:15Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
@@ -282,7 +282,7 @@ okf backlog migrate B-0003 --write
 
 ## 自リポジトリの CI
 
-`self-check` は完全な Git 履歴を取得して `okf lint`、`okf index --check`、`okf render --check` を実行する。古い index は差分検査で失敗する。`okf stale` は参考レポートとして表示し、指摘件数の閾値を設けない。warn を失敗扱いにする `lint --strict` は採用していない。
+`self-check`（Repository docs）は完全な Git 履歴を取得し、`npm ci --ignore-scripts` と Python の editable 導入後に [本体の自己利用](/cli/node-runtime.md#本体の自己利用) の両 CLI の実体を確認する。`node node/cli.mjs --root .` と `python -m okf_devkit.cli --root .` のそれぞれで `doctor`、`lint`、`index --check`、`render --check` を実行する。古い index は差分検査で失敗する。`okf stale` は参考レポートとして表示し、指摘件数の閾値を設けない。warn を失敗扱いにする `lint --strict` は採用していない。
 
 `render --check` は全ページとアセットをメモリ内で生成できるかを検証する。既存 HTML との差分を比較するコマンドではなく、HTML 未生成のクリーン checkout でも使える。生成 HTML を Git に追加する必要はない。通常のテスト・一時バンドル smoke と並行して、実際の docs バンドルを検査する。
 
