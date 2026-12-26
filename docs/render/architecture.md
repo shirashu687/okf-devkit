@@ -7,7 +7,7 @@ status: stable
 layer: render
 generated:
   by: process:codex
-  at: "2026-12-14T11:00:13Z"
+  at: "2026-12-26T01:35:22Z"
 code_globs:
   - src/node/check.mjs
   - src/okf_devkit/commands/check.py
@@ -34,6 +34,10 @@ CLI の既定出力先は `_site/` で、低レベル `render_bundle()` の既�
 5. write が有効なら変更された生成物だけを atomic write し、不要になった所有マーカー付き HTML を削除する。
 
 HTML の frontmatter 表示は本文の信頼度・状態を補助する。ソースの SHA-256 の短縮値と元 Markdown へのリンクもページに含める。未解決の内部リンクは警告として報告する。
+
+ルートの `index.md` だけで、既存の `okf03` 判定に従ってバンドル概要を組み立てる。`"0.10"` と未知の版名もこの処理に入り、0.2 と版未宣言は従来の表示になる。版表示は引き続きヘッダーに置く。
+
+`Doc.title` の補完を使わず、frontmatter の文字列を HTML エスケープする。タイトルが本文の H1 の Markdown または表示テキストと一致する場合は概要側のタイトルを省く。概要が空なら要素を作らない。本文と概要は別々にテンプレートへ渡し、目次やリンク解析の対象に概要を加えない。
 
 ## 出力と検査の境界
 

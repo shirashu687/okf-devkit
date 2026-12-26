@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-26T01:07:15Z"
+  at: "2026-12-26T01:35:22Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
@@ -271,6 +271,10 @@ okf backlog migrate B-0003 --write
 プレビューは書き込まない。コード例の外にある単独の `Blocked by: B-0001, B-0002` 行と、設定された `backlog.labels` に一致する既存の `tags` が候補になる。依存行が複数あるか書式が曖昧なら、理由を表示して依存の移行を見送る。
 
 `--write` は指定した一件の未設定フィールドだけに追記する。本文、タグ、既存フィールドは保持する。明示的な空リストも設定済みとして扱う。移行候補の参照が不正な場合は書き込まずエラーを返す。
+
+## HTML のバンドル概要
+
+`okf render` は OKF 0.3 以降のルート `index.md` に書いた `title`、`description`、`license` を、トップページの Backlog 進捗より前に表示する。すべて任意で、空白だけの値や文字列以外は表示しない。設定例と表示条件は [HTML の階層ナビと元ファイルを確認する](/render/navigation.md) を参照。
 
 ## 出力先と旧生成物の整理
 
