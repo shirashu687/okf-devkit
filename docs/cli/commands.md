@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-22T15:48:12Z"
+  at: "2026-12-26T00:06:17Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
@@ -199,6 +199,10 @@ okf affected --source app --include-working-tree
 ## OKF のバンドル仕様を選ぶ
 
 新規バンドルを OKF 0.3 として生成するには、初回の `index --write` より前に `okf.yml` の `index.okf_version` に `"0.3"` を指定する。既存バンドルではルート `index.md` の `okf_version` が優先され、索引更新は既存のメタデータと手書き部分を保持する。版宣言の追加・変更は手動で行う。新規生成時の既定は 0.2。
+
+`index --write` と `sync` の索引更新は、先頭の frontmatter を除いた本文だけで自動生成マーカーを探す。独自のマーカーを設定した場合も同じ。YAML の値やコメントにあるマーカーはそのまま残し、本文にマーカーがなければ末尾に追加する。本文に正しい順序で1組あれば、その区間だけを更新する。frontmatter のある索引では BOM、改行、未知のキーを含む原文を生成区間の外で保持する。
+
+先頭の `---` に対応する終端が見つからない場合や、本文のマーカーが片方だけ、逆順、重複の場合は、どの `index.md` も書き換えない。該当ファイルの区切り行と本文を確認し、修正後に `index --write` を再実行する。`sync` の履歴更新は別に実行される。
 
 OKF 0.3 では、予約ファイル以外の Markdown に空でない `type` があればコンセプトとして扱う。型のない Markdown や未知の型を含むバンドルも読み込める。`lint` は OKF の書式を検査し、独自の型・レイヤー・根拠コード・索引の最新性も検査する場合は `lint --project` を使う。0.2 と版未宣言の既存バンドルには従来の検査を適用する。
 

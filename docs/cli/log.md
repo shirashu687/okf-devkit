@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-12-26
+- **Update** 索引の自動生成マーカーを本文だけで判定し、YAML の原文を保護する。 ([#135](https://github.com/shirashu687/okf-devkit/issues/135), `73b0343`)
+
 ## 2026-12-23
 - **Update** Node.js と Python の配布版を 0.3.2 に揃え、[サブディレクトリと Windows の修正、更新・復旧の案内](/project/releases/v0.3.2.md)を収録した。 (`b7c7a45`)
 
