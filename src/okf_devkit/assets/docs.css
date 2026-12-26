@@ -80,6 +80,12 @@ main { width: 100%; max-width: 1500px; min-width: 0; margin: 0 auto; padding: 2r
 .badge.status-deprecated { border-color: #dc2626; color: #dc2626; }
 .badge.status-draft, .badge.unverified { border-color: #d97706; color: #b45309; }
 .badge.human-reviewed { border-color: #16a34a; color: #15803d; }
+.site-nav a[href$="index.html"], .type-index .document h1 { overflow-wrap: anywhere; }
+.bundle-summary { display: grid; gap: .5rem; padding: clamp(1rem, 2vw, 1.5rem); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 12px; background: var(--surface); overflow-wrap: anywhere; }
+.bundle-summary p { margin: 0; }
+.bundle-title { font-size: clamp(1.25rem, 2vw, 1.6rem); font-weight: 750; line-height: 1.4; }
+.bundle-license { color: var(--muted); font-size: .8rem; }
+.bundle-license span { margin-left: .3rem; padding: .1rem .4rem; border-radius: .3rem; background: var(--surface-muted); color: var(--text); font-weight: 600; }
 .reading-grid { display: grid; grid-template-columns: minmax(0, 860px) minmax(180px, 240px); justify-content: center; gap: clamp(2rem, 5vw, 5rem); align-items: start; }
 .document { min-width: 0; padding: clamp(1.4rem, 4vw, 3.5rem); border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
 .document > :first-child { margin-top: 0; }

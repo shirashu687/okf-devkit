@@ -295,6 +295,30 @@ function breadcrumbs(page, sources) {
     "</nav>"
   );
 }
+function bundleSummary(page) {
+  if (page.source !== "index.md" || !page.doc.okf03) return "";
+  // Read only declared strings. Doc.title can fall back to a heading or filename.
+  const normalized = (s) => s.replace(/[\s\u0085\u001c-\u001f]+/gu, " ").trim();
+  const field = (key) => {
+    const value = page.doc.fm[key];
+    return typeof value === "string" && normalized(value) ? value : "";
+  };
+  const title = field("title"), description = field("description"), license = field("license");
+  const titleText = normalized(title);
+  const repeatsHeading = title && page.items.some((token, i) => {
+    if (token.type !== "heading_open" || token.tag !== "h1") return false;
+    const inline = page.items[i + 1];
+    const visible = inline.children.map((part) =>
+      ["softbreak", "hardbreak"].includes(part.type) ? " " : part.content).join("");
+    return [inline.content, visible].some((s) => normalized(s) === titleText);
+  });
+  const parts = [];
+  if (title && !repeatsHeading) parts.push('<p class="bundle-title">' + escape(title) + '</p>');
+  if (description) parts.push('<p>' + escape(description) + '</p>');
+  if (license) parts.push('<p class="bundle-license">ライセンス <span>' + escape(license) + '</span></p>');
+  return parts.length ? '<section class="bundle-summary" aria-label="バンドル概要">' + parts.join("") + '</section>' : "";
+}
+
 function badges(doc, now) {
   const type =
       doc.type ||
@@ -461,6 +485,7 @@ export function renderBundle(b, output = b.root, doWrite = true, removeStale = t
       NAVIGATION: navigation(pages, p, b),
       TOC: toc(p.headings),
       CONTENT: p.body,
+      BUNDLE_SUMMARY: bundleSummary(p),
       BACKLOG: backlogProgress(pages, p, b),
       RELATED: related(b, p, sources, output),
       BACKLINKS: backlinks(p, pages),

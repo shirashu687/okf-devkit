@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "bff6f210ddeb5adbb4891a7dd8198b148af5b78e",
+  "worklog": "harness/state/journal/135-render.md",
+  "changes": [
+    {
+      "path": "tests/node/compatibility.test.mjs",
+      "reason": "両 CLI の実ファイルからバンドル概要を描画し、版と対象ページ、文字列の型、見出しとの重複、HTML エスケープ、原文不変を検証する。"
+    }
+  ]
+}

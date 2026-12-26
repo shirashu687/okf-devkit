@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-12-26
+- **Creation** OKF 0.3 以降のルート索引にバンドル名・説明・ライセンスを表示する。 ([#135](https://github.com/shirashu687/okf-devkit/issues/135), `9c03d80`)
+
 ## 2026-12-12
 - **Update** 読み取り点検と出力の違い、ローカル Backlog の更新と閲覧を整理した。 ([#113](https://github.com/shirashu687/okf-devkit/issues/113))
 

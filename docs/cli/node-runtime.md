@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-26T01:07:15Z"
+  at: "2026-12-26T01:35:22Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/node/*.mjs
@@ -68,7 +68,7 @@ node node/cli.mjs --root "C:/path/to/project" lint
 | backlog set | Backlog Item の進捗、依存、親、ラベルを更新し、明示指定時に索引も更新 |
 | backlog migrate | 一件の既存表記をプレビューし、`--write` で移行 |
 | status | Backlog の状態集計、着手可能一覧、JSON 出力 |
-| render | 共有HTMLアセット、目次・関連・被リンク・Mermaid、output / check / hook / open |
+| render | 共有HTMLアセット、OKF 0.3 以降のルート索引の概要、目次・関連・被リンク・Mermaid、output / check / hook / open |
 | sync | index → log → lint → stale、gateの指紋による差し戻し制限 |
 
 `new doc` の Project Overview / Architecture / Reference / How-To 型では `--code-globs "src/**"` が必須。複数のglobを指定でき、relatedは空リストで生成する。既存スクリプトにも根拠コード引数を追加する。

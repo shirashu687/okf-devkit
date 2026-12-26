@@ -7,7 +7,7 @@ status: stable
 layer: render
 generated:
   by: process:codex
-  at: "2026-12-14T11:00:13Z"
+  at: "2026-12-26T01:36:09Z"
 code_globs:
   - src/okf_devkit/compat.py
   - src/okf_devkit/parser.py
@@ -56,6 +56,8 @@ okf render --output _site --cleanup-from docs
 通常のCLI renderは出力成功後に `.okf-render-manifest.json` を原子的に記録する。version、generator、リポジトリ相対の出力先、HTMLと共有CSS/JSの出力相対パス・SHA-256を保持する。整理時はパス形式、範囲、生成物の種類と現在のハッシュを確認し、編集されたファイルを移動しない。manifest自身やソースMarkdownは移動対象に含めない。
 
 manifestのない旧版は、旧出力先で現在のレンダラーが作る計画とバイト単位で完全一致するHTMLと共有CSS/JSだけを対象にする。古い版の見た目・編集・判別できないファイルは残す。生成ヘッダーだけを根拠に削除せず、全HTMLの一括削除も行わない。削除済みMarkdownに対応する旧HTMLは、正常なmanifestで未編集と確認できる場合だけ退避できる。
+
+例えば、バンドル概要に対応する前の出力に manifest がない場合、現在の生成結果と異なるルートの `index.html` や `_assets/docs.css` は `cleanup keep` と表示され、旧出力先に残る。自分で編集していなくても版による差があるため、計画で個別に確認する。
 
 ## 範囲と実行順序
 
