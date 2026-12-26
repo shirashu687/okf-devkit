@@ -1256,6 +1256,206 @@ test("OKF 0.3 reads core YAML concepts and preserves the root index metadata", (
   }
 });
 
+for (const runtime of ["python", "node"]) {
+  const start = "<!-- okf:auto:start -->", end = "<!-- okf:auto:end -->";
+  const header = (example) =>
+    '\uFEFF---\r\nokf_version: "0.3"\nx-note: |\r\n  ---\n' +
+    '  原文\rx-team: {keep: [on, false]} # comment\r\n' +
+    `x-example: "${example}"\n---\r\n# 手書き\n`;
+  const fixture = (t, config = "") => {
+    const root = temp(t);
+    git(root, "init", "-q");
+    put(root, "okf.yml", "bundle_root: docs\nlog: {layers: []}\n" + config);
+    put(root, "docs/api/index.md", "# API\n");
+    put(root, "docs/log.md", "# History\n");
+    return root;
+  };
+
+  const indented = `  ---\nokf_version: "0.2"\nx-note: |\n  text\n  ---\n  ${start}\n---\n# KEEP\n${end}\n`;
+  const scalar = "x-note: |\n  first\n  ---\n  second\n";
+  const v3 = 'okf_version: "0.3"\n';
+  const example = `${start}KEEP${end}`;
+  const duplicate = (fence, eol = "\n", bom = "", version = "0.2") =>
+    bom + ["---", `okf_version: "${version}"`, fence, "# Intro", start, "old", end,
+      "---", "# Example", start, "# KEEP", end, ""].join(eol);
+  for (const [name, source, target = "docs/index.md"] of [
+    ["space before horizontal rule", duplicate("--- ")],
+    ["space on legacy closer", duplicate("... ", "\r")],
+    ["tab on child closer", duplicate("...\t", "\r\n"), "docs/z/index.md"],
+    ["BOM on closer", duplicate("---\uFEFF", "\r", "\uFEFF")],
+    ["NEL on closer", duplicate("...\u0085")],
+    ["wide space on closer", duplicate("---\u3000", "\r\n", "\uFEFF", "0.3")],
+    ["BOM before closer", duplicate("\uFEFF---"), "docs/z/index.md"],
+    ["indented ambiguous closer", duplicate("  ---")],
+    ["v3 end followed by non-YAML", duplicate("...", "\n", "", "0.3")],
+    ["indented root", indented],
+    ["indented child", indented, "docs/z/index.md"],
+    ["late version", `---\n${scalar}${v3}...\n# ${example}\n`],
+    ["early version", `---\n${v3}${scalar}...\n# ${example}\n`],
+    ["undeclared legacy closer", `---\ntitle: No version\n...\n# ${example}\n`],
+    ["non-scalar version", `---\nokf_version: ["0.2"]\n...\n# ${example}\n`],
+    ["BOM suffix", `---\uFEFF\nokf_version: "0.2"\nx-example: "${example}"\n---\n`],
+    ["NEL suffix", `---\u0085\nokf_version: "0.2"\nx-example: "${example}"\n---\n`],
+  ]) {
+    test(`index boundary: refuse ${name} before writing any index (${runtime})`, (t) => {
+      for (const args of [["index", "--write"], ["sync"]]) {
+        const root = fixture(t);
+        put(root, "docs/index.md", "---\nokf_version: \"0.2\"\n---\n# Root\n");
+        put(root, "docs/new/note.md", "# No index here yet\n");
+        put(root, target, source);
+        const before = snapshot(root, "docs", null);
+        const result = run(root, args, { runtime });
+        assert.deepEqual(snapshot(root, "docs", null), before, args.join(" "));
+        assert.equal(result.status, 1);
+        assert.ok(result.stderr.includes(target + ":") && result.stderr.includes("frontmatter"));
+      }
+    });
+  }
+
+  const v2 = 'okf_version: "0.2"\n';
+  for (const [name, pre] of [
+    ["v3 explicit YAML end", `---\n${v3}...\n---\n# KEEP\n`],
+    ["v3 end with comments", `\uFEFF---\r\n${scalar}${v3}...\r\n\n# ${example}\r---\n# KEEP\r\n`],
+    ["v3 inline comment", `---\n${v3}... # end\n# ${example}\n---\n# KEEP\n`],
+    ["v1 explicit end", '\uFEFF---\r\nokf_version: "0.1"\r\n...\r\n# KEEP\r\n'],
+    ["v2 mixed CR", '---\nokf_version: "0.2"\r...\n# KEEP\n'],
+    ["v2 final CR", `---\n${v2}---\n# KEEP\r`],
+    ["v3 CR only", `---\n${v3}---\n# KEEP\n`.replaceAll("\n", "\r")],
+  ]) {
+    test(`index boundary: preserve ${name} through repeated writes (${runtime})`, (t) => {
+      const root = fixture(t);
+      const file = put(root, "docs/index.md", pre);
+      ok(run(root, ["index", "--write"], { runtime }));
+      const first = fs.readFileSync(file);
+      assert.ok(first.toString().startsWith(pre));
+      assert.ok(first.toString().slice(pre.length).includes(start));
+      ok(run(root, ["index", "--check"], { runtime }));
+      ok(run(root, ["index", "--write"], { runtime }));
+      assert.deepEqual(fs.readFileSync(file), first);
+      ok(run(root, ["sync"], { runtime }));
+      assert.deepEqual(fs.readFileSync(file), first);
+    });
+  }
+
+  test(`index boundary: lone CR at end of custom start marker (${runtime})`, (t) => {
+    const open = "<!-- BEGIN -->\n", close = "<!-- END -->";
+    const root = fixture(t, YAML.stringify({ index: { start_marker: open, end_marker: close } }));
+    const pre = `---\n${v3}---\n<!-- BEGIN -->\r`, tail = close + "\n";
+    const file = put(root, "docs/index.md", pre + "old\n" + tail);
+    ok(run(root, ["index", "--write"], { runtime }));
+    const first = fs.readFileSync(file);
+    assert.equal(first.toString(), pre + "\r\n## ディレクトリ\r\n* [API](/api/index.md)\r\n" + tail);
+    ok(run(root, ["index", "--check"], { runtime }));
+    ok(run(root, ["index", "--write"], { runtime }));
+    assert.deepEqual(fs.readFileSync(file), first);
+  });
+
+  test(`index boundary: explicit legacy terminator after a scalar (${runtime})`, (t) => {
+    const root = fixture(t);
+    const pre = `---\n${scalar}okf_version: "0.2"\n...\n# KEEP\n`;
+    const file = put(root, "docs/index.md", pre);
+    ok(run(root, ["index", "--write"], { runtime }));
+    assert.ok(fs.readFileSync(file, "utf8").startsWith(pre + "\n" + start));
+    ok(run(root, ["index", "--check"], { runtime }));
+  });
+
+  for (const version of ["0.2", "0.3"]) {
+    test(`index boundary: multiline markers in CRLF ${version} (${runtime})`, (t) => {
+      const open = "<!-- BEGIN\nTAG -->", close = "<!-- END\nTAG -->";
+      const root = fixture(t, YAML.stringify({ index: { start_marker: open, end_marker: close } }));
+      const pre = `---\r\nokf_version: "${version}"\r\n---\r\n# KEEP\r\n`;
+      const file = put(root, "docs/index.md", pre);
+      const block = "\r\n## ディレクトリ\r\n* [API](/api/index.md)\r\n";
+      const crlf = (s) => s.replaceAll("\n", "\r\n");
+      const expected = pre + "\r\n" + crlf(open) + block + crlf(close) + "\r\n";
+      for (let i = 0; i < 3; i++) {
+        ok(run(root, ["index", "--write"], { runtime }));
+        assert.deepEqual(fs.readFileSync(file), Buffer.from(expected));
+        ok(run(root, ["index", "--check"], { runtime }));
+      }
+      const tail = "\n手書き\r\n";
+      fs.writeFileSync(file, pre + open + "\nold\n" + crlf(close) + tail);
+      ok(run(root, ["sync"], { runtime }));
+      assert.equal(fs.readFileSync(file, "utf8"), pre + open + block + crlf(close) + tail);
+      ok(run(root, ["index", "--check"], { runtime }));
+    });
+  }
+
+  for (const mode of ["YAML only", "YAML and body", "custom sync"]) {
+    test(`index frontmatter: ${mode} (${runtime})`, (t) => {
+      const custom = mode === "custom sync";
+      const [open, close] = custom ? ["<!-- BEGIN -->", "<!-- END -->"] : [start, end];
+      const root = fixture(t, custom ? `index:\n  start_marker: "${open}"\n  end_marker: "${close}"\n` : "");
+      const pre = header(open + "KEEP" + close);
+      const tail = mode === "YAML only" ? "\r\n" : "\n\r\n手書きの末尾";
+      const old = mode === "YAML only" ? "" : open + "\nobsolete\n" + close + tail;
+      const file = put(root, "docs/index.md", pre + old);
+      ok(run(root, custom ? ["sync"] : ["index", "--write"], { runtime }));
+      const expected = pre + (old ? "" : "\r\n\r\n") + open +
+        "\r\n## ディレクトリ\r\n* [API](/api/index.md)\r\n" + close + tail;
+      assert.equal(fs.readFileSync(file, "utf8"), expected);
+      ok(run(root, ["index", "--write"], { runtime }));
+      ok(run(root, ["index", "--check"], { runtime }));
+      assert.deepEqual(fs.readFileSync(file), Buffer.from(expected));
+    });
+  }
+
+  for (const [name, broken] of [
+    ["start in YAML", header(start) + end],
+    ["end in YAML", header(end) + start],
+    ["unclosed", '---\nokf_version: "0.3"\nx-note: |\n  ---\n  ' + start + "KEEP" + end],
+  ]) {
+    test(`index frontmatter: reject ${name} before any index write (${runtime})`, (t) => {
+      const root = fixture(t);
+      put(root, "docs/index.md", broken);
+      const before = snapshot(root, "docs", null);
+      for (const args of [["index", "--write"], ["sync"]]) {
+        const result = run(root, args, { runtime });
+        assert.deepEqual(snapshot(root, "docs", null), before);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /docs\/index\.md: .*(?:マーカー|frontmatter)/);
+      }
+    });
+  }
+
+  test(`index frontmatter: legacy, undeclared and unknown versions (${runtime})`, (t) => {
+    const root = fixture(t);
+    for (const version of ["0.2", null, "0.10", "future"]) {
+      const field = version ? `okf_version: "${version}"\n` : "";
+      const pre = `\uFEFF---\r\n${field}# ${start}KEEP${end}\r\n${version === "0.2" ? "..." : "---"}\n# Manual\r\n`;
+      const file = put(root, "docs/index.md", pre);
+      ok(run(root, ["index", "--write"], { runtime }));
+      assert.ok(fs.readFileSync(file, "utf8").startsWith(pre + "\r\n" + start));
+      ok(run(root, ["index", "--check"], { runtime }));
+    }
+  });
+
+  test(`index frontmatter: closing line at EOF and reserved files (${runtime})`, (t) => {
+    const root = fixture(t);
+    const pre = `---\nokf_version: "0.3"\nx-example: "${start}KEEP${end}"\n---`;
+    const file = put(root, "docs/index.md", pre);
+    const child = put(root, "docs/api/index.md", pre + "\n# API\n");
+    const log = put(root, "docs/log.md", `# History\n${start}KEEP${end}\n`);
+    const originalLog = fs.readFileSync(log);
+    ok(run(root, ["index", "--write"], { runtime }));
+    assert.ok(fs.readFileSync(file, "utf8").startsWith(pre + "\n\n" + start));
+    assert.ok(fs.readFileSync(child, "utf8").startsWith(pre + "\n# API\n\n" + start));
+    assert.deepEqual(fs.readFileSync(log), originalLog);
+    assert.match(run(root, ["lint", "--project"], { runtime }).stdout, /api\/index\.md.*error L7/);
+  });
+
+  test(`index frontmatter: unsafe child prevents parent update (${runtime})`, (t) => {
+    const root = fixture(t);
+    put(root, "docs/index.md", '---\nokf_version: "0.3"\n---\n# Root\n');
+    put(root, "docs/api/index.md", `---\nx-note: "${start}KEEP${end}"\n`);
+    const before = snapshot(root, "docs", null);
+    const result = run(root, ["index", "--write"], { runtime });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /docs\/api\/index\.md: .*frontmatter/);
+    assert.deepEqual(snapshot(root, "docs", null), before);
+  });
+}
+
 test("OKF resolves path fields, preserves broken links and limits the legacy retry", (t) => {
   for (const runtime of ["python", "node"]) {
     const root = temp(t);

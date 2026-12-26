@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-22T10:15:13Z"
+  at: "2026-12-26T01:07:15Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/commands/check.py
@@ -72,7 +72,7 @@ YAML の読み書きは `yamlio.py` に集約している。通常のDoc/frontma
 | 処理 | 入口と根拠 |
 |---|---|
 | check | `commands/check.py` が必要に応じて変更パスを照合し、目次検査を含む lint、書き込みなしの render、鮮度検査の順で実行する。更新時期の指摘は同じ文書単位で集計する |
-| index | `commands/index.py` の `_plan_index()` が生成内容を計画し `cmd_index()` が表示・書込・差分検査を選ぶ |
+| index | `commands/index.py` の `_plan_index()` が各索引の原文で区切りと本文のマーカーを確認する。字下げした区切り候補や YAML 文書終端を含む場合は複製の改行だけを LF に揃えて YAML を検査し、旧版の `...` では版も確認する。境界が曖昧な場合は全索引の書き込み前に停止する |
 | log | `commands/log.py` が文書リポジトリまたは選択された外部コードソースの Git 履歴を集め、層ごとの記録済みコミットと照合する |
 | lint | `commands/lint.py` の `run_lint()` が Finding を集め、`cmd_lint()` が終了値を決める |
 | backlog / status --ready | `commands/backlog_metadata.py` が Backlog の参照を解決し、編集・移行と着手可能一覧、プロジェクト lint が同じ検査を使う |
