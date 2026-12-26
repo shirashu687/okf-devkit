@@ -4,7 +4,7 @@
   "base": "d2ac63588357ec5cb1bf6dd2b17aa925bfaa6e68",
   "worklog": "harness/state/journal/144.md",
   "changes": [
-    {"path": "tests/test_repo_hooks.py", "reason": "配布用の導入版試験を保ち、本体 checkout での旧版競合と依存不足を両シェルで検査する。"},
+    {"path": "tests/test_repo_hooks.py", "reason": "配布用の導入版試験を保ち、本体 checkout での旧版競合・依存不足・ソースと資産のリンク・近接依存の混入を両シェルで検査する。"},
     {"path": ".github/workflows/ci.yml", "reason": "Repository docs の検査を維持し、両 CLI の起動元を現 checkout に固定する。"},
     {"path": "AGENTS.md", "reason": "本体の起動元を確かめる自己利用手順へ案内する。"},
     {"path": "harness/project/config.md", "reason": "既存の検証コマンドと専用環境の実体確認を自己利用手順につなぐ。"}

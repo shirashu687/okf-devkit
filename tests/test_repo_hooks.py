@@ -260,3 +260,52 @@ class RepoHookTests(unittest.TestCase):
                             self.assertEqual(strict.returncode, 0, strict.stderr)
                             self.assertEqual(strict.stdout.strip(), '{}')
                             self.assertEqual(asset.read_bytes(), expected)
+
+    def test_checkout_rejects_linked_inputs_and_shadow_dependencies_before_render(self):
+        shells = self._render_shells()
+        cases = {
+            'src/okf_devkit/assets': ROOT / 'src/okf_devkit/assets',
+            'src/node/node_modules/yaml': ROOT / 'node_modules/yaml',
+            'src/node_modules/yaml': ROOT / 'node_modules/yaml',
+            'src/okf_devkit/assets/docs.css': None,
+        }
+        if os.name != 'nt':  # File symlinks require privileges on Windows.
+            for file in ('src/node/core.mjs', 'src/okf_devkit/assets/docs.js'):
+                cases[file] = ROOT / file
+        for name, target in cases.items():
+            with self.subTest(path=name), tempfile.TemporaryDirectory(prefix='okf inputs ') as tmp:
+                root = Path(tmp)
+                subprocess.run(['git', 'init', '-q', str(root)], check=True)
+                self._copy_checkout(root)
+                hooks = root / '.okf/hooks'
+                shutil.copytree(ROOT / '.okf/hooks', hooks)
+                shutil.copyfile(ROOT / 'src/okf_devkit/defaults.yml', root / 'okf.yml')
+                (root / 'docs').mkdir()
+                (root / 'docs/index.md').write_text('# Test\n')
+                item = root / name
+                if item.exists():
+                    item.rename(root / 'original')
+                if target:
+                    item.parent.mkdir(exist_ok=True)
+                    if os.name == 'nt':
+                        subprocess.run(['node', '-e', 'require("node:fs").symlinkSync(process.argv[1], process.argv[2], "junction")',
+                                        str(target), str(item)], check=True)
+                    else:
+                        item.symlink_to(target)
+                # Detect both new files and replacement of existing output.
+                site = root / '_site'
+                saved = site / '_assets/docs.js'
+                saved.parent.mkdir(parents=True)
+                saved.write_bytes(b'keep')
+                for shell, suffix in shells:
+                    flags = [shell] if suffix == 'sh' else [shell, '-NoProfile', '-File']
+                    for script, code, stdout in [('render_hook', 1, ''), ('agent_stop', 0, '{}')]:
+                        with self.subTest(shell=suffix, script=script):
+                            result = subprocess.run(flags + [str(hooks / f'{script}.{suffix}')], cwd=root,
+                                                    capture_output=True, text=True, encoding='utf-8',
+                                                    errors='replace', timeout=25)
+                            self.assertEqual(result.returncode, code, result.stderr)
+                            self.assertEqual(result.stdout.strip(), stdout)
+                            self.assertIn('okf-devkit:', result.stderr)
+                            self.assertEqual({p: p.read_bytes() for p in site.rglob('*') if p.is_file()},
+                                             {saved: b'keep'})

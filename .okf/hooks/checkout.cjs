@@ -13,8 +13,22 @@ function local(file) {
 try {
   local("node/cli.mjs");
   local("src/node/cli.mjs");
+  // A linked core.mjs also moves the asset root derived from import.meta.url.
+  for (const file of fs.readdirSync(path.join(root, "src/node"))) {
+    if (file.endsWith(".mjs")) local(`src/node/${file}`);
+  }
   local("src/okf_devkit/defaults.yml");
+  for (const file of ["page.html", "docs.css", "docs.js"]) local(`src/okf_devkit/assets/${file}`);
+
   const lock = JSON.parse(fs.readFileSync(local("package-lock.json"), "utf8"));
+  // These locations win over the root install and survive npm ci at the root.
+  for (const dir of ["src/node/node_modules", "src/node_modules"]) {
+    for (const name of Object.keys(lock.packages[""].dependencies)) {
+      if (fs.lstatSync(path.join(root, dir, name), { throwIfNoEntry: false })) {
+        throw new Error(`Unexpected dependency at ${dir}/${name}`);
+      }
+    }
+  }
   for (const name of Object.keys(lock.packages)) {
     if (name.startsWith("node_modules/")) local(`${name}/package.json`);
   }
