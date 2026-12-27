@@ -7,7 +7,7 @@ status: draft
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-27T01:59:39Z"
+  at: "2026-12-27T02:17:42Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - README.md
@@ -121,7 +121,7 @@ Get-Content SHA256SUMS
 Get-Content release-manifest.json -Raw
 ```
 
-manifest の repository は `shirashu687/okf-devkit`、tag は `v0.3.2`、version は `0.3.2`。次のコマンドでタグを確認する。末尾が `^{}` の行があればその SHA を、なければ `refs/tags/v0.3.2` の行の SHA を manifest の commit と照合する。出力がなければ導入を止める。
+manifest の repository は `shirashu687/okf-devkit`、tag は `v0.3.2`、version は `0.3.2`。公開時の commit は `08d67de8075f24f85da910e15c2ab8ab13eb56c8`。次のコマンドでタグを確認する。末尾が `^{}` の行があればその SHA を、なければ `refs/tags/v0.3.2` の行の SHA を manifest の commit と照合する。出力がなければ導入を止める。
 
 ```sh
 git ls-remote --tags https://github.com/shirashu687/okf-devkit.git "refs/tags/v0.3.2" "refs/tags/v0.3.2^{}"
