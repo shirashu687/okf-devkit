@@ -2,13 +2,13 @@
 
 ## mattpocock/skills
 
-このリポジトリの .agents/skills/ と .claude/skills/ には、次の上流リポジトリから導入したファイルが含まれる。
+以前 `.agents/skills/` と `.claude/skills/` に置いていた上流コピーの由来とライセンスを保存する。現在は同梱しない。[任意利用と旧版の復旧](harness/project/skill-profile.md) を参照。
 
 - Source: https://github.com/mattpocock/skills
 - Retrieved ref: main at commit 3cca18b368ae95cdbdebbff572ccafa662551015
 - Upstream package version at that ref: 1.2.3
 - Installer: skills CLI 1.5.23
-- Installed state: skills-lock.json
+- Former installation: [skills-lock.json](https://github.com/shirashu687/okf-devkit/blob/2be2bd7d0bed65c91fd1d5a44fe6cd9ee92c8df0/skills-lock.json)
 
 以下は取得版の上流 LICENSE 全文である。
 

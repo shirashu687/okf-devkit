@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-26T21:50:50Z"
+  at: "2026-12-27T01:34:25Z"
 code_globs:
   - src/okf_devkit/commands/init.py
   - src/okf_devkit/scaffold/agent-hooks/*
@@ -111,6 +111,8 @@ powershell -NoProfile -File .okf/hooks/render_hook.ps1
 | Codex cloud | repo設定の自動発見・信頼は未確認 | 自動Stop hookの動作を保証しない。共通コマンドまたは作業指示による手動実行を使う。 |
 
 Codexの起動cwdはセッションのcwdなので、登録コマンドはGitルートを解決する。Windows用 `commandWindows` はPowerShellを明示して起動し、空白を含むリポジトリの子ディレクトリからも確認している。信頼を迂回するフラグやExecutionPolicy Bypassは使わない。プロジェクト設定では無視される `notify` をrepoに追加せず、ユーザー設定へも書き込まない。
+
+okf-devkit 本体の `.claude/settings.json` では、開発用プラグインの有効・無効を指定していない。Claude Code の `Stop` 登録はそのまま残り、HTML 生成にプラグインは不要。
 
 Copilotは互換設定の `.claude/settings.json` も追加で読み込む。そのためこのリポジトリでは、Claude用StopとCopilot用agentStopが同じ終了で両方動き、HTML生成が二度走る可能性がある。既存のClaude機能を自動で外さず、両方をadvisoryにする。連続生成でもMarkdown正本は変わらず、`--cleanup-from` による出力先移行・旧出力退避やモデル継続は起きない。生成物の再書込みと実行時間は発生し、二つのtimeout上限もそれぞれ適用される。イベントpayloadからツールを推測して重複を抑制しない。
 

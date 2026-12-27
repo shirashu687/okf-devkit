@@ -9,11 +9,11 @@
 | 作業開始時の入口 | [AGENTS.md](../../AGENTS.md) が指示の正本。[CLAUDE.md](../../CLAUDE.md) は同じ入口への接続 |
 | 作業に合うスキルを選ぶ | [日本語ガイド](../core/guide.md) |
 | 変更・検証・記録・外部操作の前 | [必須制約と現状の限界](../core/policy/requirements.md) |
-| 上流スキルの導入・更新・撤去 | [採用プロファイル](skill-profile.md)。導入状態は [skills-lock.json](../../skills-lock.json)、通知は [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) |
+| 上流スキルの導入・更新・撤去 | [任意プラグインと旧版の復旧](skill-profile.md)。旧コピーの通知は [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) |
 | 検証の選択・結果・完了報告 | [verify-report.md](../core/procedures/verify-report.md)。結果は成功 / 失敗 / 未実行 / 実行不能の4値 |
 | 中断・別セッションからの再開 | [handover.md](../core/procedures/handover.md)。状態の正本は同じworklog |
 | retroゲート・改善候補・台帳更新 | [retrospective.md](../core/procedures/retrospective.md) と [ledger.md](../ledger.md)。トリガーがある回だけfull retroを行う |
-| 通常・大の作業記録 | [worklog.md](../core/templates/worklog.md) を `harness/state/journal/<task-id-or-slug>.md` に複製。小作業は省略可、中断時は必須 |
+| 通常・大の作業記録 | [worklog.md](../core/templates/worklog.md) を `harness/state/journal/<task-id-or-slug>.md` に複製。小作業は中断時・変更宣言が必要な場合を除き省略可 |
 | 保護対象・上流管理ファイルの変更検査 | [check_changes.py](check_changes.py)。開始SHAから作業ツリーまたはbase/headの2コミットを検査 |
 | 正当な変更の機械可読な宣言 | `harness/state/journal/<task-id-or-slug>.changes.json`。目的・確認の正本は対応するworklog |
 | 課題の作成・更新 | [課題管理規約](../../docs/agents/issue-tracker.md) と [GitHub Issues](https://github.com/shirashu687/okf-devkit/issues) |
@@ -107,6 +107,8 @@ PR本文には目的と検証に加え、実装・テスト・利用者向け文
 
 `harness/state/journal/` は進行中または引継ぎ対象のworklog置き場である。ファイル名は課題IDがあればそのID、なければ短いslugを使い、同じ作業について1枚だけ作る。テンプレートは共通項目だけを持ち、プロジェクト固有のコマンドや完了条件は作業ごとに記入する。作業開始・再開時は [retrospective.md](../core/procedures/retrospective.md) に従って `harness/ledger.md` の試行期限・採用済みの見直し日を確認し、完了・中断時は同じworklogへretroゲートの確認範囲、根拠、処理済みID、未確認範囲、次の一手を残す。
 
+小作業の経緯は既存の Issue・PR を参照し、記録には比較 SHA、判定と根拠、検証結果、引継ぎなど必要な証拠だけを残す。画像やログの重複を避け、必須の検証・宣言・retro 確認と過去の証拠は維持する。
+
 ## Retroと改善台帳
 
 full retrospectiveの実行条件、トリガーなし・根拠不足・トリガーありの分岐、重複・上限・試行・採用・却下・廃止の記録方法は [retrospective.md](../core/procedures/retrospective.md) を正本とする。改善観測の正本は [harness/ledger.md](../ledger.md) であり、演習データや会話全文を台帳へ移さない。
@@ -119,6 +121,8 @@ full retrospectiveの実行条件、トリガーなし・根拠不足・トリ�
 通常・大の作業では作業開始時にworklogを作り、作業場所、ブランチ、開始SHA、開始時から存在する変更、今回の変更を区別して記録する。中断する場合は小作業でも作成し、最新のHEAD・作業ツリー・検証結果・妨げ・前提・具体的な次の一手を更新する。完了後の保管は仕様の記録寿命に従い、ここでは自動移動しない。
 
 ## 上流スキルとの接続
+
+上流スキルは通常開発・CI の前提にしない。未導入ならこの設定と日本語ガイドに従って直接進める。
 
 - 上流 `implement` は実装の流れを提供する。このガイドの区分、ローカル制約、必須検証、worklog、利用者の権限を優先する。
 - 上流 `code-review` を使う場合は、開始時に解決した比較点を渡す。上流手順がコミット済み差分だけを対象にする場合、`git diff <開始SHA>` と未追跡の対象ファイルを自前で確認し、作業ツリー全体を仕様軸・標準軸の両方でreviewする。
@@ -139,8 +143,7 @@ full retrospectiveの実行条件、トリガーなし・根拠不足・トリ�
   - [T-0007 worklog](../state/journal/T-0007-obsidian-okf.md) — 現在の進行中作業の状態・検証・残存リスク。
   - [改善台帳](../ledger.md) — T-0006で設置された評価中の観測と根拠worklog。
 - Gitの `/.obsidian/` 除外は個人状態を履歴へ入れないためのもので、Obsidianの読込み・検索・グラフから隠すアクセス制御ではない。OKFを使わないリポジトリでは、Markdown + Git、入口/config、検証契約を使い、OKF CLIを必須依存にしない。
-- 上流スキルのコピーは `.agents/skills/` と `.claude/skills/`。採用プロファイルは共通内容への参照として前者をリンクする。製品ごとの実効導入元と更新方式は採用プロファイルに従う。
-- [Claudeプロジェクト設定](../../.claude/settings.json) は上流プラグインの重複利用を抑える設定であり、外部送信やファイル改変を強制的に止める設定ではない。
+- [capture-improvements](capture-improvements.md) は両製品の独自スキル。[Claudeプロジェクト設定](../../.claude/settings.json) は終了 hook を維持し、プラグインの有効・無効を指定しない。
 - 検証報告・引継ぎ・full retrospective（retro）の自前手順は設置済みで、上記の役割対応表から参照する。ガイドにある上流スキルの利用案内と、自前のretro手順・改善台帳を混同しない。
 
 ## 外部設定・権限の観測と再確認
