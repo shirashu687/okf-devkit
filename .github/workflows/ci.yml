@@ -17,12 +17,35 @@ jobs:
   package:
     name: Pack shared CI archive once
     runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ steps.changes.outputs.scope }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Classify documentation PRs (default to full)
+        if: github.event_name == 'pull_request'
+        id: changes
+        shell: bash
+        env:
+          CHANGE_BASE: ${{ github.event.pull_request.base.sha }}
+          CHANGE_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          scope=full
+          # A PR changing the selector or this workflow cannot classify itself as docs.
+          if git diff --quiet "$CHANGE_BASE" "$GITHUB_SHA" -- scripts/ci_scope.py .github/workflows/ci.yml &&
+             candidate="$(python3 -I scripts/ci_scope.py)"; then
+            case "$candidate" in docs|readme) scope="$candidate" ;; esac
+          fi
+          echo "PR scope: $scope"
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.OKF_NODE_VERSION }}
       - run: node scripts/ci-package.mjs prepare ci-package
+      - name: Verify packaged README
+        shell: bash
+        run: tar -xOf ci-package/*.tgz package/README.md | cmp README.md -
       - uses: actions/upload-artifact@v4
         with:
           name: shared-ci-package
@@ -51,6 +74,10 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -e .
       - name: Compare Node and Python outputs
+        # Keep Ubuntu parity on every PR and both OSes on every main push.
+        if: >-
+          github.event_name != 'pull_request' || matrix.os != 'windows-latest' ||
+          (needs.package.outputs.scope != 'docs' && needs.package.outputs.scope != 'readme')
         run: >-
           python -c "import os, subprocess, sys; env = dict(os.environ, OKF_TEST_PYTHON=sys.executable); raise SystemExit(subprocess.run(['node', '--test', 'tests/node/compatibility.test.mjs', 'tests/node/cleanup-compatibility.test.mjs'], env=env).returncode)"
       - name: Verify release guards without GitHub writes
@@ -135,11 +162,14 @@ jobs:
           test "$(realpath node/cli.mjs)" = "$GITHUB_WORKSPACE/node/cli.mjs"
           node node/cli.mjs --root . doctor
           python - <<'PYTHON'
+          from importlib.metadata import metadata
           from pathlib import Path
           import okf_devkit.cli
           entry = Path(okf_devkit.cli.__file__).resolve()
           if entry != Path.cwd() / "src/okf_devkit/cli.py":
               raise SystemExit(f"Unexpected Python CLI: {entry}")
+          if metadata("okf-devkit")["Description"] != Path("README.md").read_text(encoding="utf-8"):
+              raise SystemExit("Python package description differs from README.md")
           PYTHON
           python -m okf_devkit.cli --root . doctor
       # --check validates renderability without writing ignored HTML.

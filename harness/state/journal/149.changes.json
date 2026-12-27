@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "8d6cbcfa7ffed246df0a3e7ebcd5d6ff00c39c5b",
+  "worklog": "harness/state/journal/149.md",
+  "changes": [
+    {"path": ".github/workflows/ci.yml", "reason": "文書だけの最新 PR に限って出力比較の重複を減らし、README の配布内容を照合する。main・未知差分・CI 自身は全検証する。"},
+    {"path": "tests/test_ci_scope.py", "reason": "二親のテストマージと実ファイルで、限定条件と不確定時の全検証への切替を検査する。"}
+  ]
+}
