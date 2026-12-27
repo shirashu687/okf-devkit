@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-26T21:29:15Z"
+  at: "2026-12-27T06:48:34Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
@@ -46,6 +46,8 @@ code_globs:
   - src/okf_devkit/yamlio.py
   - src/node/*.mjs
   - .github/workflows/ci.yml
+  - scripts/ci_scope.py
+  - tests/test_ci_scope.py
 related:
   - /cli/architecture.md
   - /render/architecture.md
@@ -281,6 +283,17 @@ okf backlog migrate B-0003 --write
 旧生成物の整理は `render --output _site --cleanup-from docs --check` で計画を確認し、`--check` を外した明示実行だけで行う。通常の render / hook は旧出力を整理しない。hash・manifest で識別できる未編集生成物だけを新出力成功後に退避し、未知・編集済み出力は保持する。receipt と非上書き復元、旧新出力先の安全境界は [生成済みHTMLの整理](/render/output-cleanup.md) を参照する。
 
 ## 自リポジトリの CI
+
+PR と main への push では同じ10ジョブを起動する。変更に応じて省くのは Windows の Node.js 24 ジョブ内で行う両 CLI の出力比較だけで、Ubuntu の比較は毎回実行する。比較試験には一時プロジェクトを使い、本体の文書は別のジョブで検査する。
+
+| 変更の範囲 | 両 CLI の出力比較 |
+| --- | --- |
+| PR で `docs/` 配下または `harness/state/journal/` 直下の Markdown（`.md`）の追加・編集だけ | Ubuntu（`docs`） |
+| PR でルートの `README.md` だけ、または上記との組み合わせ | Ubuntu（`readme`）。共通 tgz の README と Python のパッケージ説明文は毎回原稿と照合する |
+| Node・Python、共有資産、hook、依存、テスト、上記以外の harness、CI・配布、未知のパスを含む PR | Ubuntu と Windows（`full`） |
+| main への push、削除・改名・リンク、空差分、判定不能 | Ubuntu と Windows |
+
+`package` の PR 分類は `scripts/ci_scope.py` を使う。イベントの base と head がテストマージの両親に一致し、head が base を取り込み済みで、マージ結果と head のツリーが同じ場合だけ、固定 SHA 間の全パスを調べる。通常の非実行ファイルに限定し、分類処理や workflow 自身の変更、履歴不足や出力の欠落は全比較に戻す。PR の保護・上流検査は引き続き4環境で実行する。配布条件に使う main の CI では比較を省かない。
 
 `self-check`（Repository docs）は完全な Git 履歴を取得し、`npm ci --ignore-scripts` と Python の editable 導入後に [本体の自己利用](/cli/node-runtime.md#本体の自己利用) の両 CLI の実体を確認する。`node node/cli.mjs --root .` と `python -m okf_devkit.cli --root .` のそれぞれで `doctor`、`lint`、`index --check`、`render --check` を実行する。古い index は差分検査で失敗する。`okf stale` は参考レポートとして表示し、指摘件数の閾値を設けない。warn を失敗扱いにする `lint --strict` は採用していない。
 

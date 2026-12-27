@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-12-27
+- **Update** 文書だけの PR は両 CLI の出力比較を Ubuntu に集約し、配布 README と原稿を照合する。 ([#149](https://github.com/shirashu687/okf-devkit/issues/149), `6ae32b3`)
+
 ## 2026-12-26
 - **Update** 本体の hook で実装と描画資産のリンクや、ルートの依存より先に見つかる同名パッケージを検出する。 ([#146](https://github.com/shirashu687/okf-devkit/pull/146), `b98cb2b`)
 - **Update** 本体の終了 hook と文書 CI で作業中の checkout を使い、別 worktree や導入版との競合を検査する。 ([#144](https://github.com/shirashu687/okf-devkit/issues/144), `9b03125`)
