@@ -47,77 +47,15 @@ if [ ! -f "$repo_root/okf.yml" ]; then
   exit 1
 fi
 
-# Only borrow dependencies from the same project in the primary worktree.
-prefix=$(git rev-parse --show-prefix) || exit 1
-common_git_dir=$(git rev-parse --git-common-dir) || exit 1
-common_git_dir=$(CDPATH= cd -P -- "$common_git_dir" && pwd -P) || exit 1
-primary_project=$repo_root
-case "$common_git_dir" in
-  */.git) primary_project="${common_git_dir%/*}/${prefix%/}" ;;
-esac
-
-# Git Bash may pass /c/... literally to native runtimes for paths with
-# shell metacharacters. Keep both the output root and dependency path explicit.
+# This repository always renders with the checkout that owns this hook.
+git rev-parse --git-common-dir >/dev/null || exit 1
 case "$platform" in
   MINGW*|MSYS*|CYGWIN*)
-    repo_root=$(command -p cygpath -m -- "$repo_root") || exit 1
-    primary_project=$(command -p cygpath -m -- "$primary_project") || exit 1 ;;
+    repo_root=$(command -p cygpath -m -- "$repo_root") || exit 1 ;;
 esac
-
-# Node.js のローカルインストール、主ワークツリー、開発チェックアウト。
-if command -v node >/dev/null 2>&1; then
-  for candidate in \
-    "$repo_root/node_modules/okf-devkit/node/cli.mjs" \
-    "$primary_project/node_modules/okf-devkit/node/cli.mjs"
-  do
-    if [ -f "$candidate" ]; then
-      if node "$candidate" --root "$repo_root" render --hook; then exit 0; else exit 1; fi
-    fi
-  done
+if ! command -v node >/dev/null 2>&1; then
+  echo "okf-devkit: Node.js 24+ is required on PATH for this checkout." >&2
+  exit 1
 fi
-
-# 1. venv 内の okf コマンド
-for candidate in \
-  "$repo_root/.venv/bin/okf" \
-  "$repo_root/.venv/Scripts/okf.exe" \
-  "$primary_project/.venv/bin/okf" \
-  "$primary_project/.venv/Scripts/okf.exe"
-do
-  if [ -x "$candidate" ]; then
-    exec "$candidate" --root "$repo_root" render --hook
-  fi
-done
-
-# 2. venv 内の python から module 実行
-for candidate in \
-  "$repo_root/.venv/bin/python" \
-  "$repo_root/.venv/Scripts/python.exe" \
-  "$primary_project/.venv/bin/python" \
-  "$primary_project/.venv/Scripts/python.exe"
-do
-  if [ -x "$candidate" ] && "$candidate" -c 'import okf_devkit' >/dev/null 2>&1; then
-    exec "$candidate" -m okf_devkit --root "$repo_root" render --hook
-  fi
-done
-
-# 3. PATH 上の okf / python
-if command -v okf >/dev/null 2>&1; then
-  exec okf --root "$repo_root" render --hook
-fi
-for candidate in python3 python; do
-  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import okf_devkit' >/dev/null 2>&1; then
-    exec "$candidate" -m okf_devkit --root "$repo_root" render --hook
-  fi
-done
-
-# Development checkouts come after all installed runtimes.
-if command -v node >/dev/null 2>&1; then
-  for checkout in "$repo_root" "$primary_project"; do
-    if [ -f "$checkout/src/okf_devkit/defaults.yml" ] && [ -f "$checkout/node/cli.mjs" ]; then
-      if node "$checkout/node/cli.mjs" --root "$repo_root" render --hook; then exit 0; else exit 1; fi
-    fi
-  done
-fi
-
-echo "okf-devkit が見つかりません。Node.js 版をローカルインストールするか、.venv に 'pip install okf-devkit' を実行してください。" >&2
-exit 1
+node --require "$repo_root/.okf/hooks/checkout.cjs" \
+  "$repo_root/node/cli.mjs" --root "$repo_root" render --hook || exit 1

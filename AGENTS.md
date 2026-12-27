@@ -6,7 +6,7 @@
 
 - 変更・検証・記録・外部操作の前に [制約と現状の限界](harness/core/policy/requirements.md) を読む。利用者の依頼とプロジェクト制約を上流スキルの手順より優先する。
 - 作業に合う進め方やスキルを選ぶときは [日本語ガイド](harness/core/guide.md) を読む。目的・変更箇所・期待結果が明確な小作業は、直接変更して必須検証と短い報告で終える。
-- 作業対象の場所・検証コマンド・実行前提は [プロジェクト設定](harness/project/config.md) で確認する。Pythonは既存の `.venv` を使う。
+- 作業対象の場所・検証コマンド・実行前提は [プロジェクト設定](harness/project/config.md) で確認する。Pythonは既存の `.venv` を使う。本体の文書を検査・生成するときは [本体の自己利用](docs/cli/node-runtime.md#本体の自己利用) に従い、作業中の checkout の CLI を使う。
 - 上流スキルの導入・更新・撤去は [採用プロファイル](harness/project/skill-profile.md) に従う。導入状態は [skills-lock.json](skills-lock.json) を正本とする。
 
 ## Agent skills

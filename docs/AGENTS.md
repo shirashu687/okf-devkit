@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-12T00:04:37Z"
+  at: "2026-12-26T21:29:15Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
@@ -54,7 +54,7 @@ related:
 - 導入済みのリポジトリは設定を調べ、必要な差分を確認してから反映する。[更新ガイド](/agents/upgrade-existing-okf.md)
 - backlog利用: 利用先規約を確認する。このrepoの新規課題は [GitHub Issues](/agents/issue-tracker.md) で管理し、docs/backlogへ起票しない。
 
-`okf` は選んだCLIの実体を確認して使う。ローカルNode版は `node node_modules/okf-devkit/node/cli.mjs` 等を明示し、未導入のnpxで別パッケージを取得しない。
+このリポジトリでは [本体の自己利用](/cli/node-runtime.md#本体の自己利用) に従い、上の `okf` はルートから `node node/cli.mjs --root .` または専用の仮想環境の `python -m okf_devkit.cli --root .` に読み替える。導入先用の `node_modules/okf-devkit` や PATH の `okf` を使わず、未導入の npx で別パッケージを取得しない。
 本文更新または更新不要の根拠、log追記の結果、未検証・要対応を区別する。generated.atだけを更新して完了にしない。syncのlog警告・未コミットスキップ、stale/gateのexit0を文書更新完了やCI成功と取り違えない。
 課題の更新・closeは受け入れ条件と操作の許可を確認して行う。
 
