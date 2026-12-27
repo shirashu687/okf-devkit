@@ -7,7 +7,7 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-26T13:06:14Z"
+  at: "2026-12-27T01:57:35Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - tests/test_ai_operations.py
@@ -39,7 +39,7 @@ related:
 | コード変更後に文書を合わせる | `check --base <固定SHA>` → 対象と未カバーを判断 → 本文更新 → `sync` の全診断を確認 | 下記「コード変更後」 |
 | 新しい文書を作る | `new doc` → 本文補完 → `index --write` → 規約を検査 | コマンド仕様の根拠コード節 |
 | 読み取りだけで点検する | `check`（旧版は個別検査） | 下記「結果の判定」 |
-| HTMLで読む | `render`（既定 `_site/`）、必要時 `--open` | コマンド仕様の出力先節、[検索と確認状況の絞り込み](/render/navigation.md) |
+| HTMLで読む | `render`（既定 `_site/`）、必要時 `--open` | コマンド仕様の出力先節、[検索と確認状況の絞り込み](/render/navigation.md)（確認状況の絞り込みは v0.3.2 プレリリースには含まれない） |
 | 初めて導入する | 環境を確認 → CLI を導入 → バンドルを初期化 | [導入ガイド](/agents/install-okf.md) |
 | 導入済みの環境を更新する | 実際の設定を確認 → `upgrade --check` で比較 → 必要な差分を反映 | [更新ガイド](/agents/upgrade-existing-okf.md) |
 | backlogを使う | 利用先の課題管理規約を確認 → 採用していれば `new backlog` で作成、`backlog set` で進捗とメタデータを更新、`status --ready` で着手可能項目を確認 | [進捗更新の手順](/cli/commands.md#backlog-item-の進捗を更新する)、[閲覧](/render/backlog-progress.md) |
@@ -145,6 +145,8 @@ log失敗は警告で継続し得る。Git未導入・未コミット変更・�
 backlogは採用している利用先だけで使う。このrepoの課題はGitHub Issuesで管理する。HTML一覧は読み取り専用で、状態更新は元Markdownと利用先規約に従う。
 
 ## 結果の判定と止める条件
+
+`check` のない旧版では、`affected` で影響を調べ、`lint`、`index --check`、`stale`、`render --check` を個別に実行する。
 
 `render --check` はメモリ内で HTML を生成できるか点検する。生成済みのファイルとの比較が必要な場合は、出力先を確認して別途差分を調べる。
 `stale` は指摘があってもexit0。`sync --gate` は同じlint errorの再検出でexit0になり得る。終了0だけで指摘なし・文書更新完了・CI成功と判定せず、lint、stale、警告、logの各診断を確認する。

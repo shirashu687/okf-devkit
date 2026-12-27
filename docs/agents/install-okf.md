@@ -7,7 +7,7 @@ status: draft
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-23T04:42:34Z"
+  at: "2026-12-27T01:59:39Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - README.md
@@ -63,14 +63,14 @@ related:
 
 ## 配布状況と導入経路
 
-[GitHub Releases](https://github.com/shirashu687/okf-devkit/releases) で [v0.3.2 の変更点](/project/releases/v0.3.2.md) と対応するプレリリース、配布ファイル3点を確認してから導入する。v0.3.1 は配布検査で停止し、タグのみ残っている。v0.3.2 公開前は [v0.3.0](https://github.com/shirashu687/okf-devkit/releases/tag/v0.3.0) またはレビュー済みの完全 Git SHA を使う。Git ルートより下のプロジェクトでは v0.3.0 が変更を見落としたり親の終了 hook を呼んだりするため、修正を含む版と [更新手順](/agents/upgrade-existing-okf.md) を使う。
+[v0.3.2 プレリリース](https://github.com/shirashu687/okf-devkit/releases/tag/v0.3.2) の [変更点](/project/releases/v0.3.2.md) と配布ファイル3点を確認してから導入する。v0.3.1 は配布検査で停止し、タグのみ残っている。Git ルートより下のプロジェクトでは v0.3.0 が変更を見落としたり親の終了 hook を呼んだりするため、修正を含む版と [更新手順](/agents/upgrade-existing-okf.md) を使う。
 
 ### Node の版を選ぶ
 
 パッケージの動作要件は `engines.node >=24`。24 系を使う場合は、2026 年 12 月 9 日の修正を含む **24.24.0 以降の最新パッチ版**を推奨する。tgz の入れ替えでは Node.js 本体は更新されない。各端末・CI・終了 hook で Node.js を別途更新し、`node -p "process.execPath"` と `node --version` で実際の起動先と版を確認する。[Node.js 公式のセキュリティ告知](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
 
 - **Node.js 24 以上に移行できる場合**。開発環境、CI、hook の実行環境を先に更新し、対象版の固定 tgz を選ぶ。[更新手順](/agents/upgrade-existing-okf.md)
-- **Node.js 22 を継続する場合**。最後の公開配布物は v0.1.0 プレリリースの固定 tgz。OKF 0.3、`doctor`、`upgrade --check` が必要なら、切り替え前の完全 Git SHA `cee6f0558aa4a3cfb07857f0351def80ab1496a4` を「開発版の Git SHA」の手順に指定できる。旧 CLI を使い続ける場合も 22 系は 22.24.0 以降の最新パッチ版へ更新する。v0.3.0 は 22 系では起動できない。いずれの方法でも導入先の lockfile を保持する。
+- **Node.js 22 を継続する場合**。最後の公開配布物は [v0.1.0 プレリリース](https://github.com/shirashu687/okf-devkit/releases/tag/v0.1.0) の `okf-devkit-0.1.0.tgz`。OKF 0.3、`doctor`、`upgrade --check` が必要なら、切り替え前の完全 Git SHA `cee6f0558aa4a3cfb07857f0351def80ab1496a4` を「開発版の Git SHA」の手順に指定できる。旧 CLI を使い続ける場合も 22 系は 22.24.0 以降の最新パッチ版へ更新する。v0.3.0 は 22 系では起動できない。いずれの方法でも導入先の lockfile を保持する。
 
 Node.js 22 の公式サポート終了予定日は 2027年4月30日。タグ作成から公開までは配布担当者向けの手順に従う。[Node.js 公式日程](https://github.com/nodejs/Release#release-schedule) · [公開手順](/agents/release-node.md)
 
@@ -106,7 +106,7 @@ Python版やglobal版の `okf` がある場合、解決されたパス・起動�
 
 ### 公開済み tgz
 
-GitHub Release から次の3ファイルを取得する。以下は v0.3.2 公開後の例。空のディレクトリで実行する。別の版では取得 URL、タグが指すコミット、ファイル名、チェックサムもその版のものに切り替える。
+GitHub Release から次の3ファイルを取得する。以下は v0.3.2 の例。空のディレクトリで実行する。別の版では取得 URL、タグが指すコミット、ファイル名、チェックサムもその版のものに切り替える。
 
 ```powershell
 # 新しい空の取得ディレクトリで実行
@@ -163,7 +163,7 @@ npm pack --ignore-scripts
 
 出力された SHA と指定値を照合し、tgz と SHA-256 を記録する。導入先では上記と同じパッケージマネージャーの tgz 手順を使う。
 
-Python 3.11 以上では、v0.3.2 公開後は仮想環境で `python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@v0.3.2"` を使い、`okf --version` を確認する。開発版は同じ仮想環境で `python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@<確認済みの完全SHA>"` を実行する。同じ SHA をチェックアウトして `python -m pip install -e .` で導入する方法もある。
+Python 3.11 以上と Git を使う場合は、仮想環境で `python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@v0.3.2"` を使い、`okf --version` を確認する。開発版は同じ仮想環境で `python -m pip install "git+https://github.com/shirashu687/okf-devkit.git@<確認済みの完全SHA>"` を実行する。同じ SHA をチェックアウトして `python -m pip install -e .` で導入する方法もある。以降は Node 版の起動部分を仮想環境の `okf` に読み替える。初めて導入する場合の例は `okf init --agent none` → `okf index --write` → `okf lint`。
 
 ```powershell
 # 取得済みファイルの確認。EXPECTED_SHA256との一致を確認してからインストール
@@ -191,6 +191,9 @@ node node_modules/okf-devkit/node/cli.mjs --help
 選んだSHA/tgzの由来をlockfileと照合する。package.jsonの版文字列だけでGitコミットを証明しない。
 workspace等で配置が異なる場合は実際のインストール先を解決して同じCLIファイルを呼ぶ。
 Yarn 4 の Plug'n'Play では `yarn run -B okf --help` で導入済みバイナリを起動し、同じ接頭辞で `init` や `lint` を実行する。hook が利用する `node_modules` ベースの探索とは別経路なので、実際の hook の起動先を確認する。版は `yarn node -p "require('okf-devkit/package.json').version"` で確認する。手順5の各コマンドでも CLI の起動部分を `yarn run -B okf` に置き換える。
+
+**利用先の npm プロジェクトだけ**で短い起動名を使いたい場合は、`package.json` の `scripts` を確認する。`okf`、`preokf`、`postokf` がすべて未使用であれば、`npm pkg set "scripts.okf=node node_modules/okf-devkit/node/cli.mjs"` で登録できる。既存のスクリプトがあれば上書きせず別の名前を使う。okf-devkit 本体の checkout では登録せず、[本体の自己利用](/cli/node-runtime.md#本体の自己利用) に従う。
+
 起動スクリプトを使う場合は、npm は `npm run okf -- index --check`、pnpm は `pnpm run okf index --check` のように引数を渡す。
 `npx okf` / `npm exec -- okf` は未導入時に別パッケージを取得し得るため、導入確認前の検証には使わない。
 globalの場合もbin shim/対象packageを解決してNode版であることを確認する。
@@ -209,7 +212,7 @@ node node_modules/okf-devkit/node/cli.mjs index --check
 node node_modules/okf-devkit/node/cli.mjs render --check
 ```
 
-Git ルートより下で新規作成する場合は、修正を含む版で対象のディレクトリへ移動し、初回は `okf --root . init --agent claude` のように作成先を指定する。終了 hook を使う場合は改行のないパスを選び、`.okf` と `.okf/hooks` はリンクやジャンクションにしない。POSIX ではバックスラッシュを含むディレクトリ名も避ける。公開版 v0.3.0 の制約と既存 hook の移行は [更新ガイド](/agents/upgrade-existing-okf.md) を確認する。
+Git ルートより下で新規作成する場合は、v0.3.2 など修正を含む版で対象のディレクトリへ移動し、初回は `okf --root . init --agent claude` のように作成先を指定する。終了 hook を使う場合は改行のないパスを選び、`.okf` と `.okf/hooks` はリンクやジャンクションにしない。POSIX ではバックスラッシュを含むディレクトリ名も避ける。公開版 v0.3.0 の制約と既存 hook の移行は [更新ガイド](/agents/upgrade-existing-okf.md) を確認する。
 
 使えるオプションは導入した版の `init --help` で確認する。対応版では `--agent codex` のように選んだ製品の設定を新規作成する。v0.3.0 以降の既定は登録なしで、文書雛形は Backlog のみ配置する。すべての雛形を編集したい場合は `--templates` も指定する。v0.2.0 では全製品が既定なので、登録しない場合は `--agent none` を明示する。`--runner "node node_modules/okf-devkit/node/cli.mjs"` を渡すと、生成する案内の起動表記を揃えられる。
 
@@ -259,12 +262,13 @@ OKF文書・設定・HTML・AI設定をパッケージ撤去と一緒に削除�
 初期設定と検証まで実施してください。
 https://raw.githubusercontent.com/shirashu687/okf-devkit/main/docs/agents/install-okf.md
 
+実際のソースファイルを1つ選び、対応する文書を逆引きできることも確認してください。
 リポジトリの構成に合うレイヤーとソースの対応を設定し、
 利用中のAIがドキュメントの規約を参照できる入口も整えてください。
 既存の文書・設定・未コミット変更は保持してください。
 ```
 
-URLを取得できない環境では、ガイド本文を添えて同じ依頼を渡す。導入だけを依頼する場合は「初期設定と検証まで」を「インストールとCLIの検証まで。初期化・AI設定の変更は不要」に変え、レイヤー設定・入口整備の2行を外す。更新・復旧は手順6の対象版と範囲を指定する。
+URLを取得できない環境では、ガイド本文を添えて同じ依頼を渡す。導入だけを依頼する場合は「初期設定と検証まで」を「インストールとCLIの検証まで。初期化・AI設定の変更は不要」に変え、逆引き確認・レイヤー設定・入口整備の3行を外す。更新・復旧は手順6の対象版と範囲を指定する。
 
 ## 公式資料
 
