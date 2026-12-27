@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-26T21:50:50Z"
+  at: "2026-12-27T01:57:35Z"
 code_globs:
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
   - src/node/*.mjs
@@ -134,7 +134,10 @@ hook実行時にnpmレジストリへアクセスしない。Windows PowerShell 
 
 ## 検証と互換性
 
-```powershell
+本体の開発時は [本体の自己利用](#本体の自己利用) の手順で依存を用意し、リポジトリルートで実行する。Windows では先頭のコマンドを `.venv/Scripts/python.exe tests/run_all.py` に読み替える。
+
+```sh
+.venv/bin/python tests/run_all.py
 npm test
 npm run test:compat
 ```

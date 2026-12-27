@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-12-27
+- **Update** README に、コードから関連文書を探し、説明を直して HTML で確認する例を追加した。環境別の導入・更新と本体の開発手順は各ガイドから参照できる。 ([#145](https://github.com/shirashu687/okf-devkit/issues/145), `661b6e3`)
+
 ## 2026-11-29
 - **Update** v0.2.0 の最低要件を Node.js 24 に変更し、Node.js 22 向けの固定版と移行手順を明記した。 ([#96](https://github.com/shirashu687/okf-devkit/issues/96), `9e04330`)
 
