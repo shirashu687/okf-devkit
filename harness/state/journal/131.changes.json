@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "870f5522f82f4c4d1be1fcbfec17b9e940e95200",
+  "worklog": "harness/state/journal/131.md",
+  "changes": [
+    {"path": "tests/node/compatibility.test.mjs", "reason": "両 CLI の出典比較・既存コード判定・実 Git 境界を回帰検査する。"}
+  ]
+}

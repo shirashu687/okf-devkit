@@ -3172,3 +3172,26 @@ test("backlog cards mark precisely status --ready paths in both indexes", t => {
     }
   }
 });
+
+test("resource impact precedes layer skip and preserves code coverage", t => {
+  const repo = temp(t), root = path.join(repo, "nested");
+  git(repo, "init", "-qb", "main");
+  put(root, "okf.yml", "bundle_root: docs\n");
+  put(root, "docs/index.md", '---\nokf_version: "0.3"\n---\n# Docs\n');
+  put(root, "docs/api/a.md", "---\ntype: Reference\ncode_globs: [src/**]\nsources:\n  - {id: p, resource: '../料金%20表.csv?x#row'}\n  - {resource: '/料金%20表.csv'}\n---\n# A\n");
+  put(root, "docs/b.md", "---\ntype: Reference\nsources: {resource: '/料金%20表.csv'}\n---\n# B\n");
+  put(root, "docs/料金 表.csv", "old");
+  git(repo, "add", "."); git(repo, "commit", "-qm", "old");
+  put(root, "docs/料金 表.csv", "new");
+  put(root, "src/x", "code"); put(root, "other", "missing");
+  put(repo, "docs/料金 表.csv", "outside");
+  for (const runtime of ["node", "python"]) {
+    const result = ok(run(root, ["affected", "--base", "HEAD"], {runtime}));
+    assert.match(result, /docs\/api\/a.md  <- src\/x.*出典.*料金 表.csv.*出典/);
+    assert.match(result, /docs\/b.md  <- 出典/);
+    assert.match(result, /未カバー:\s+other\s*$/);
+    assert.equal(result.match(/docs\/api\/a.md/g).length, 1);
+    assert.doesNotMatch(ok(run(root, ["affected", "--paths", "docs/料金 表.csv"], {runtime})), /出典/);
+    assert.match(run(root, ["check", "--base", "HEAD"], {runtime}).stdout, /docs\/b.md  <- 出典/);
+  }
+});

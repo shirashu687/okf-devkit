@@ -1,3 +1,4 @@
+import { report, display } from "./resource-impact.mjs";
 import fs from "node:fs";
 import {
   OkfError,
@@ -162,13 +163,9 @@ export function cmdAffected(b, args, { failUncovered = false } = {}) {
   const paths = source !== null && args.base === undefined
     ? changed
     : changed.map(slash).filter((p) => !p.endsWith("/") && (source !== null || layerOf(b, p) !== null));
-  if (!paths.length) {
-    console.log("変更パスがありません。");
-    return 0;
-  }
   const mapping = new Map(),
     covered = new Set();
-  for (const doc of b.docs()) {
+  for (const doc of paths.length ? b.docs() : []) {
     const globs = doc.globs.map(splitCodeGlob)
       .filter(([name, pattern]) => name === source && pattern)
       .map(([, pattern]) => pattern.replace(/^\//, ""));
@@ -180,11 +177,8 @@ export function cmdAffected(b, args, { failUncovered = false } = {}) {
       hits.forEach((p) => covered.add(p));
     }
   }
-  for (const p of [...mapping.keys()].sort(compare))
-    console.log(`${p}  <- ${mapping.get(p).join(", ")}`);
-  if (!mapping.size)
-    console.log("更新すべきドキュメントは見つかりませんでした。");
   const uncovered = paths.filter((p) => !covered.has(p)).sort(compare);
+  display(report(b, args, mapping, uncovered, b.repo), paths);
   if (uncovered.length) {
     console.log("\n未カバー:");
     uncovered.forEach((p) => console.log(`  ${p}`));

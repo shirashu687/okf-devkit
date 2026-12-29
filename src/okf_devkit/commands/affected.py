@@ -8,6 +8,7 @@ from ..errors import OkfError
 from ..fsutil import path_matches
 from ..source_sync import compare_source
 from .log import layer_of
+from ..resource_impact import display, report
 
 
 def compute_affected(bundle: Bundle, paths: list[str], *, source: str | None = None) -> tuple[dict[str, list[str]], list[str]]:
@@ -70,14 +71,8 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_
         paths = [p.replace("\\", "/") for p in paths if not p.endswith("/")]
     if source is None:
         paths = [p for p in paths if layer_of(bundle, p) is not None]
-    if not paths:
-        print("変更パスがありません。")
-        return 0
-    mapping, uncovered = compute_affected(bundle, paths, source=source)
-    for doc_path in sorted(mapping):
-        print(f"{doc_path}  <- {', '.join(mapping[doc_path])}")
-    if not mapping:
-        print("更新すべきドキュメントは見つかりませんでした。")
+    mapping, uncovered = compute_affected(bundle, paths, source=source) if paths else ({}, [])
+    display(report(bundle, args, mapping, uncovered, bundle.repo_root), paths)
     if uncovered:
         print("\n未カバー:")
         for path in uncovered:
