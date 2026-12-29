@@ -3359,3 +3359,51 @@ test("resource impact never sends document input to Git and never assumes a miss
   assert.equal(local.comparison.reason,"no-common-ancestor");
   assert.equal(local.documents[0].evidence[0].status,"unverified");
 });
+
+function externalResources(t) {
+  const root = temp(t), app = temp(t);
+  put(root, "okf.yml", YAML.stringify({bundle_root:"docs", code_sources:[{name:"app", path:app}]}));
+  put(root, "docs/index.md", '---\nokf_version: "0.3"\n---\n# Docs\n');
+  resources(root, ["okf-git://app/lib/x.csv", "okf-git://app/lib/new.csv"]);
+  git(app, "init", "-qb", "main");
+  put(app, "lib/x.csv", "base");
+  put(app, "keep/y", "unchanged");
+  git(app, "add", ".");
+  git(app, "commit", "-qm", "base");
+  const base = git(app, "rev-parse", "HEAD");
+  const inspect = ref => impactJson(root, ["--source", "app", "--base", ref]).documents[0].evidence;
+  return {app, base, inspect};
+}
+
+test("resource impact never probes former paths below a staged or committed gitlink", t => {
+  const {app, base, inspect} = externalResources(t);
+  git(app, "rm", "-q", "lib/x.csv");
+  git(app, "update-index", "--add", "--cacheinfo", "160000," + base + ",lib");
+  for (const committed of [false, true]) {
+    if (committed) git(app, "commit", "-qm", "gitlink");
+    fs.mkdirSync(path.join(app, "lib"), {recursive:true});
+    const absent = inspect(base);
+    const file = put(app, "lib/x.csv", "hidden");
+    const present = inspect(base);
+    assert.deepEqual(present, absent);
+    assert.equal(present[0].current, "blocked");
+    assert.ok(present.every(e => e.status === "excluded" && e.reason === "link-or-submodule"));
+    fs.unlinkSync(file);
+  }
+});
+
+test("resource impact uses sparse checkout index for unpopulated regular files", t => {
+  const {app, base, inspect} = externalResources(t);
+  put(app, "lib/x.csv", "changed");
+  put(app, "lib/new.csv", "new");
+  git(app, "add", ".");
+  git(app, "commit", "-qm", "update");
+  git(app, "sparse-checkout", "set", "--cone", "keep");
+  assert.equal(git(app, "status", "--porcelain"), "");
+  assert.equal(fs.existsSync(path.join(app, "lib/x.csv")), false);
+  const changes = inspect(base);
+  assert.deepEqual(changes.map(e => e.status), ["modified", "added"]);
+  assert.ok(changes.every(e => e.current === "file" && e.stages.join() === "committed"));
+  assert.ok(inspect("HEAD").every(e => e.current === "file" && e.status === "unchanged"));
+  assert.equal(fs.existsSync(path.join(app, "lib")), false);
+});
