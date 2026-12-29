@@ -91,7 +91,7 @@ python -m venv .venv
 | log | Gitの第1親の履歴、層振り分け、コミットによる重複防止。外部コードソースを `--source` で選択 |
 | lint | OKF の書式を検査。0.3 でプロジェクト固有の規約も検査するには `--project`、警告で失敗させるには `--strict` を指定 |
 | stale | ローカルと外部コードの最終コミット日時を検査。expired / orphan / outdated / unverified / draft-stale / external-unverified、JSON出力 |
-| affected | ローカル変更または `--source` で選んだ外部 Git の変更から文書と未カバーパスを出力。外部ソースは反映済み SHA または `--base` を使用 |
+| affected | ローカル変更または `--source` で選んだ外部 Git の変更から文書と未カバーパスを出力。外部ソースは反映済み SHA または `--base` を使用。[0.3 の出典照合と JSON](/cli/commands.md#出典の再確認候補) も両版共通 |
 | mark-synced | 確認した外部コミットを反映済み SHA として記録 |
 | new | backlog / docの雛形、語彙検査、採番、出力先の検証 |
 | backlog set | Backlog Item の進捗、依存、親、ラベルを更新し、明示指定時に索引も更新 |

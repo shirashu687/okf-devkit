@@ -15,6 +15,8 @@ code_globs:
   - src/okf_devkit/parser.py
   - tests/test_cli_facade.py
   - src/okf_devkit/commands/stale.py
+  - src/okf_devkit/resource_history.py
+  - src/okf_devkit/resource_impact.py
   - src/okf_devkit/commands/affected.py
   - src/okf_devkit/source_sync.py
   - src/okf_devkit/commands/new.py
@@ -80,6 +82,8 @@ YAML の読み書きは `yamlio.py` に集約している。通常のDoc/frontma
 | mark-synced | 外部ソースのコミットを解決し、ソースごとの反映済み SHA を共有状態へ記録する |
 | stale | `run_stale()` が期日、検証情報、ローカルと外部のコードの最終コミット日時を調べる。外部ソースの Git 履歴は実行ごとに読み込み、文書間で共有する |
 | render | `commands/render.py` が renderer/cleanup を遅延 import し、同じ project root に束縛した Doc factory を渡す |
+
+[出典の再確認候補](/cli/commands.md#出典の再確認候補) はコードのカバーと独立する。`resource_history.py` は選択済みの Git のファイル記録と各段階の変更を取得する。`resource_impact.py` は現在の文書の出典をメモリ上で照合し、コードの根拠と文書単位でまとめる。Node 版は `resource-history.mjs` と `resource-impact.mjs` が対応する。出典文字列で Git やファイル探索の対象を決めない。
 
 ローカルの `affected` は `layer_map` で変更パスを絞り、接頭辞なしの `code_globs` と照合する。`--source` と `--base` を選ぶと、そのソースの共通祖先からの変更と作業ツリーの変更を集める。`--source` だけの場合は、反映済み SHA と固定した外部 HEAD を直接比較する。前者の比較不能は警告を表示し、後者の比較不能は非ゼロで終了する。Git 履歴を参照する `log` とローカルコードの `stale` 判定も履歴の深さに依存する。 [外部コードソースの利用方法](/cli/commands.md)
 
