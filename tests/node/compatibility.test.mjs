@@ -3195,3 +3195,38 @@ test("resource impact precedes layer skip and preserves code coverage", t => {
     assert.match(run(root, ["check", "--base", "HEAD"], {runtime}).stdout, /docs\/b.md  <- 出典/);
   }
 });
+
+test("resource impact follows only selected Git and its direct saved SHA", t => {
+  const root = temp(t), product = temp(t), linked = temp(t);
+  put(root, "okf.yml", YAML.stringify({bundle_root:"docs", code_sources:[
+    {name:"app",path:product,path_env:"TEST_SELECTED_TREE"}, {name:"other",path:product}]}));
+  put(root, "docs/index.md", '---\nokf_version: "0.3"\n---\n# Docs\n');
+  for (const name of ["app","other"])
+    put(root, `docs/${name}.md`, `---\ntype: Reference\nsources: {resource: "okf-git://${name}/a%20b.csv"}\n---\n# Test\n`);
+  git(product,"init","-qb","main");
+  put(product,"a b.csv","old");
+  git(product,"add","."); git(product,"commit","-qm","common");
+  git(product,"worktree","add","-qb","review",linked);
+  put(linked,"a b.csv","review");
+  git(linked,"commit","-qam","review");
+  const sha = git(linked,"rev-parse","HEAD");
+  put(root,".okf/source-sync.json",JSON.stringify({version:1,sources:{app:sha}}));
+  put(product,"unrelated","main"); git(product,"add",".");git(product,"commit","-qm","main");
+  put(linked,"a b.csv","work");
+  const before = snapshot(root);
+  for (const runtime of ["node","python"]) {
+    const args = ["affected","--source","app"];
+    const opts = {runtime,env:{TEST_SELECTED_TREE:linked}};
+    const result = ok(run(root,args,{runtime}));
+    assert.match(result,/docs\/app.md  <- 出典.*modified/);
+    assert.doesNotMatch(result,/other.md  <-/);
+    assert.match(result,/未カバー:[\s\S]*a b.csv/);
+    assert.doesNotMatch(ok(run(root,[...args,"--base",sha],{runtime})),/app.md  <-/);
+    assert.doesNotMatch(ok(run(root,args,opts)),/app.md  <-/);
+    assert.match(ok(run(root,[...args,"--include-working-tree"],opts)),/app.md  <- 出典.*unstaged/);
+    const check = run(root,["check"],{runtime}).stdout;
+    assert.match(check,/今回の実行では未調査.*affected --source app\n/);
+    assert.match(check,/affected --source other --base/);
+  }
+  assert.deepEqual(snapshot(root),before);
+});

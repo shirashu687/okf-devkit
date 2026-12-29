@@ -38,6 +38,7 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_
     include_working_tree = getattr(args, "include_working_tree", False)
     if include_working_tree and (source is None or args.base is not None):
         raise OkfError("--include-working-tree は保存済み SHA を使う --source と併用してください")
+    root, base_sha, head_sha = bundle.repo_root, None, None
     if source is not None:
         if args.paths:
             raise OkfError("--source と --paths は併用できません")
@@ -46,6 +47,7 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_
                 base_sha, head_sha, paths = compare_source(bundle, source, include_working_tree=include_working_tree)
             except OkfError as exc:
                 raise OkfError(f"[okf affected] 差分未確認。{exc}") from exc
+            root = bundle.code_sources.root(source)
             print(f"ソース `{source}`: {base_sha} -> {head_sha}")
         else:
             if not args.base:
@@ -72,7 +74,7 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_
     if source is None:
         paths = [p for p in paths if layer_of(bundle, p) is not None]
     mapping, uncovered = compute_affected(bundle, paths, source=source) if paths else ({}, [])
-    display(report(bundle, args, mapping, uncovered, bundle.repo_root), paths)
+    display(report(bundle, args, mapping, uncovered, root, base_sha, head_sha), paths)
     if uncovered:
         print("\n未カバー:")
         for path in uncovered:

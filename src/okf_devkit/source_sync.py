@@ -57,6 +57,10 @@ def _read_state(file: Path) -> dict[str, str]:
     return {name: sha.lower() for name, sha in sources.items()}
 
 
+def saved_names(bundle: Bundle) -> set[str]:
+    return set(_read_state(_state_file(bundle.repo_root)))
+
+
 def _exact_commit(root: Path, sha: str, run: gitutil.GitRunner) -> bool:
     return bool(_SHA.fullmatch(sha) and gitutil.resolve_commit(root, sha, runner=run) == sha)
 

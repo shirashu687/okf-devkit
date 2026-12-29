@@ -134,13 +134,15 @@ export function cmdAffected(b, args, { failUncovered = false } = {}) {
   const source = args.source ?? null;
   if (args.includeWorkingTree && (source === null || args.base !== undefined))
     throw new OkfError("--include-working-tree は保存済み SHA を使う --source と併用してください");
-  let changed;
+  let changed, root = b.repo, saved = null;
   if (source !== null) {
     if (args.paths) throw new OkfError("--source と --paths は併用できません");
     if (args.base === undefined) {
       try {
         const { base, head, paths } = compareSource(b, source, args.includeWorkingTree);
         console.log(`ソース \`${source}\`: ${base} -> ${head}`);
+        root = b.codeSourceRoot(source);
+        saved = {base, head};
         changed = paths;
       } catch (error) {
         throw new OkfError(`[okf affected] 差分未確認。${error.message}`);
@@ -148,7 +150,8 @@ export function cmdAffected(b, args, { failUncovered = false } = {}) {
     } else {
       if (!args.base) throw new OkfError("--base に比較対象を指定してください");
       try {
-        changed = changedPaths(b.codeSourceRoot(source), args.base, { requireHistory: true });
+        root = b.codeSourceRoot(source);
+        changed = changedPaths(root, args.base, { requireHistory: true });
       } catch (error) {
         if (!(error instanceof OkfError)) throw error;
         console.error(`[okf affected] 警告: ソース \`${source}\` の差分未確認。${error.message}`);
@@ -178,7 +181,7 @@ export function cmdAffected(b, args, { failUncovered = false } = {}) {
     }
   }
   const uncovered = paths.filter((p) => !covered.has(p)).sort(compare);
-  display(report(b, args, mapping, uncovered, b.repo), paths);
+  display(report(b, args, mapping, uncovered, root, saved?.base, saved?.head), paths);
   if (uncovered.length) {
     console.log("\n未カバー:");
     uncovered.forEach((p) => console.log(`  ${p}`));

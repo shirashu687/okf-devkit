@@ -40,6 +40,10 @@ function readState(file) {
   return sources;
 }
 
+export function savedNames(bundle) {
+  return new Set(readState(stateFile(bundle.repo)).keys());
+}
+
 function isExactCommit(root, sha) {
   return isFullSha(sha) && resolveCommit(root, sha, sourceSnapshotGit) === sha;
 }

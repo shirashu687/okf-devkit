@@ -1,12 +1,31 @@
+import { savedNames } from "./source-sync.mjs";
 import { compare, rel } from "./core.mjs";
 import { inventory, lookup, Unavailable } from "./resource-history.mjs";
 
 const excluded = reason => ({ status:"excluded", reason });
 const changes = new Set(["modified", "added", "deleted", "untracked"]);
 
-function target(doc, raw) {
+function external(bundle, raw) {
+  const match = /^okf-git:\/\/([a-z][a-z0-9-]*)(?<!-)\/([^?#]+)$/.exec(raw);
+  if (!match) return excluded("invalid-git-url");
+  const [, source, path] = match;
+  if (/%2f|%5c/i.test(path)) return excluded("invalid-encoding");
+  let parts;
+  try { parts = path.split("/").map(decodeURIComponent); } catch { return excluded("invalid-encoding"); }
+  if (parts.some(p => !p || p === "." || p === ".." || /[\\\x00-\x1f\x7f]/.test(p)))
+    return excluded("invalid-git-path");
+  const entries = bundle.cfg.code_sources;
+  const matches = Array.isArray(entries) ? entries.filter(e =>
+    typeof e?.name === "string" && e.name.toLowerCase() === source) : [];
+  if (matches.length !== 1 || matches[0].name !== source)
+    return {status:"unresolved", reason:matches.length ? "ambiguous-source" : "unknown-source"};
+  return { source, path:parts.join("/"), explicit:true };
+}
+
+function target(bundle, doc, raw) {
   if (typeof raw !== "string" || !raw.trim()) return excluded("invalid-resource");
   const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(raw);
+  if (scheme?.[1].toLowerCase() === "okf-git") return external(bundle, raw);
   if (scheme || raw.startsWith("//"))
     return excluded(!scheme || ["http", "https"].includes(scheme[1].toLowerCase()) ? "external-url" : "unsupported-scheme");
   const path = raw.split(/[?#]/, 1)[0];
@@ -33,10 +52,11 @@ function references(bundle, comparison, snapshot) {
   for (const doc of bundle.docs()) {
     const sources = doc.get("sources", []);
     (Array.isArray(sources) ? sources : [sources]).forEach((source, i) => {
-      const entry = target(doc, source?.resource);
+      const entry = target(bundle, doc, source?.resource);
       if (entry.path) {
-        const key = prefix && prefix !== "." ? prefix + "/" + entry.path : entry.path;
-        Object.assign(entry, snapshot ? lookup(snapshot, key, entry.explicit) :
+        const key = !comparison.source && prefix && prefix !== "." ? prefix + "/" + entry.path : entry.path;
+        Object.assign(entry, (entry.source ?? null) !== comparison.source ?
+          {status:"unverified", reason:"not-selected"} : snapshot ? lookup(snapshot, key, entry.explicit) :
           {status:"unverified", reason:comparison.reason});
         delete entry.explicit;
       }
@@ -50,7 +70,7 @@ function references(bundle, comparison, snapshot) {
 
 export function report(bundle, args, mapping, uncovered, root, base = null, head = null) {
   const source = args.source ?? null, ref = args.base ?? null;
-  const active = !args.paths && source === null && ref !== null;
+  const active = !args.paths && (source !== null || ref !== null);
   const comparison = { source, kind:base ? "saved" : "merge-base", ref, base, head,
     working_tree:!base || Boolean(args.includeWorkingTree), comparable:false, reason:"not-requested" };
   let snapshot;
@@ -72,6 +92,17 @@ export function report(bundle, args, mapping, uncovered, root, base = null, head
   return { comparison, documents, uncovered };
 }
 
+export function externalGuidance(bundle) {
+  if (bundle.declaredVersion !== "0.3") return;
+  const refs = references(bundle, {source:null, reason:"not-requested"}, null);
+  const names = new Set([...refs.values()].flat().map(e => e.source).filter(Boolean));
+  if (!names.size) return;
+  let saved;
+  try { saved = savedNames(bundle); } catch { saved = new Set(); }
+  for (const name of [...names].sort())
+    console.log(`${name} は今回の実行では未調査: okf affected --source ${name}${saved.has(name) ? "" : " --base <外部側の比較元SHA>"}`);
+}
+
 export function display(result, paths) {
   const lines = [];
   for (const doc of result.documents) {
@@ -80,7 +111,8 @@ export function display(result, paths) {
       if (e.kind === "code") reasons.push(e.path);
       else if (e.status !== "unchanged") {
         const label = e.id === null ? e.position : e.position + ":" + e.id;
-        reasons.push(`出典[${label}] ${e.path ?? ""} ${e.status} (${e.reason || e.stages.join(", ")})`);
+        const path = e.source ? `okf-git://${e.source}/${e.path}` : e.path ?? "";
+        reasons.push(`出典[${label}] ${path} ${e.status} (${e.reason || e.stages.join(", ")})`);
       }
     }
     if (reasons.length) lines.push(doc.document + (doc.candidate ? "  <- " : "  確認範囲: ") + reasons.join(", "));

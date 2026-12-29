@@ -3,15 +3,40 @@ import posixpath
 import re
 from urllib.parse import unquote
 
+from .errors import OkfError
+from .source_sync import saved_names
 from .resource_history import Unavailable, inventory, lookup
 
 CHANGES = {"modified", "added", "deleted", "untracked"}
 
 
-def _target(doc, raw):
+def _external(bundle, raw):
+    match = re.fullmatch(r"okf-git://([a-z][a-z0-9-]*)(?<!-)/([^?#]+)", raw)
+    if not match:
+        return dict(status="excluded", reason="invalid-git-url")
+    name, path = match.groups()
+    if re.search(r"%(?![0-9a-f]{2})|%2f|%5c", path, re.I):
+        return dict(status="excluded", reason="invalid-encoding")
+    try:
+        parts = [unquote(p, errors="strict") for p in path.split("/")]
+    except UnicodeError:
+        return dict(status="excluded", reason="invalid-encoding")
+    if any(p in ("", ".", "..") or re.search(r"[\\\x00-\x1f\x7f]", p) for p in parts):
+        return dict(status="excluded", reason="invalid-git-path")
+    entries = bundle.cfg.get("code_sources")
+    names = [e.get("name") for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+    matches = [n for n in names if isinstance(n, str) and n.lower() == name]
+    if matches != [name]:
+        return dict(status="unresolved", reason="ambiguous-source" if matches else "unknown-source")
+    return dict(source=name, path="/".join(parts), explicit=True)
+
+
+def _target(bundle, doc, raw):
     if not isinstance(raw, str) or not raw.strip():
         return dict(status="excluded", reason="invalid-resource")
     scheme = re.match(r"^([a-zA-Z][a-zA-Z0-9+.-]*):", raw)
+    if scheme and scheme[1].lower() == "okf-git":
+        return _external(bundle, raw)
     if scheme or raw.startswith("//"):
         url = not scheme or scheme[1].lower() in ("http", "https")
         return dict(status="excluded", reason="external-url" if url else "unsupported-scheme")
@@ -48,14 +73,16 @@ def references(bundle, comparison, snapshot):
         sources = doc.get("sources", [])
         for i, source in enumerate(sources if isinstance(sources, list) else [sources], 1):
             source = source if isinstance(source, dict) else {}
-            target = _target(doc, source.get("resource"))
+            target = _target(bundle, doc, source.get("resource"))
             if "path" in target:
                 name = target["path"]
                 explicit = target.pop("explicit")
-                if snapshot is None:
+                if target.get("source") != comparison["source"]:
+                    target.update(status="unverified", reason="not-selected")
+                elif snapshot is None:
                     target.update(status="unverified", reason=comparison["reason"])
                 else:
-                    key = name if prefix == "." else posixpath.join(prefix, name)
+                    key = name if comparison["source"] or prefix == "." else posixpath.join(prefix, name)
                     target.update(lookup(snapshot, key, explicit))
             identifier = source.get("id")
             result.setdefault(doc.repo_rel, []).append(dict(
@@ -66,7 +93,7 @@ def references(bundle, comparison, snapshot):
 def report(bundle, args, mapping, uncovered, root, base=None, head=None):
     ref = getattr(args, "base", None)
     source = getattr(args, "source", None)
-    active = not args.paths and source is None and ref is not None
+    active = not args.paths and (source is not None or ref is not None)
     comparison = dict(source=source, kind="saved" if base else "merge-base", ref=ref,
                       base=base, head=head, working_tree=not base or bool(getattr(args, "include_working_tree", False)),
                       comparable=False, reason="not-requested")
@@ -86,6 +113,22 @@ def report(bundle, args, mapping, uncovered, root, base=None, head=None):
     return dict(comparison=comparison, documents=docs, uncovered=uncovered)
 
 
+def external_guidance(bundle):
+    if bundle.declared_version != "0.3":
+        return
+    refs = references(bundle, {"source": None, "reason": "not-requested"}, None)
+    names = {e["source"] for entries in refs.values() for e in entries if "source" in e}
+    if not names:
+        return
+    try:
+        saved = saved_names(bundle)
+    except (OkfError, OSError):
+        saved = set()
+    for name in sorted(names):
+        suffix = "" if name in saved else " --base <外部側の比較元SHA>"
+        print(f"{name} は今回の実行では未調査: okf affected --source {name}{suffix}")
+
+
 def display(result, paths):
     lines = []
     for doc in result["documents"]:
@@ -95,7 +138,8 @@ def display(result, paths):
                 reasons.append(e["path"])
             elif e["status"] != "unchanged":
                 label = e["position"] if e["id"] is None else f'{e["position"]}:{e["id"]}'
-                reasons.append(f'出典[{label}] {e.get("path", "")} {e["status"]} ({e.get("reason") or ", ".join(e["stages"])})')
+                path = f'okf-git://{e["source"]}/{e["path"]}' if "source" in e else e.get("path", "")
+                reasons.append(f'出典[{label}] {path} {e["status"]} ({e.get("reason") or ", ".join(e["stages"])})')
         if reasons:
             lines.append(doc["document"] + ("  <- " if doc["candidate"] else "  確認範囲: ") + ", ".join(reasons))
     if not lines:
