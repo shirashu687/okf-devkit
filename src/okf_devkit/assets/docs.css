@@ -173,7 +173,9 @@ tr:last-child td { border-bottom: 0; }
 .backlog-counts { display:flex; flex-wrap:wrap; gap:.5rem 1rem; list-style:none; padding:0; font-size:.85rem; }
 .backlog-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; margin:1rem 0; }
 .backlog-tools[hidden], .backlog-group[hidden], .backlog-card[hidden] { display:none; }
-.backlog-tools button, .backlog-search { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--border); border-radius:.4rem; padding:.4rem .6rem; }
+.backlog-tools label, .backlog-tools input, .backlog-tools select { min-width:0; max-width:100%; box-sizing:border-box; }
+.backlog-label { width:10rem; }
+.backlog-tools button, .backlog-tools select, .backlog-search { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--border); border-radius:.4rem; padding:.4rem .6rem; }
 .backlog-search-status { font-size:.85rem; margin:0; }
 .backlog-group { border:1px solid var(--border); border-radius:.5rem; margin:.75rem 0; overflow:hidden; min-width:0; }
 .backlog-group summary { cursor:pointer; padding:.7rem; font-weight:600; }
@@ -184,4 +186,7 @@ tr:last-child td { border-bottom: 0; }
 .backlog-meta code { white-space:normal; overflow-wrap:anywhere; }
 .backlog-kanban .backlog-groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.75rem; align-items:start; }
 .backlog-kanban .backlog-group { margin:0; }
-.backlog-view-toggle:focus-visible, .backlog-search:focus-visible, .backlog-group summary:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.backlog-meta > * { min-width:0; max-width:100%; }
+.backlog-meta strong { color:var(--text); }
+.backlog-tag { background:var(--border); border-radius:.25rem; padding:0 .4rem; }
+.backlog-tools select:focus-visible, .backlog-view-toggle:focus-visible, .backlog-search:focus-visible, .backlog-group summary:focus-visible { outline:2px solid currentColor; outline-offset:2px; }

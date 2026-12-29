@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "5d1ba4b760a22948779ffce4ab389cb67232ac5d",
+  "worklog": "harness/state/journal/115.md",
+  "changes": [
+    {"path": "tests/node/compatibility.test.mjs", "reason": "両 CLI の ready 集合と両索引の一致、待ち理由、エスケープを実ファイルで確認する。"},
+    {"path": "tests/node/native.test.mjs", "reason": "既存の検索・開閉試験に進捗とラベルの組合せ、履歴復元と全件数を加える。"}
+  ]
+}

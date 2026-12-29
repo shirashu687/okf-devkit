@@ -697,19 +697,27 @@ test("grouped backlog uses title-first cards, native disclosures and optional co
 test("backlog search opens matches, restores user disclosure and toggles only presentation", async () => {
   const vm=await import('node:vm');
   let click,input;
-  const card={dataset:{backlogSearch:'done task b-1'},hidden:false};
+  const card={dataset:{backlogSearch:'done task b-1',progress:''},hidden:false,querySelectorAll:()=>[{textContent:'ui'}]};
+  const stage={value:'',addEventListener:(_,fn)=>{stage.change=fn;}};
+  const label={value:'',addEventListener:(_,fn)=>{label.change=fn;},add:option=>{label.option=option.value;}};
+  const window={addEventListener:(_,fn)=>{window.show=fn;}};
   const group={dataset:{defaultOpen:'false'},open:true,hidden:false,querySelectorAll:()=>[card]};
   const button={setAttribute:(key,value)=>{button[key]=value;},addEventListener:(_,fn)=>{click=fn;}};
   const search={value:'',addEventListener:(_,fn)=>{input=fn;}};
   const status={textContent:''};
-  const tools={hidden:true,querySelector:s=>({'.backlog-view-toggle':button,'.backlog-search':search,'.backlog-search-status':status}[s])};
+  const tools={hidden:true,querySelector:s=>({'.backlog-stage':stage,'.backlog-label':label,'.backlog-view-toggle':button,'.backlog-search':search,'.backlog-search-status':status}[s])};
   let board=false;
   const progress={classList:{toggle:()=>{board=!board;return board;}},querySelector:()=>tools,querySelectorAll:()=>[group]};
   const document={documentElement:{dataset:{}},querySelector:()=>null,querySelectorAll:s=>s==='.backlog-progress'?[progress]:[]};
-  vm.runInNewContext(fs.readFileSync(path.join(repo,'src/okf_devkit/assets/docs.js'),'utf8'),{document,localStorage:{getItem:()=>null},matchMedia:()=>({matches:false})});
+  vm.runInNewContext(fs.readFileSync(path.join(repo,'src/okf_devkit/assets/docs.js'),'utf8'),{document,window,Option:class {constructor(_,value){this.value=value;}},localStorage:{getItem:()=>null},matchMedia:()=>({matches:false})});
   assert.equal(tools.hidden,false);click();assert.equal(button['aria-pressed'],'true');click();assert.equal(button['aria-pressed'],'false');
   search.value='absent';input();assert.equal(card.hidden,true);assert.equal(group.hidden,true);assert.equal(group.open,false);
-  search.value='task';input();assert.equal(group.open,true);assert.equal(status.textContent,'1 件が一致');
+  search.value='task';input();assert.equal(group.open,true);assert.equal(status.textContent,'1 件が一致 / 全 1 件');
+  assert.equal(label.option,'ui');
+  label.value='u';label.change();assert.equal(card.hidden,true);
+  label.value='ui';label.change();assert.equal(card.hidden,false);
+  stage.value='進行中';stage.change();assert.equal(status.textContent,'0 件が一致 / 全 1 件');
+  stage.value='';label.value='';window.show();assert.equal(card.hidden,false);
   search.value='';input();assert.equal(group.open,true);assert.equal(group.hidden,false);assert.equal(card.hidden,false);
 });
 
