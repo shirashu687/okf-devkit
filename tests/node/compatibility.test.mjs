@@ -3138,3 +3138,37 @@ for (const runtime of ["node", "python"]) {
       assertNoHookWrites(neighbor);
     });
 }
+
+test("backlog cards mark precisely status --ready paths in both indexes", t => {
+  let expected;
+  for (const runtime of ["node", "python"]) {
+    const root = temp(t);
+    put(root, "okf.yml", "bundle_root: docs\n");
+    put(root, "docs/index.md", "# Docs\n");
+    put(root, "docs/backlog/index.md", "# Tasks\n");
+    const item = (id, state, fields = "") => put(root, `docs/backlog/B-000${id}.md`,
+      `---\ntype: Backlog Item\ntitle: Task ${id}\nstate: ${state}\n${fields}\n---\n`);
+    item(1, "doing");
+    item(2, "done", "done_at: 2024-02-29");
+    item(3, "dropped");
+    item(4, "done", "done_at: 2025-02-29");
+    item(5, "todo", 'blocked_by: [B-0002]\nparent: B-0001\nlabels: ["<img>", ui]');
+    for (const id of [6, 7, 8, 9]) item(id, "todo", `blocked_by: [B-000${[1, 3, 4, 0][id - 6]}]`);
+    const ready = JSON.parse(ok(run(root, ["status", "--ready", "--format", "json"], {runtime})));
+    assert.deepEqual(ready.ready.map(e => e.id), ["B-0005"]);
+    ok(run(root, ["render"], {runtime}));
+    for (const file of ["index.html", "backlog/index.html"]) {
+      const html = fs.readFileSync(path.join(root, "_site", file), "utf8").split('<section class="backlog-progress"')[1].split("</section>")[0];
+      const cards = [...html.matchAll(/<li class="backlog-card".*?<\/li>/gs)].map(m => m[0]);
+      assert.deepEqual(cards.filter(c => c.includes('data-progress="着手可能"')).map(c => c.match(/<code>(.*?)<\/code>/)[1]),
+        ready.ready.map(e => e.path.slice("docs/".length)));
+      assert.equal(cards.filter(c => c.includes('data-progress="対応待ち"')).length, 4);
+      for (const text of ["進行中", "親: B-0001", "依存: B-0003", "&lt;img&gt;", "依存先未完了", "要確認"]) assert.ok(html.includes(text), text);
+      assert.ok(!html.includes("<img>"));
+      if (file === "index.html") {
+        expected ??= html;
+        assert.equal(html, expected);
+      }
+    }
+  }
+});

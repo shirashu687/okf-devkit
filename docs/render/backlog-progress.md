@@ -10,6 +10,8 @@ generated:
   at: "2026-12-26T16:17:09Z"
 code_globs:
   - src/okf_devkit/scaffold/CONVENTIONS.md.tmpl
+  - src/okf_devkit/commands/backlog_metadata.py
+  - src/node/backlog-metadata.mjs
   - src/okf_devkit/renderer.py
   - src/node/renderer.mjs
   - src/okf_devkit/assets/*
@@ -59,6 +61,8 @@ okf --root "../my-work" render
 
 初期表示は状態別リスト。タイトルを主にし、元ファイルのIDと設定の許可値に一致する既存のpriority・effortを補助情報として表示する。doing・todoとカスタム状態は開いた状態、done・droppedは折り畳み、summaryをキーボードでも開閉できる。状態名・並び順・全対象件数は元の設定とMarkdownを基準にする。
 
-JavaScriptが有効なら「カンバン表示」で同じ項目を列状に切り替えられる。狭い画面では一列になる。Backlog専用検索はタイトル・ID・状態・補助情報で絞り込み、一致した完了項目も開いて表示する。検索を消すと検索開始前の開閉状態へ戻る。件数サマリーは全対象を表し、検索結果件数は別に読み上げる。JavaScriptが無効でも本文リンクとネイティブの折り畳みリストを利用できる。
+次の作業を選ぶには「着手可能」を見る。同じ文書ルートの生成時点で `okf status --ready` が返す項目が対象。依存先はすべて `done` かつ有効な `done_at` が必要で、`dropped` では解除されない。着手できない `todo` は「対応待ち」と表示する。「要確認」のときは同コマンドの診断と ID・依存先を確認する。`doing` は「進行中」。カードの「依存」は完了済みを含む指定先すべてを示す。親とラベルは着手判定に使わない。
+
+JavaScriptが有効なら「カンバン表示」で同じ項目を列状に切り替えられる。狭い画面では一列になる。「進捗」と「ラベル」（完全一致）を選び、専用検索にタイトル・ID・状態・依存先・親などの一部を入力すると、すべての条件に一致する項目だけが表示される。本文は検索しない。完了項目も一致すれば開く。選択を「すべて」に戻して検索を消すと元の開閉状態へ戻る。件数サマリーは全対象を表し、検索結果件数は別に読み上げる。JavaScriptが無効でも本文リンクとネイティブの折り畳みリストを利用できる。
 
 切替・検索は表示だけを変更し、Markdown、state、生成時刻、cleanup manifestを編集しない。

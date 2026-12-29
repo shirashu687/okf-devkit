@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
+from .commands.backlog_metadata import BacklogMetadata
 from .config import local_reference
 
 try:
@@ -357,7 +358,14 @@ def _render_backlog(pages: list[Page], current: Page, bundle: Any) -> str:
     if not items:
         chunks.append('<p>Backlog Item はありません。</p>')
     else:
-        chunks.append('<div class="backlog-tools" hidden><button type="button" class="backlog-view-toggle" aria-pressed="false">カンバン表示</button><label>Backlog を検索 <input class="backlog-search" type="search" placeholder="タイトル・ID・状態"></label><p class="backlog-search-status" aria-live="polite"></p></div><div class="backlog-groups">')
+        entries, issues = BacklogMetadata(bundle).ready_items()
+        ready = {entry["path"] for entry in entries}
+        invalid = {issue.path for issue in issues}
+
+        def strings(value):
+            return [v for v in value if isinstance(v, str) and v.strip()] if isinstance(value, list) else []
+
+        chunks.append('<div class="backlog-tools" hidden><button type="button" class="backlog-view-toggle" aria-pressed="false">カンバン表示</button><label>進捗 <select class="backlog-stage"><option value="">すべて</option><option>着手可能</option><option>進行中</option><option>対応待ち</option></select></label><label>ラベル <select class="backlog-label"><option value="">すべて</option></select></label><label>Backlog を検索 <input class="backlog-search" type="search" placeholder="タイトル・ID・状態"></label><p class="backlog-search-status" aria-live="polite"></p></div><div class="backlog-groups">')
         for state in states:
             group = sorted((page for page in items if _backlog_state(page) == state), key=lambda page: page.source_rel)
             opened = '' if state in ('done', 'dropped') else ' open'
@@ -365,8 +373,24 @@ def _render_backlog(pages: list[Page], current: Page, bundle: Any) -> str:
             for page in group:
                 href = quote(_relative_html(current.output_rel, page.source_rel), safe="/:@-._~!$&\'()*+,;=")
                 metadata = ''.join(f'<span>{key}: {html.escape(str(page.doc.fm[key]))}</span>' for key in ('priority', 'effort') if page.doc.fm.get(key) and page.doc.fm[key] in (cfg.get('priorities' if key == 'priority' else 'efforts') or []))
-                search = ' '.join((page.doc.title, page.source_rel, state, str(page.doc.fm.get('priority') or ''), str(page.doc.fm.get('effort') or ''))).lower()
-                chunks.append(f'<li class="backlog-card" data-backlog-search="{html.escape(search, quote=True)}"><a class="backlog-title" href="{html.escape(href, quote=True)}">{html.escape(page.doc.title)}</a><div class="backlog-meta"><code>{html.escape(page.source_rel)}</code>{metadata}</div></li>')
+                fm = page.doc.fm
+                dependencies = ", ".join(strings(fm.get("blocked_by")))
+                tags = strings(fm.get("labels"))
+                parent = fm["parent"] if isinstance(fm.get("parent"), str) else ""
+                raw = fm["state"].strip() if isinstance(fm.get("state"), str) else ""
+                progress = "着手可能" if page.doc.repo_rel in ready else {"doing": "進行中", "todo": "対応待ち"}.get(raw, "")
+                reason = ""
+                if progress == "対応待ち":
+                    reason = "（ID・依存を要確認）" if page.doc.repo_rel in invalid or not dependencies else "（依存先未完了）"
+                details = "".join([
+                    progress and f"<strong>{progress}{reason}</strong>",
+                    dependencies and f"<span>依存: {html.escape(dependencies)}</span>",
+                    parent and f"<span>親: {html.escape(parent)}</span>",
+                    *(f'<span class="backlog-tag">{html.escape(tag)}</span>' for tag in tags),
+                ])
+                search = " ".join((page.doc.title, page.source_rel, state, str(fm.get("priority") or ""),
+                                   str(fm.get("effort") or ""), progress, dependencies, parent, *tags)).lower()
+                chunks.append(f'<li class="backlog-card" data-progress="{progress}" data-backlog-search="{html.escape(search, quote=True)}"><a class="backlog-title" href="{html.escape(href, quote=True)}">{html.escape(page.doc.title)}</a><div class="backlog-meta">{details}<code>{html.escape(page.source_rel)}</code>{metadata}</div></li>')
             chunks.append('</ul></details>')
         chunks.append('</div>')
     chunks.append('</section>')

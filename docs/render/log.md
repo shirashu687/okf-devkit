@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-12-29
+- **Update** Backlog の一覧に着手判定、依存・親・ラベルと絞り込みを追加。 ([#115](https://github.com/shirashu687/okf-devkit/issues/115), `08a1676`)
+
 ## 2026-12-26
 - **Update** ブラウザで戻った際に一覧と件数を復元された条件に合わせ、深い階層の確認ラベルを折り返す。 ([#142](https://github.com/shirashu687/okf-devkit/pull/142), `2a0f825`)
 - **Creation** サイドナビで概念を現在の確認状況と検索語で絞り込めるようにした。 ([#130](https://github.com/shirashu687/okf-devkit/issues/130), `37ca7fb`)

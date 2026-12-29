@@ -97,26 +97,49 @@
       toggle.textContent = board ? 'リスト表示' : 'カンバン表示';
     });
     const input = tools.querySelector('.backlog-search');
-    input.addEventListener('input', () => {
+    const stage = tools.querySelector('.backlog-stage');
+    const label = tools.querySelector('.backlog-label');
+    const groups = [...progress.querySelectorAll('.backlog-group')];
+    const tags = new Map();
+    const labels = new Set();
+    for (const group of groups) {
+      for (const card of group.querySelectorAll('.backlog-card')) {
+        const values = [...card.querySelectorAll('.backlog-tag')].map(tag => tag.textContent);
+        tags.set(card, values);
+        values.forEach(value => labels.add(value));
+      }
+    }
+    for (const value of labels) label.add(new Option(value, value));
+    label.disabled = !labels.size;
+
+    const filter = () => {
       const query = input.value.trim().toLowerCase();
+      const active = Boolean(query || stage.value || label.value);
       let visible = 0;
-      progress.querySelectorAll('.backlog-group').forEach((group) => {
-        if (query && !('beforeSearchOpen' in group.dataset)) group.dataset.beforeSearchOpen = String(group.open);
+      for (const group of groups) {
+        if (active && !('beforeSearchOpen' in group.dataset)) group.dataset.beforeSearchOpen = String(group.open);
         let matches = 0;
         group.querySelectorAll('.backlog-card').forEach((card) => {
-          card.hidden = !!query && !card.dataset.backlogSearch.includes(query);
+          card.hidden = !card.dataset.backlogSearch.includes(query) ||
+            (stage.value !== '' && card.dataset.progress !== stage.value) ||
+            (label.value !== '' && !tags.get(card).includes(label.value));
           if (!card.hidden) matches++;
         });
         visible += matches;
-        group.hidden = !!query && !matches;
-        if (query) group.open = !!matches;
+        group.hidden = active && !matches;
+        if (active) group.open = !!matches;
         else if ('beforeSearchOpen' in group.dataset) {
           group.open = group.dataset.beforeSearchOpen === 'true';
           delete group.dataset.beforeSearchOpen;
         }
-      });
-      tools.querySelector('.backlog-search-status').textContent = query ? `${visible} 件が一致` : '';
-    });
+      }
+      tools.querySelector('.backlog-search-status').textContent = `${visible} 件が一致 / 全 ${tags.size} 件`;
+    };
+    input.addEventListener('input', filter);
+    stage.addEventListener('change', filter);
+    label.addEventListener('change', filter);
+    window.addEventListener('pageshow', filter);
+    filter();
   });
 
   const diagrams = document.querySelectorAll(".mermaid[data-mermaid-source]");

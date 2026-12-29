@@ -1,3 +1,4 @@
+import { BacklogMetadata } from "./backlog-metadata.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -211,7 +212,10 @@ function backlogProgress(pages, current, b) {
   chunks.push('</ul>');
   if (!items.length) chunks.push('<p>Backlog Item はありません。</p>');
   else {
-    chunks.push('<div class="backlog-tools" hidden><button type="button" class="backlog-view-toggle" aria-pressed="false">カンバン表示</button><label>Backlog を検索 <input class="backlog-search" type="search" placeholder="タイトル・ID・状態"></label><p class="backlog-search-status" aria-live="polite"></p></div><div class="backlog-groups">');
+    const { entries, issues } = new BacklogMetadata(b).readyItems();
+    const ready = new Set(entries.map(entry => entry.path));
+    const invalid = new Set(issues.map(issue => issue.path));
+    chunks.push('<div class="backlog-tools" hidden><button type="button" class="backlog-view-toggle" aria-pressed="false">カンバン表示</button><label>進捗 <select class="backlog-stage"><option value="">すべて</option><option>着手可能</option><option>進行中</option><option>対応待ち</option></select></label><label>ラベル <select class="backlog-label"><option value="">すべて</option></select></label><label>Backlog を検索 <input class="backlog-search" type="search" placeholder="タイトル・ID・状態"></label><p class="backlog-search-status" aria-live="polite"></p></div><div class="backlog-groups">');
     for (const state of states) {
       const group = items.filter(p => backlogState(p) === state).sort((a,b) => compare(a.source,b.source));
       const opened = !['done','dropped'].includes(state);
@@ -219,8 +223,24 @@ function backlogProgress(pages, current, b) {
       for (const p of group) {
         const href = encodeURI(relativeHtml(current.output, p.source)).replaceAll('#','%23').replaceAll('?','%3F');
         const metadata = ['priority','effort'].filter(key => p.doc.fm[key] && (b.backlog[key === 'priority' ? 'priorities' : 'efforts'] || []).includes(p.doc.fm[key])).map(key => `<span>${key}: ${escape(String(p.doc.fm[key]))}</span>`).join('');
-        const search = [p.doc.title,p.source,state,p.doc.fm.priority || '',p.doc.fm.effort || ''].join(' ').toLowerCase();
-        chunks.push(`<li class="backlog-card" data-backlog-search="${escape(search)}"><a class="backlog-title" href="${escape(href)}">${escape(p.doc.title)}</a><div class="backlog-meta"><code>${escape(p.source)}</code>${metadata}</div></li>`);
+        const { blocked_by, parent, labels } = p.doc.fm;
+        const strings = value => Array.isArray(value) ? value.filter(v => typeof v === "string" && v.trim()) : [];
+        const dependencies = strings(blocked_by).join(", ");
+        const tags = strings(labels);
+        const owner = typeof parent === "string" ? parent : "";
+        const raw = typeof p.doc.fm.state === "string" ? p.doc.fm.state.trim() : "";
+        const progress = ready.has(p.doc.repoRel) ? "着手可能" : raw === "doing" ? "進行中" : raw === "todo" ? "対応待ち" : "";
+        const reason = progress !== "対応待ち" ? "" :
+          invalid.has(p.doc.repoRel) || !dependencies ? "（ID・依存を要確認）" : "（依存先未完了）";
+        const details = [
+          progress && `<strong>${progress}${reason}</strong>`,
+          dependencies && `<span>依存: ${escape(dependencies)}</span>`,
+          owner && `<span>親: ${escape(owner)}</span>`,
+          ...tags.map(tag => `<span class="backlog-tag">${escape(tag)}</span>`),
+        ].join("");
+        const search = [p.doc.title, p.source, state, p.doc.fm.priority || "", p.doc.fm.effort || "",
+          progress, dependencies, owner, ...tags].join(" ").toLowerCase();
+        chunks.push(`<li class="backlog-card" data-progress="${progress}" data-backlog-search="${escape(search)}"><a class="backlog-title" href="${escape(href)}">${escape(p.doc.title)}</a><div class="backlog-meta">${details}<code>${escape(p.source)}</code>${metadata}</div></li>`);
       }
       chunks.push('</ul></details>');
     }

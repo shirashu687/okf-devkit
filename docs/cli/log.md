@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-12-29
+- **Update** 一覧と status --ready の一致、検索・進捗・ラベルの組み合わせを試験。 ([#115](https://github.com/shirashu687/okf-devkit/issues/115), `08a1676`)
+
 ## 2026-12-27
 - **Update** 文書だけの PR は両 CLI の出力比較を Ubuntu に集約し、配布 README と原稿を照合する。 ([#149](https://github.com/shirashu687/okf-devkit/issues/149), `6ae32b3`)
 
