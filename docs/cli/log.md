@@ -3,6 +3,7 @@
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
 ## 2026-12-29
+- **Update** gitlink 配下の属性照会と sparse checkout での誤判定を防止。 ([#131](https://github.com/shirashu687/okf-devkit/issues/131), `4c08163`)
 - **Update** affected --json で比較範囲、候補、未検証理由を出力。 ([#131](https://github.com/shirashu687/okf-devkit/issues/131), `28cee67`)
 - **Update** 選択した外部 Git の出典に対応し、未調査のソースを案内。 ([#131](https://github.com/shirashu687/okf-devkit/issues/131), `d3c52cd`)
 - **Update** OKF 0.3 の出典変更をローカルで逆引き。 ([#131](https://github.com/shirashu687/okf-devkit/issues/131), `6657dd1`)
