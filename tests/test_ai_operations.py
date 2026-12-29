@@ -78,6 +78,9 @@ class AiOperationsTests(unittest.TestCase):
         generated = instructions.read_text(encoding="utf-8")
         self.assertNotRegex(generated, r"\{\{[A-Z_]+\}\}")
         self.assertIn("knowledge/", generated)
+        for step in ("sources[].resource", "affected --source", "affected --json",
+                     "今回の実行では未調査", "更新不要", "未確認"):
+            self.assertIn(step, generated)
         self.assertNotIn("harness/core/", generated)
         self.assertFalse((self.root / "harness").exists())
         for href in re.findall(r"\]\(([^)]+)\)", generated):

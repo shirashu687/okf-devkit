@@ -32,7 +32,7 @@ const commands = {
   log: "write! source range layer dry-run!",
   lint: "strict! project! baseline write-baseline",
   stale: "format baseline write-baseline",
-  affected: "base source paths+ include-working-tree!",
+  affected: "base source paths+ include-working-tree! json!",
   "mark-synced": "",
   new: "title layer type dir slug priority effort code-globs+ index!",
   doctor: "",
@@ -127,6 +127,7 @@ const helpPages = {
       ["--base BASE", "比較対象のコミット SHA またはブランチ（ローカルの既定: main）", false],
       ["--source SOURCE", "比較する外部ソース名（--base 省略時は保存済み SHA を使う）", false],
       ["--paths PATHS ...", "変更パスを直接指定する", false],
+      ["--json", "比較範囲・根拠・未カバーを JSON で出力", false],
       ["--include-working-tree", "保存済み SHA との比較に未コミット変更を含める", false],
     ],
     epilog: "共通オプション（サブコマンドの前に指定）:\n  --root DIR     プロジェクトルート\n  --config FILE  設定ファイルのパス\n\n例: okf affected --source app / okf affected --base <比較元のコミットSHA> / okf affected --paths src/main.js\nローカルの初回コミット前は作業ツリーだけを調べます。main がなければ実在する基準または変更パスを指定します。",
@@ -611,6 +612,8 @@ export async function main(argv = process.argv.slice(2)) {
     }[args.command](b, args);
   } catch (e) {
     console.error(`エラー: ${e.message}`);
+    if (args.command === "affected" && args.json)
+      console.log(JSON.stringify({comparison:{comparable:false, reason:"configuration"}, documents:[], uncovered:[]}));
     return args.command === "sync" && args.gate ? 2 : 1;
   }
 }

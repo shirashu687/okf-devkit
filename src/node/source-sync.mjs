@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
-import { OkfError, inside, isCodeSourceName, isMap, resolveCommit, sourceSnapshotGit, write } from "./core.mjs";
+import { ComparisonError, OkfError, inside, isCodeSourceName, isMap, resolveCommit, sourceSnapshotGit, write } from "./core.mjs";
 
 const statePath = ".okf/source-sync.json";
 const isFullSha = (sha) => typeof sha === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})(?![\s\S])/i.test(sha);
@@ -58,12 +58,12 @@ export function compareSource(bundle, source, includeWorkingTree) {
   const head = resolveCommit(root, "HEAD", sourceSnapshotGit);
   const base = readState(stateFile(bundle.repo)).get(source);
   if (!base)
-    throw new OkfError(
+    throw new ComparisonError("no-baseline",
       `ソース \`${source}\` の反映済み SHA は未登録です。` +
       `\`okf mark-synced ${source} <SHA>\` で登録するか、` +
       `\`okf affected --source ${source} --base <ref>\` で調査してください`,
     );
-  if (!head) throw new OkfError(`ソース \`${source}\` の HEAD をコミットに解決できません`);
+  if (!head) throw new ComparisonError("no-head", `ソース \`${source}\` の HEAD をコミットに解決できません`);
   requireBaseline(root, source, base);
 
   const diff = ["diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z"];

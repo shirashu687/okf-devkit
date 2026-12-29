@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from . import gitutil
-from .errors import OkfError
+from .errors import ComparisonError, OkfError
 from .fsutil import path_matches
 
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
@@ -49,7 +49,7 @@ class CodeSources:
             raise OkfError("`code_sources` はリストで指定してください")
         entries = [entry for entry in self.declarations if isinstance(entry, dict) and entry.get("name") == name]
         if not entries:
-            raise OkfError(f"ソース `{name}` が code_sources に登録されていません")
+            raise ComparisonError("unknown-source", f"ソース `{name}` が code_sources に登録されていません")
         if len(entries) > 1:
             raise OkfError(f"ソース `{name}` の宣言が重複しています")
         entry = entries[0]

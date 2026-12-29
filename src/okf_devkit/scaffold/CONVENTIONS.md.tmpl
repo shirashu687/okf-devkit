@@ -148,6 +148,8 @@ code_globs:
 
 初回コミット前の `{{RUNNER}} affected` は作業ツリーを調べ、`{{RUNNER}} log` は追記をスキップする。`main` がない場合は、実在する比較元のコミット SHA または変更パスを指定する。
 
+OKF 0.3 の出典は `sources: [{resource: "/資料/料金.csv"}]` のように指定する。`check --base` は Git で変わった通常ファイルを逆引きする。登録済みの外部 Git を指す `okf-git://app/rules.csv` は devkit 独自の URL で、汎用ツールでの移動は保証しない。開かずに `{{RUNNER}} affected --source app` で比較する。出典一致だけではコードのカバーや鮮度の証明にならない。
+
 コードと文書を別々に管理する場合は、`okf.yml` の `code_sources` に `name` と `path` を指定して外部コードソースを登録する。たとえば `name: app`、`path: ../app-repo` なら、文書の `code_globs` に `app:src/**` と書ける。配置先だけを環境で変えるには、`path_env` に上書き用の環境変数名を指定する。外部 Git の変更は `{{RUNNER}} affected --source app --base <比較元SHA>` で調べる。差分を確認できない場合は警告を確認する。`{{RUNNER}} stale` では外部コードの更新時刻を未検証と表示する。
 
 ---

@@ -50,6 +50,8 @@ def inventory(root, comparison):
         return result
 
     head = run("rev-parse", "--verify", "HEAD^{commit}", reason="no-head").strip()
+    if comparison["head"] and comparison["head"] != head:
+        raise Unavailable("head-changed")
     comparison["head"] = head
     if run("rev-parse", "--is-shallow-repository").strip() != "false":
         raise Unavailable("shallow")
@@ -90,7 +92,8 @@ def lookup(snapshot, name, explicit):
     before, current, stages, blocked = snapshot
     old, new = before.get(name, "missing"), current.get(name, "missing")
     result = dict(before=old, current=new, stages=[k for k, paths in stages.items() if name in paths])
-    if any("/".join(name.split("/")[:i]) in blocked for i in range(1, name.count("/") + 2)):
+    parts = name.split("/")
+    if blocked and any("/".join(parts[:i]) in blocked for i in range(1, len(parts) + 1)):
         return dict(result, status="excluded", reason="link-or-submodule")
     if new == "unavailable":
         return dict(result, status="unavailable", reason="stat-failed")

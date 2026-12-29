@@ -57,7 +57,7 @@ function references(bundle, comparison, snapshot) {
         const key = !comparison.source && prefix && prefix !== "." ? prefix + "/" + entry.path : entry.path;
         Object.assign(entry, (entry.source ?? null) !== comparison.source ?
           {status:"unverified", reason:"not-selected"} : snapshot ? lookup(snapshot, key, entry.explicit) :
-          {status:"unverified", reason:comparison.reason});
+          {status:comparison.reason === "git-failed" ? "unavailable" : "unverified", reason:comparison.reason});
         delete entry.explicit;
       }
       if (!result.has(doc.repoRel)) result.set(doc.repoRel, []);
@@ -68,13 +68,16 @@ function references(bundle, comparison, snapshot) {
   return result;
 }
 
-export function report(bundle, args, mapping, uncovered, root, base = null, head = null) {
+export function report(bundle, args, mapping, uncovered, root, base = null, head = null, error = null) {
   const source = args.source ?? null, ref = args.base ?? null;
   const active = !args.paths && (source !== null || ref !== null);
-  const comparison = { source, kind:base ? "saved" : "merge-base", ref, base, head,
-    working_tree:!base || Boolean(args.includeWorkingTree), comparable:false, reason:"not-requested" };
+  const saved = source !== null && ref === null;
+  const kind = args.paths ? "paths" : saved ? "saved" : active ? "merge-base" : "default";
+  const comparison = { source, kind, ref, base, head,
+    working_tree:!args.paths && (!saved || Boolean(args.includeWorkingTree)), comparable:false, reason:"not-requested" };
   let snapshot;
-  if (active && (bundle.declaredVersion === "0.3" || args.json)) {
+  if (error) comparison.reason = error;
+  else if (active && (bundle.declaredVersion === "0.3" || args.json)) {
     try {
       snapshot = inventory(root, comparison);
       Object.assign(comparison, { comparable:true, reason:null });
@@ -104,13 +107,20 @@ export function externalGuidance(bundle) {
 }
 
 export function display(result, paths) {
+  const comparison = result.comparison;
+  if (result.documents.some(d => d.evidence.some(e => e.kind === "source"))) {
+    const scope = comparison.working_tree ? " + 作業ツリー" : "";
+    console.log(comparison.comparable
+      ? `出典比較 (${comparison.kind}): ${comparison.base} -> ${comparison.head}${scope}`
+      : `出典比較は未検証: ${comparison.reason}`);
+  }
   const lines = [];
   for (const doc of result.documents) {
     const reasons = [];
     for (const e of doc.evidence) {
       if (e.kind === "code") reasons.push(e.path);
       else if (e.status !== "unchanged") {
-        const label = e.id === null ? e.position : e.position + ":" + e.id;
+        const label = e.id === null ? e.position : e.position + ":" + e.id.replace(/[\x00-\x1f\x7f]/g, "?");
         const path = e.source ? `okf-git://${e.source}/${e.path}` : e.path ?? "";
         reasons.push(`出典[${label}] ${path} ${e.status} (${e.reason || e.stages.join(", ")})`);
       }

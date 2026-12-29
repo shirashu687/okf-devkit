@@ -15,7 +15,7 @@ from functools import lru_cache, partial
 from pathlib import Path
 from typing import Callable
 
-from .errors import OkfError
+from .errors import ComparisonError, OkfError
 from .fsutil import parse_datetime, path_matches
 
 GitRunner = Callable[..., tuple[int, str]]
@@ -488,8 +488,8 @@ def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, req
             ref = resolve_ref(root, base, runner=run)
         if ref is None:
             if require_history:
-                raise OkfError(f"base ref を解決できませんでした: {base}")
-            raise OkfError(
+                raise ComparisonError("unknown-ref", f"base ref を解決できませんでした: {base}")
+            raise ComparisonError("unknown-ref",
                 f"base ref を解決できませんでした: {base}"
                 "。実在するコミット SHA を --base で指定するか、--paths src/main.js のように変更パスを指定してください。"
             )
@@ -500,7 +500,7 @@ def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, req
             # 移動元・移動先を個別に層判定するため、削除と追加に分ける。
             code, out = run("diff", "--name-only", "-z", "--no-renames", *relative, merge_base, "HEAD")
         elif require_history:
-            raise OkfError(f"共通祖先を特定できませんでした（base: {base}）")
+            raise ComparisonError("no-common-ancestor", f"共通祖先を特定できませんでした（base: {base}）")
         else:
             # 履歴が交わらない（shallow / 別ルート）ときは直接比較にフォールバック
             code, out = run("diff", "--name-only", "-z", "--no-renames", *relative, ref)
@@ -508,7 +508,7 @@ def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, req
             raise OkfError(f"git diff に失敗しました（base: {base}）")
         paths.update(p.replace("\\", "/") for p in out.split("\0") if p)
     elif require_history:
-        raise OkfError("外部ソースにコミットがありません")
+        raise ComparisonError("no-head", "外部ソースにコミットがありません")
     else:
         print("[okf affected] コミットがまだないため、作業ツリーの変更のみを対象にします。",
               file=sys.stderr)

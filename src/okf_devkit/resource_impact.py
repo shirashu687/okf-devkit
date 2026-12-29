@@ -80,7 +80,8 @@ def references(bundle, comparison, snapshot):
                 if target.get("source") != comparison["source"]:
                     target.update(status="unverified", reason="not-selected")
                 elif snapshot is None:
-                    target.update(status="unverified", reason=comparison["reason"])
+                    target.update(status="unavailable" if comparison["reason"] == "git-failed" else "unverified",
+                                  reason=comparison["reason"])
                 else:
                     key = name if comparison["source"] or prefix == "." else posixpath.join(prefix, name)
                     target.update(lookup(snapshot, key, explicit))
@@ -90,15 +91,19 @@ def references(bundle, comparison, snapshot):
     return result
 
 
-def report(bundle, args, mapping, uncovered, root, base=None, head=None):
+def report(bundle, args, mapping, uncovered, root, base=None, head=None, error=None):
     ref = getattr(args, "base", None)
     source = getattr(args, "source", None)
     active = not args.paths and (source is not None or ref is not None)
-    comparison = dict(source=source, kind="saved" if base else "merge-base", ref=ref,
-                      base=base, head=head, working_tree=not base or bool(getattr(args, "include_working_tree", False)),
+    saved = source is not None and ref is None
+    kind = "paths" if args.paths else "saved" if saved else "merge-base" if active else "default"
+    comparison = dict(source=source, kind=kind, ref=ref,
+                      base=base, head=head, working_tree=not args.paths and (not saved or bool(getattr(args, "include_working_tree", False))),
                       comparable=False, reason="not-requested")
     snapshot = None
-    if active and (bundle.declared_version == "0.3" or getattr(args, "json", False)):
+    if error:
+        comparison["reason"] = error
+    elif active and (bundle.declared_version == "0.3" or getattr(args, "json", False)):
         try:
             snapshot = inventory(root, comparison)
             comparison.update(comparable=True, reason=None)
@@ -130,6 +135,13 @@ def external_guidance(bundle):
 
 
 def display(result, paths):
+    comparison = result["comparison"]
+    if any(e["kind"] == "source" for d in result["documents"] for e in d["evidence"]):
+        if comparison["comparable"]:
+            scope = " + 作業ツリー" if comparison["working_tree"] else ""
+            print(f'出典比較 ({comparison["kind"]}): {comparison["base"]} -> {comparison["head"]}{scope}')
+        else:
+            print(f'出典比較は未検証: {comparison["reason"]}')
     lines = []
     for doc in result["documents"]:
         reasons = []
@@ -138,6 +150,7 @@ def display(result, paths):
                 reasons.append(e["path"])
             elif e["status"] != "unchanged":
                 label = e["position"] if e["id"] is None else f'{e["position"]}:{e["id"]}'
+                label = re.sub(r"[\x00-\x1f\x7f]", "?", str(label))
                 path = f'okf-git://{e["source"]}/{e["path"]}' if "source" in e else e.get("path", "")
                 reasons.append(f'出典[{label}] {path} {e["status"]} ({e.get("reason") or ", ".join(e["stages"])})')
         if reasons:

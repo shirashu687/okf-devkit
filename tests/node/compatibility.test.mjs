@@ -3213,7 +3213,7 @@ test("resource impact follows only selected Git and its direct saved SHA", t => 
   put(root,".okf/source-sync.json",JSON.stringify({version:1,sources:{app:sha}}));
   put(product,"unrelated","main"); git(product,"add",".");git(product,"commit","-qm","main");
   put(linked,"a b.csv","work");
-  const before = snapshot(root);
+  const before = snapshot(root, ".");
   for (const runtime of ["node","python"]) {
     const args = ["affected","--source","app"];
     const opts = {runtime,env:{TEST_SELECTED_TREE:linked}};
@@ -3228,5 +3228,134 @@ test("resource impact follows only selected Git and its direct saved SHA", t => 
     assert.match(check,/今回の実行では未調査.*affected --source app\n/);
     assert.match(check,/affected --source other --base/);
   }
-  assert.deepEqual(snapshot(root),before);
+  assert.deepEqual(snapshot(root, "."),before);
+});
+
+function impactJson(root, args, status = 0, env = {}) {
+  const results = ["python", "node"].map(runtime => {
+    const result = run(root, ["affected", "--json", ...args], {runtime, env});
+    assert.equal(result.status, status, result.stderr);
+    return JSON.parse(result.stdout);
+  });
+  assert.deepEqual(results[0], results[1]);
+  return results[0];
+}
+
+function resources(root, values) {
+  put(root, "docs/ref.md", "---\ntype: Reference\nsources: " +
+    JSON.stringify(values.map(resource => ({resource}))) + "\n---\n# Review\n");
+}
+
+test("resource impact JSON retains every Git stage and distinguishes absence from exclusion", t => {
+  const root = temp(t);
+  git(root, "init", "-qb", "main");
+  put(root, "okf.yml", "bundle_root: docs\n");
+  put(root, "docs/index.md", '---\nokf_version: "0.3"\n---\n# Docs\n');
+  resources(root, ["old.pdf", "new.pdf", "a.csv", "image.png", "unchanged", "A.csv", "第 2 章",
+    "https://example.invalid/x?private=1", "file:///tmp/x", "../outside", "%gg", "%2fhi",
+    "report*.csv", "missing.md", "%252f.txt", "link/secret.txt", "sub/path"]);
+  for (const name of ["old.pdf", "a.csv", "unchanged", "%2f.txt", "report1.csv"])
+    put(root, "docs/" + name, "base");
+  const args = ["--base", "HEAD"];
+  assert.equal(impactJson(root, args).comparison.reason, "no-head");
+  git(root, "add", "."); git(root, "commit", "-qm", "base");
+  const base = git(root, "rev-parse", "HEAD");
+  git(root, "mv", "docs/old.pdf", "docs/new.pdf");
+  put(root, "docs/a.csv", "committed");
+  git(root, "commit", "-qam", "move");
+  put(root, "docs/a.csv", "staged");
+  git(root, "add", ".");
+  git(root, "update-index", "--add", "--cacheinfo", "160000," + base + ",docs/sub");
+  put(root, "docs/a.csv", "working");
+  put(root, "docs/image.png", "new");
+  const outside = temp(t);
+  put(outside, "secret.txt", "never read this text");
+  fs.symlinkSync(outside, path.join(root, "docs/link"), process.platform === "win32" ? "junction" : "dir");
+  const report = impactJson(root, ["--base", base]);
+  assert.equal(report.comparison.base, base);
+  assert.equal(report.comparison.head, git(root, "rev-parse", "HEAD"));
+  assert.deepEqual(report.uncovered, []);
+  const evidence = report.documents[0].evidence;
+  assert.deepEqual(evidence.slice(0, 6).map(e => e.status),
+    ["deleted", "added", "modified", "untracked", "unchanged", "unresolved"]);
+  assert.deepEqual(evidence[2].stages, ["committed", "staged", "unstaged"]);
+  assert.deepEqual(evidence.slice(6,12).map(e => e.reason),
+    ["ambiguous", "external-url", "unsupported-scheme", "outside-bundle", "invalid-encoding", "invalid-encoding"]);
+  assert.deepEqual(evidence.slice(12,15).map(e => e.status), ["unresolved","unresolved","unchanged"]);
+  assert.deepEqual(evidence.slice(15).map(e => e.status), ["excluded","excluded"]);
+  assert.doesNotMatch(JSON.stringify(report), /never read|private=1/);
+  assert.equal(impactJson(root, ["--base","bad-ref"], 1).comparison.reason, "unknown-ref");
+  const shallow = temp(t);
+  git(shallow, "clone", "-q", "--depth", "1", "--no-local", root, ".");
+  assert.equal(impactJson(shallow, args).comparison.reason, "shallow");
+  for (const index of ["# Docs", '---\nokf_version: "0.2"\n---\n# Docs']) {
+    put(root, "docs/index.md", index);
+    assert.deepEqual(impactJson(root, args).documents, []);
+  }
+});
+
+test("resource impact JSON rejects ambiguous sources and malformed external URLs without executing them", t => {
+  const root = temp(t), app = temp(t);
+  git(app, "init", "-qb", "main");
+  put(app, "x.csv", "base");
+  git(app, "add", "."); git(app, "commit", "-qm", "base");
+  put(app, "x.csv", "change");
+  const config = names => put(root, "okf.yml", YAML.stringify({bundle_root:"docs",
+    code_sources:names.map(name => ({name,path:app}))}));
+  config(["app", "other"]);
+  put(root, "docs/index.md", '---\nokf_version: "0.3"\n---\n# Docs\n');
+  resources(root, ["app/x.csv","other/x.csv","unregistered/x.csv","APP/x.csv","app-/x","app:1/x",
+    "a@app/x","app//x","app/./x","app/%2e%2E/x","app/x%2fy","app/%5C","app/%00",
+    "app/x?f","app/x#f","app/%ff","app/x\\y"].map(x => "okf-git://" + x));
+  const args = ["--source","app","--base","HEAD"];
+  const report = impactJson(root, args);
+  assert.deepEqual(report.uncovered, ["x.csv"]);
+  const evidence = report.documents[0].evidence;
+  assert.deepEqual(evidence.slice(0,3).map(e => e.status), ["modified","unverified","unresolved"]);
+  assert.ok(evidence.slice(3).every(e => e.status === "excluded"));
+  assert.equal(impactJson(root, ["--source","app"], 1).comparison.reason, "no-baseline");
+  assert.equal(impactJson(root, ["--source","none","--base","HEAD"]).comparison.comparable, false);
+  config(["app","App"]);
+  assert.equal(impactJson(root, args).documents[0].evidence[0].reason, "ambiguous-source");
+  for (const runtime of ["node", "python"])
+    assert.doesNotMatch(run(root, ["check"], {runtime}).stdout, /affected --source (app|unregistered)/);
+});
+
+test("resource impact never sends document input to Git and never assumes a missing merge base", t => {
+  const root = temp(t), app = temp(t), logs = temp(t);
+  git(app,"init","-qb","main");
+  put(app,"x.txt","first");
+  git(app,"add","."); git(app,"commit","-qm","first");
+  const base = git(app,"rev-parse","HEAD");
+  git(app,"checkout","-q","--orphan","next");
+  put(app,"x.txt","second");
+  git(app,"commit","-qam","other");
+  put(root,"okf.yml", YAML.stringify({bundle_root:"docs",code_sources:[{name:"app", path:app}]}));
+  put(root,"docs/index.md",'---\nokf_version: "0.3"\n---\n# Docs\n');
+  resources(root, ["okf-git://app/x.txt"]);
+  assert.equal(impactJson(root,["--source","app","--base",base]).comparison.reason,"no-common-ancestor");
+  for (const runtime of ["node","python"]) {
+    function trace(url) {
+      resources(root, [url]);
+      const file = path.join(logs, runtime + ".json");
+      fs.writeFileSync(file, "");
+      const output = run(root,["affected","--source","app","--base","HEAD","--json"],
+        {runtime, env:{GIT_TRACE2_EVENT:file.replaceAll("\\","/")}});
+      assert.equal(JSON.parse(ok(output)).comparison.comparable,true);
+      const calls = fs.readFileSync(file,"utf8").trim().split("\n").map(line => JSON.parse(line))
+        .filter(event => event.event === "start").map(event => event.argv);
+      assert.ok(calls.some(args => args.includes("ls-tree")));
+      return calls;
+    }
+    assert.deepEqual(trace("okf-git://app/x.txt"),trace("okf-git://app/--not-an-argument"));
+  }
+  git(root,"init","-qb","main");
+  resources(root, ["/ref.md"]);
+  git(root,"add","."); git(root,"commit","-qm","first");
+  const first = git(root,"rev-parse","HEAD");
+  git(root,"checkout","-q","--orphan","next");
+  git(root,"commit","-qm","other");
+  const local = impactJson(root,["--base",first]);
+  assert.equal(local.comparison.reason,"no-common-ancestor");
+  assert.equal(local.documents[0].evidence[0].status,"unverified");
 });

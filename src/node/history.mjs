@@ -1,7 +1,7 @@
 import { report, display } from "./resource-impact.mjs";
 import fs from "node:fs";
 import {
-  OkfError,
+  ComparisonError, OkfError,
   compare,
   git,
   matches,
@@ -98,11 +98,11 @@ export function changedPaths(root, base, { requireHistory = false } = {}) {
       resolveCommit(root, base, run) || resolveCommit(root, `origin/${base}`, run);
     if (!ref) {
       const hint = requireHistory ? "" : "。実在するコミット SHA を --base で指定するか、--paths src/main.js のように変更パスを指定してください。";
-      throw new OkfError(`base ref を解決できませんでした: ${base}${hint}`);
+      throw new ComparisonError("unknown-ref", `base ref を解決できませんでした: ${base}${hint}`);
     }
     const [rc, mb] = run(root, "merge-base", ref, "HEAD");
     if (requireHistory && (rc || !mb.trim()))
-      throw new OkfError(`共通祖先を特定できませんでした（base: ${base}）`);
+      throw new ComparisonError("no-common-ancestor", `共通祖先を特定できませんでした（base: ${base}）`);
     // Classify the old and new paths independently, even across skipped layers.
     const relative = requireHistory ? [] : ["--relative"];
     const [diffRc, out] =
@@ -112,7 +112,7 @@ export function changedPaths(root, base, { requireHistory = false } = {}) {
     if (diffRc) throw new OkfError(`git diff に失敗しました（base: ${base}）`);
     paths.push(...out.split("\0").filter(Boolean).map(slash));
   } else if (requireHistory) {
-    throw new OkfError("外部ソースにコミットがありません");
+    throw new ComparisonError("no-head", "外部ソースにコミットがありません");
   } else {
     console.error(
       "[okf affected] コミットがまだないため、作業ツリーの変更のみを対象にします。",
@@ -131,6 +131,22 @@ export function changedPaths(root, base, { requireHistory = false } = {}) {
   return [...new Set([...paths, ...statusPaths(out, prefix)])].sort(compare);
 }
 export function cmdAffected(b, args, { failUncovered = false } = {}) {
+  try {
+    return affected(b, args, failUncovered);
+  } catch (error) {
+    if (!args.json || !(error instanceof OkfError)) throw error;
+    console.error(`エラー: ${error.message}`);
+    failure(b, args, error);
+    return 1;
+  }
+}
+
+function failure(b, args, error) {
+  const reason = error.reason ?? "comparison-failed";
+  console.log(JSON.stringify(report(b, args, new Map(), [], null, null, null, reason)));
+}
+
+function affected(b, args, failUncovered) {
   const source = args.source ?? null;
   if (args.includeWorkingTree && (source === null || args.base !== undefined))
     throw new OkfError("--include-working-tree は保存済み SHA を使う --source と併用してください");
@@ -140,12 +156,12 @@ export function cmdAffected(b, args, { failUncovered = false } = {}) {
     if (args.base === undefined) {
       try {
         const { base, head, paths } = compareSource(b, source, args.includeWorkingTree);
-        console.log(`ソース \`${source}\`: ${base} -> ${head}`);
+        if (!args.json) console.log(`ソース \`${source}\`: ${base} -> ${head}`);
         root = b.codeSourceRoot(source);
         saved = {base, head};
         changed = paths;
       } catch (error) {
-        throw new OkfError(`[okf affected] 差分未確認。${error.message}`);
+        throw new ComparisonError(error.reason ?? "comparison-failed", `[okf affected] 差分未確認。${error.message}`);
       }
     } else {
       if (!args.base) throw new OkfError("--base に比較対象を指定してください");
@@ -155,6 +171,7 @@ export function cmdAffected(b, args, { failUncovered = false } = {}) {
       } catch (error) {
         if (!(error instanceof OkfError)) throw error;
         console.error(`[okf affected] 警告: ソース \`${source}\` の差分未確認。${error.message}`);
+        if (args.json) failure(b, args, error);
         return 0;
       }
     }
@@ -181,7 +198,12 @@ export function cmdAffected(b, args, { failUncovered = false } = {}) {
     }
   }
   const uncovered = paths.filter((p) => !covered.has(p)).sort(compare);
-  display(report(b, args, mapping, uncovered, root, saved?.base, saved?.head), paths);
+  const result = report(b, args, mapping, uncovered, root, saved?.base, saved?.head);
+  if (args.json) {
+    console.log(JSON.stringify(result));
+    return 0;
+  }
+  display(result, paths);
   if (uncovered.length) {
     console.log("\n未カバー:");
     uncovered.forEach((p) => console.log(`  ${p}`));

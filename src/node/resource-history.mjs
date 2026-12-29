@@ -40,6 +40,7 @@ export function inventory(root, comparison) {
     return result;
   }
   const head = run(["rev-parse", "--verify", "HEAD^{commit}"], "no-head").trim();
+  if (comparison.head && comparison.head !== head) throw new Unavailable("head-changed");
   comparison.head = head;
   if (run(["rev-parse", "--is-shallow-repository"]).trim() !== "false") throw new Unavailable("shallow");
   if (!comparison.base) {
@@ -75,7 +76,7 @@ export function lookup(snapshot, name, explicit) {
   const stages = Object.keys(snapshot.stages).filter(k => snapshot.stages[k].has(name));
   const result = { before, current, stages };
   const parts = name.split("/");
-  if (parts.some((_, i) => snapshot.blocked.has(parts.slice(0, i + 1).join("/"))))
+  if (snapshot.blocked.size && parts.some((_, i) => snapshot.blocked.has(parts.slice(0, i + 1).join("/"))))
     return { ...result, status:"excluded", reason:"link-or-submodule" };
   if (current === "unavailable") return { ...result, status:"unavailable", reason:"stat-failed" };
   if ([before, current].includes("other")) return { ...result, status:"excluded", reason:"not-regular" };
