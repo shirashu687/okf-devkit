@@ -597,11 +597,11 @@ export class Bundle {
     if (validateCheckConfig) {
       for (const key of ["exclude", "reserved", "types", "statuses", "layers"]) {
         const value = this.cfg[key];
-        if (value != null && (!Array.isArray(value) || value.some(item => typeof item !== "string")))
+        if (!Array.isArray(value) || value.some(item => typeof item !== "string"))
           throw new OkfError("点検設定は文字列のリストで指定してください。");
       }
       for (const key of ["backlog", "log", "templates"]) {
-        if (this.cfg[key] != null && !isMap(this.cfg[key]))
+        if (!isMap(this.cfg[key]))
           throw new OkfError("点検設定はマップで指定してください。");
       }
     }

@@ -3854,3 +3854,48 @@ test("check JSON v1 reports malformed setting types at the owning stage", t => {
   assert.equal(run(root, ["check"], {runtime:"node"}).status, 0);
   assert.equal(run(root, ["check"], {runtime:"python"}).status, 1);
 });
+
+test("check JSON v1 stops at the owning stage for invalid settings across the pipeline", t => {
+  const root = temp(t);
+  git(root, "init", "-qb", "main");
+  put(root, "okf.yml", "bundle_root: docs\n");
+  put(root, "docs/index.md", "# Docs\n");
+  ok(run(root, ["index", "--write"]));
+
+  for (const [setting, stage, args] of [
+    ["layer_map: 1", "affected", ["--paths", "src/test.js"]],
+    ['layer_map: [{glob: "src/[z-a]", layer: shared}]', "affected", ["--paths", "src/test.js"]],
+    ['layer_map: [{glob: ["SECRET"], layer: shared}]', "affected", ["--paths", "src/test.js"]],
+    ["reserved: null", null, []],
+    ["statuses: null", null, []],
+    ["layers: null", null, []],
+    ["backlog: null", null, []],
+    ['backlog: {state_order: "SECRET"}', "lint", []],
+    ['layer_dirs: ["SECRET"]', "render", []],
+    ["stale: false", "stale", []],
+  ]) {
+    put(root, "okf.yml", "bundle_root: docs\n" + setting + "\n");
+    const before = snapshot(root);
+    const results = ["node", "python"].map(runtime => {
+      const result = run(root, ["check", "--format", "json", ...args], {runtime});
+      assert.equal(result.status, 1, result.stderr + result.stdout);
+      assert.equal(result.stderr, "");
+      assert.doesNotMatch(result.stdout, /SECRET|Traceback|TypeError/);
+      return JSON.parse(result.stdout);
+    });
+    assert.deepEqual(results[0], results[1]);
+    const report = results[0], code = (stage ?? "check").toUpperCase() + "_UNAVAILABLE";
+    assert.equal(report.status, "unavailable");
+    assert.equal(report.diagnostics[0].code, code);
+    const stages = ["affected", "lint", "render", "stale"];
+    if (stage) {
+      assert.deepEqual(report.checks[stage], {status:"unavailable", reason:code, result:null});
+      for (const name of stages.slice(0, stages.indexOf(stage)))
+        assert.equal(report.checks[name].status, name === "affected" ? "skipped" : "passed");
+    }
+    for (const name of stages.slice(stages.indexOf(stage) + 1))
+      assert.deepEqual(report.checks[name], {status:"skipped", reason:"PREVIOUS_STAGE_UNAVAILABLE", result:null});
+    assert.deepEqual(snapshot(root), before);
+    assert.equal(fs.existsSync(path.join(root,"_site")), false);
+  }
+});

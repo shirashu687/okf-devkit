@@ -7,6 +7,8 @@ import json
 import re
 
 from ..config import Bundle
+from ..code_sources import split_code_glob
+from ..fsutil import path_matches
 from ..errors import OkfError
 from ..resource_impact import external_guidance
 from .affected import cmd_affected
@@ -83,6 +85,44 @@ def print_check_json(result):
     print(json.dumps(result, ensure_ascii=False))
 
 
+def _validate_stage_config(bundle, name):
+    """Validate types only when the owning stage runs."""
+    if name == "affected":
+        rules = bundle.cfg.get("layer_map")
+        if rules is None:
+            rules = []
+        if not isinstance(rules, list) or any(
+            not isinstance(rule, dict) or not isinstance(rule.get("glob"), str)
+            or not isinstance(rule.get("layer"), str) for rule in rules
+        ):
+            raise OkfError("layer_map は glob と layer のリストで指定してください。")
+        for rule in rules:
+            _, pattern = split_code_glob(rule["glob"])
+            if pattern is not None:
+                path_matches("", pattern)
+    elif name == "lint":
+        for key in ("states", "state_order", "priorities", "efforts"):
+            items = bundle.backlog_cfg.get(key)
+            if not isinstance(items, list) or any(not isinstance(item, str) for item in items):
+                raise OkfError("Backlog の語彙は文字列のリストで指定してください。")
+    elif name == "render":
+        dirs = bundle.cfg.get("layer_dirs")
+        if dirs is None:
+            dirs = {}
+        if not isinstance(dirs, dict) or any(not isinstance(value, str) for value in dirs.values()):
+            raise OkfError("layer_dirs は文字列のマップで指定してください。")
+    elif name == "stale":
+        config = bundle.cfg.get("stale")
+        if config is None:
+            config = {}
+        if not isinstance(config, dict):
+            raise OkfError("鮮度設定はマップで指定してください。")
+        days = config.get("draft_days", 30)
+        if (type(days) not in (int, float) or not -9007199254740991 <= days <= 9007199254740991
+                or int(days) != days):
+            raise OkfError("draft_days は整数で指定してください。")
+
+
 def _check_json(bundle, args):
     checks, diagnostics = _skipped_stages(), []
     exit_code, current = 0, "affected"
@@ -90,6 +130,7 @@ def _check_json(bundle, args):
     try:
         _validate_comparison(args)
         if args.base or args.paths:
+            _validate_stage_config(bundle, current)
             comparison_args = Namespace(base=args.base, paths=args.paths, format="json",
                                         source=None, include_working_tree=False)
             exit_code |= cmd_affected(bundle, comparison_args, fail_uncovered=True, collect=results.append)
@@ -97,9 +138,7 @@ def _check_json(bundle, args):
             comparison = result["comparison"]["status"]
             if comparison == "unresolved":
                 checks["affected"] = _stage("unavailable", "AFFECTED_UNAVAILABLE", result)
-                diagnostics.append(_unavailable("AFFECTED_UNAVAILABLE"))
-                print_check_json(dict(schema_version=1, status="unavailable", checks=checks, diagnostics=diagnostics))
-                return 1
+                raise OkfError("比較を完了できませんでした。")
             if comparison == "partial":
                 checks["affected"] = _stage("needs_review", "PARTIAL_COMPARISON", result)
             elif exit_code:
@@ -110,12 +149,14 @@ def _check_json(bundle, args):
             checks["affected"] = _stage("skipped", "NO_COMPARISON_REQUESTED")
 
         current = "lint"
+        _validate_stage_config(bundle, current)
         exit_code |= cmd_lint(bundle, Namespace(project=True, strict=True, format="json"), collect=results.append)
         lint = results.pop()
         checks["lint"] = (_stage("passed", result=lint) if lint["status"] == "passed"
                           else _stage("needs_review", "LINT_FINDINGS", lint))
 
         current = "render"
+        _validate_stage_config(bundle, current)
         exit_code |= cmd_render(bundle, Namespace(check=True, output=None, hook=False),
                                 fail_warnings=True, collect=results.append)
         render = results.pop()
@@ -123,24 +164,16 @@ def _check_json(bundle, args):
                             else _stage("passed", result=render))
 
         current = "stale"
-        config = bundle.cfg.get("stale")
-        if config is None:
-            config = {}
-        if not isinstance(config, dict):
-            raise OkfError("鮮度設定はマップで指定してください。")
-        days = config.get("draft_days", 30)
-        if (type(days) not in (int, float) or not -9007199254740991 <= days <= 9007199254740991
-                or int(days) != days):
-            raise OkfError("draft_days は整数で指定してください。")
+        _validate_stage_config(bundle, current)
         findings = run_stale(bundle)
         pending = sum(_needs_freshness_review(item) for item in findings)
         stale = dict(pending=pending, notices=len(findings) - pending)
         checks["stale"] = (_stage("needs_review", "STALE_FINDINGS", stale) if pending
                            else _stage("passed", result=stale))
         exit_code |= int(bool(pending))
-    except (OkfError, OSError, ValueError, re.error):
+    except (OkfError, OSError, ValueError, re.error, TypeError, AttributeError):
         code = current.upper() + "_UNAVAILABLE"
-        checks[current] = _stage("unavailable", code)
+        checks[current] = _stage("unavailable", code, checks[current]["result"])
         diagnostics.append(_unavailable(code))
         exit_code = 1
     status = ("unavailable" if diagnostics else

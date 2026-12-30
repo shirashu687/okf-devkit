@@ -1,5 +1,5 @@
 import { externalGuidance } from "./resource-impact.mjs";
-import { isMap, OkfError } from "./core.mjs";
+import { isMap, matches, OkfError, splitCodeGlob } from "./core.mjs";
 import { cmdAffected } from "./history.mjs";
 import { cmdLint, runStale } from "./checks.mjs";
 import { cmdRender } from "./renderer.mjs";
@@ -57,12 +57,41 @@ const unavailable = code => ({code, severity: "error", message: "点検を完了
 export const checkUnavailable = () => ({schema_version: 1, status: "unavailable",
   checks: skippedStages(), diagnostics: [unavailable("CHECK_UNAVAILABLE")]});
 
+// Check shapes only when their owning stage runs.
+function validateStageConfig(b, name) {
+  if (name === "affected") {
+    const rules = b.cfg.layer_map ?? [];
+    if (!Array.isArray(rules) || rules.some(rule => !isMap(rule) ||
+        typeof rule.glob !== "string" || typeof rule.layer !== "string"))
+      throw new OkfError("layer_map は glob と layer のリストで指定してください。");
+    for (const rule of rules) {
+      const [, pattern] = splitCodeGlob(rule.glob);
+      if (pattern !== null) matches("", pattern, {unicode: true});
+    }
+  } else if (name === "lint") {
+    for (const key of ["states", "state_order", "priorities", "efforts"]) {
+      const list = b.backlog[key];
+      if (!Array.isArray(list) || list.some(item => typeof item !== "string"))
+        throw new OkfError("Backlog の語彙は文字列のリストで指定してください。");
+    }
+  } else if (name === "render") {
+    const dirs = b.cfg.layer_dirs ?? {};
+    if (!isMap(dirs) || Object.values(dirs).some(value => typeof value !== "string"))
+      throw new OkfError("layer_dirs は文字列のマップで指定してください。");
+  } else if (name === "stale") {
+    const config = b.cfg.stale ?? {};
+    if (!isMap(config) || !Number.isSafeInteger(Object.hasOwn(config, "draft_days") ? config.draft_days : 30))
+      throw new OkfError("鮮度設定はマップ、draft_days は整数で指定してください。");
+  }
+}
+
 async function checkJson(b, args) {
   const checks = skippedStages(), diagnostics = [];
   let exit = 0, current = "affected";
   try {
     validateComparison(args);
     if (args.base || args.paths) {
+      validateStageConfig(b, current);
       let result;
       exit |= cmdAffected(b, args, {failUncovered: true, collect: value => { result = value; }});
       const status = result.comparison.status;
@@ -70,29 +99,26 @@ async function checkJson(b, args) {
         : status === "partial" ? stage("needs_review", "PARTIAL_COMPARISON", result)
         : exit ? stage("needs_review", "UNCOVERED_PATHS", result) : stage("passed", null, result);
       if (status === "unresolved") {
-        diagnostics.push(unavailable("AFFECTED_UNAVAILABLE"));
-        console.log(JSON.stringify({schema_version: 1, status: "unavailable", checks, diagnostics}));
-        return 1;
+        throw new OkfError("比較を完了できませんでした。");
       }
     } else checks.affected = stage("skipped", "NO_COMPARISON_REQUESTED");
 
     current = "lint";
+    validateStageConfig(b, current);
     let lint;
     exit |= cmdLint(b, {project: true, strict: true, format: "json"}, value => { lint = value; });
     checks.lint = lint.status === "passed" ? stage("passed", null, lint)
       : stage("needs_review", "LINT_FINDINGS", lint);
 
     current = "render";
+    validateStageConfig(b, current);
     let render;
     exit |= await cmdRender(b, {check: true, failWarnings: true}, undefined, value => { render = value; });
     checks.render = render.warnings ? stage("needs_review", "RENDER_WARNINGS", render)
       : stage("passed", null, render);
 
     current = "stale";
-    const config = b.cfg.stale ?? {};
-    const days = Object.hasOwn(config, "draft_days") ? config.draft_days : 30;
-    if (!isMap(config) || !Number.isSafeInteger(days))
-      throw new OkfError("鮮度設定はマップ、draft_days は整数で指定してください。");
+    validateStageConfig(b, current);
     const findings = runStale(b);
     const pending = findings.filter(needsFreshnessReview).length;
     const stale = {pending, notices: findings.length - pending};
@@ -100,7 +126,7 @@ async function checkJson(b, args) {
     exit |= Number(pending > 0);
   } catch {
     const code = `${current.toUpperCase()}_UNAVAILABLE`;
-    checks[current] = stage("unavailable", code);
+    checks[current] = stage("unavailable", code, checks[current].result);
     diagnostics.push(unavailable(code));
     exit = 1;
   }

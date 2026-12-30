@@ -111,6 +111,12 @@ def main(argv: list[str] | None = None) -> int:
             "sync": cmd_sync,
         }
         return handlers[args.command](bundle, args)
+    except (TypeError, AttributeError):
+        if args.command != "check" or args.format != "json":
+            raise
+        from .commands.check import print_check_json, check_unavailable
+        print_check_json(check_unavailable())
+        return 1
     except (OkfError, OSError, ValueError) as exc:
         if args.command == "check" and args.format == "json":
             from .commands.check import print_check_json, check_unavailable

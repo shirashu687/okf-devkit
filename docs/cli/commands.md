@@ -139,7 +139,7 @@ Node.js と Python の `check --format json` は読み取り専用で、実行�
 | render | `warnings` は警告件数。警告ありは needs_review / RENDER_WARNINGS |
 | stale | `pending` は警告と外部履歴未確認、`notices` はその他の通知の件数。要確認ありは needs_review / STALE_FINDINGS |
 
-実行エラーが起きた工程は unavailable / `<工程名>_UNAVAILABLE`。その後の工程は skipped / PREVIOUS_STAGE_UNAVAILABLE。設定読込等で開始できなければ全工程を skipped とし、全体の診断は CHECK_UNAVAILABLE。 JSON モードでは、`exclude` などの設定型が不正で読み込みを完了できない場合もこれに含む。`stale` はマップ、`draft_days` は安全に表現できる整数として検査し、不正なら鮮度工程を STALE_UNAVAILABLE とする。全体の `status` は unavailable を優先し、次に needs_review、その他は passed。
+実行エラーが起きた工程は unavailable / `<工程名>_UNAVAILABLE`。その後の工程は skipped / PREVIOUS_STAGE_UNAVAILABLE。設定読込等で開始できなければ全工程を skipped とし、全体の診断は CHECK_UNAVAILABLE。 JSON モードでは、`exclude`・`reserved` などの起動時設定が所定のリストまたはマップでなければ、null も含めこれに該当する。差分を指定したときは `layer_map` のルールを affected 工程で、Backlog 語彙の型は lint 工程で、`layer_dirs` の型は描画工程で検証する。`stale` はマップ、`draft_days` は安全に表現できる整数として検査し、不正なら鮮度工程を STALE_UNAVAILABLE とする。全体の `status` は unavailable を優先し、次に needs_review、その他は passed。
 
 有効な入力での終了値は従来の判定を維持する。未カバー、lint の指摘、描画警告、鮮度の要確認、実行不能は終了1。部分比較だけで終了1にはならない。自動化では終了値と全体・工程状態の両方を読み、比較が未指定、部分、不能であれば必要な調査を保留する。描画と鮮度は件数だけを返し、本文・URL・生エラーを含む詳細は返さない。共有前に結果の相対パスや ref の公開可否を確認する。
 

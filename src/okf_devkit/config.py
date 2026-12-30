@@ -121,12 +121,11 @@ class Bundle:
         if validate_check_config:
             for key in ("exclude", "reserved", "types", "statuses", "layers"):
                 value = cfg.get(key)
-                if value is not None and (not isinstance(value, list) or
-                                          any(not isinstance(item, str) for item in value)):
+                if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
                     raise OkfError("点検設定は文字列のリストで指定してください。")
             for key in ("backlog", "log", "templates"):
                 value = cfg.get(key)
-                if value is not None and not isinstance(value, dict):
+                if not isinstance(value, dict):
                     raise OkfError("点検設定はマップで指定してください。")
         self.builtin_templates = {
             name: Path(rel).name for name, rel in defaults.get("templates", {}).items()
