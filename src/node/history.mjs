@@ -1,3 +1,4 @@
+import { asV1 } from "./affected-v1.mjs";
 import { report, display } from "./resource-impact.mjs";
 import fs from "node:fs";
 import {
@@ -89,31 +90,35 @@ export function statusPaths(out, prefix = "") {
   // Porcelain paths are worktree-relative. Scope both sides of every move.
   return paths.filter((p) => p.startsWith(prefix)).map((p) => slash(p.slice(prefix.length)));
 }
-export function changedPaths(root, base, { requireHistory = false } = {}) {
+export function changedPaths(root, base, { requireHistory = false, facts = null } = {}) {
   const run = requireHistory ? sourceGit : git;
   requireGit(root, run);
   const paths = [];
-  if (hasCommits(root, run)) {
+  const head = facts ? resolveCommit(root, "HEAD", run) : "HEAD";
+  if (facts) facts.head_sha = head;
+  if (facts ? head : hasCommits(root, run)) {
     const ref =
       resolveCommit(root, base, run) || resolveCommit(root, `origin/${base}`, run);
+    if (facts) facts.base_sha = ref;
     if (!ref) {
       const hint = requireHistory ? "" : "。実在するコミット SHA を --base で指定するか、--paths src/main.js のように変更パスを指定してください。";
       throw new ComparisonError("unknown-ref", `base ref を解決できませんでした: ${base}${hint}`);
     }
-    const [rc, mb] = run(root, "merge-base", ref, "HEAD");
+    const [rc, mb] = run(root, "merge-base", ref, head);
+    if (facts) facts.merge_base_sha = rc ? null : mb.trim() || null;
     if (requireHistory && (rc || !mb.trim()))
       throw new ComparisonError("no-common-ancestor", `共通祖先を特定できませんでした（base: ${base}）`);
     // Classify the old and new paths independently, even across skipped layers.
     const relative = requireHistory ? [] : ["--relative"];
     const [diffRc, out] =
-      rc === 0
-        ? run(root, "diff", "--name-only", "-z", "--no-renames", ...relative, mb.trim(), "HEAD")
+      rc === 0 && mb.trim()
+        ? run(root, "diff", "--name-only", "-z", "--no-renames", ...relative, mb.trim(), head)
         : run(root, "diff", "--name-only", "-z", "--no-renames", ...relative, ref);
     if (diffRc) throw new OkfError(`git diff に失敗しました（base: ${base}）`);
     paths.push(...out.split("\0").filter(Boolean).map(slash));
   } else if (requireHistory) {
     throw new ComparisonError("no-head", "外部ソースにコミットがありません");
-  } else {
+  } else if (!facts) {
     console.error(
       "[okf affected] コミットがまだないため、作業ツリーの変更のみを対象にします。",
     );
@@ -131,9 +136,14 @@ export function changedPaths(root, base, { requireHistory = false } = {}) {
   return [...new Set([...paths, ...statusPaths(out, prefix)])].sort(compare);
 }
 export function cmdAffected(b, args, { failUncovered = false } = {}) {
+  const facts = args.format === "json" ? {} : null;
   try {
-    return affected(b, args, failUncovered);
+    return affected(b, args, failUncovered, facts);
   } catch (error) {
+    if (facts && error instanceof OkfError) {
+      failure(b, args, error, facts);
+      return 1;
+    }
     if (!args.json || !(error instanceof OkfError)) throw error;
     console.error(`エラー: ${error.message}`);
     failure(b, args, error);
@@ -141,12 +151,13 @@ export function cmdAffected(b, args, { failUncovered = false } = {}) {
   }
 }
 
-function failure(b, args, error) {
+function failure(b, args, error, facts = null, warning = false) {
   const reason = error.reason ?? "comparison-failed";
-  console.log(JSON.stringify(report(b, args, new Map(), [], null, null, null, reason)));
+  const result = report(b, args, new Map(), [], null, null, null, reason);
+  console.log(JSON.stringify(facts ? asV1(args, facts, {result, failure:reason, warning}) : result));
 }
 
-function affected(b, args, failUncovered) {
+function affected(b, args, failUncovered, facts) {
   const source = args.source ?? null;
   if (args.includeWorkingTree && (source === null || args.base !== undefined))
     throw new OkfError("--include-working-tree は保存済み SHA を使う --source と併用してください");
@@ -155,8 +166,8 @@ function affected(b, args, failUncovered) {
     if (args.paths) throw new OkfError("--source と --paths は併用できません");
     if (args.base === undefined) {
       try {
-        const { base, head, paths } = compareSource(b, source, args.includeWorkingTree);
-        if (!args.json) console.log(`ソース \`${source}\`: ${base} -> ${head}`);
+        const { base, head, paths } = compareSource(b, source, args.includeWorkingTree, facts);
+        if (!args.json && !facts) console.log(`ソース \`${source}\`: ${base} -> ${head}`);
         root = b.codeSourceRoot(source);
         saved = {base, head};
         changed = paths;
@@ -167,9 +178,13 @@ function affected(b, args, failUncovered) {
       if (!args.base) throw new OkfError("--base に比較対象を指定してください");
       try {
         root = b.codeSourceRoot(source);
-        changed = changedPaths(root, args.base, { requireHistory: true });
+        changed = changedPaths(root, args.base, { requireHistory: true, facts });
       } catch (error) {
         if (!(error instanceof OkfError)) throw error;
+        if (facts) {
+          failure(b, args, error, facts, true);
+          return 0;
+        }
         console.error(`[okf affected] 警告: ソース \`${source}\` の差分未確認。${error.message}`);
         if (args.json) failure(b, args, error);
         return 0;
@@ -178,29 +193,42 @@ function affected(b, args, failUncovered) {
   } else {
     if (args.paths?.some((file) => slash(file).endsWith("/")))
       throw new OkfError("--paths にはディレクトリではなくファイルのパスを指定してください");
-    changed = args.paths || changedPaths(b.repo, args.base || "main");
+    changed = args.paths || changedPaths(b.repo, args.base || "main", {facts});
   }
+  const excluded = [], patterns = new Map();
   const paths = source !== null && args.base === undefined
     ? changed
-    : changed.map(slash).filter((p) => !p.endsWith("/") && (source !== null || layerOf(b, p) !== null));
+    : changed.map(slash).filter(p => {
+        if (p.endsWith("/")) return false;
+        if (source !== null || layerOf(b, p) !== null) return true;
+        excluded.push(p);
+        return false;
+      });
   const mapping = new Map(),
     covered = new Set();
   for (const doc of paths.length ? b.docs() : []) {
-    const globs = doc.globs.map(splitCodeGlob)
-      .filter(([name, pattern]) => name === source && pattern)
-      .map(([, pattern]) => pattern.replace(/^\//, ""));
-    const hits = paths.filter((p) =>
-      globs.some((pattern) => matches(p, pattern)),
-    );
+    const globs = doc.globs.map(raw => [raw, ...splitCodeGlob(raw)])
+      .filter(([, name, pattern]) => name === source && pattern);
+    const hits = [], byPath = new Map();
+    for (const p of paths) {
+      for (const [raw, , pattern] of globs) {
+        if (!matches(p, pattern.replace(/^\//, ""))) continue;
+        hits.push(p);
+        if (!facts) break;
+        if (!byPath.has(p)) byPath.set(p, new Set());
+        byPath.get(p).add(raw);
+      }
+    }
+    if (byPath.size) patterns.set(doc.repoRel, byPath);
     if (hits.length) {
       mapping.set(doc.repoRel, [...new Set(hits)].sort(compare));
       hits.forEach((p) => covered.add(p));
     }
   }
   const uncovered = paths.filter((p) => !covered.has(p)).sort(compare);
-  const result = report(b, args, mapping, uncovered, root, saved?.base, saved?.head);
-  if (args.json) {
-    console.log(JSON.stringify(result));
+  const result = report(b, args, mapping, uncovered, root, saved?.base ?? facts?.merge_base_sha, saved?.head ?? facts?.head_sha);
+  if (args.json || facts) {
+    console.log(JSON.stringify(facts ? asV1(args, facts, {result, patterns, excluded}) : result));
     return 0;
   }
   display(result, paths);

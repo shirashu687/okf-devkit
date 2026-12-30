@@ -70,12 +70,16 @@ def _require_baseline(root: Path, source: str, sha: str, run: gitutil.GitRunner)
         raise OkfError(f"ソース `{source}` の反映済み SHA をコミットに解決できません: {sha}")
 
 
-def compare_source(bundle: Bundle, source: str, *, include_working_tree: bool) -> tuple[str, str, list[str]]:
+def compare_source(bundle: Bundle, source: str, *, include_working_tree: bool, facts: dict | None = None) -> tuple[str, str, list[str]]:
     try:
         root = bundle.code_sources.root(source)
         run = partial(gitutil.source_git, root, snapshot=True)
         head = gitutil.resolve_commit(root, "HEAD", runner=run)
+        if facts is not None:
+            facts["head_sha"] = head
         base = _read_state(_state_file(bundle.repo_root)).get(source)
+        if facts is not None:
+            facts["base_sha"] = base
         if base is None:
             raise ComparisonError("no-baseline",
                 f"ソース `{source}` の反映済み SHA は未登録です。"
@@ -84,7 +88,12 @@ def compare_source(bundle: Bundle, source: str, *, include_working_tree: bool) -
             )
         if head is None:
             raise ComparisonError("no-head", f"ソース `{source}` の HEAD をコミットに解決できません")
-        _require_baseline(root, source, base, run)
+        try:
+            _require_baseline(root, source, base, run)
+        except OkfError as exc:
+            if facts is not None:
+                raise ComparisonError("invalid-baseline", str(exc)) from exc
+            raise
 
         diff = ("diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z")
         rc, out = run(*diff, base, head, "--")

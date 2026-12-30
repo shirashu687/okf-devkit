@@ -467,7 +467,7 @@ def collect_commits(root: Path, rev_range: str | None, exclude: str | None = Non
     return commits
 
 
-def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, require_history: bool = False) -> list[str]:
+def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, require_history: bool = False, facts: dict | None = None) -> list[str]:
     """base からの変更パス。未コミットの作業ツリー変更も含める。
 
     base は `<base>` → `origin/<base>` の順に解決し、HEAD との merge-base で
@@ -479,13 +479,18 @@ def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, req
         raise OkfError("git リポジトリが見つかりません。リポジトリ内で実行してください。")
 
     paths: set[str] = set()
-    if has_commits(root, runner=run):
-        if require_history:
+    head = resolve_commit(root, "HEAD", runner=run) if facts is not None else "HEAD"
+    if facts is not None:
+        facts["head_sha"] = head
+    if (head if facts is not None else has_commits(root, runner=run)):
+        if facts is not None or require_history:
             ref = None if base.startswith("-") else (
                 resolve_commit(root, base, runner=run) or resolve_commit(root, f"origin/{base}", runner=run)
             )
         else:
             ref = resolve_ref(root, base, runner=run)
+        if facts is not None:
+            facts["base_sha"] = ref
         if ref is None:
             if require_history:
                 raise ComparisonError("unknown-ref", f"base ref を解決できませんでした: {base}")
@@ -493,12 +498,14 @@ def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, req
                 f"base ref を解決できませんでした: {base}"
                 "。実在するコミット SHA を --base で指定するか、--paths src/main.js のように変更パスを指定してください。"
             )
-        code, out = run("merge-base", ref, "HEAD")
+        code, out = run("merge-base", ref, head)
         merge_base = out.strip() if code == 0 else ""
+        if facts is not None:
+            facts["merge_base_sha"] = merge_base or None
         relative = [] if require_history else ["--relative"]
         if merge_base:
             # 移動元・移動先を個別に層判定するため、削除と追加に分ける。
-            code, out = run("diff", "--name-only", "-z", "--no-renames", *relative, merge_base, "HEAD")
+            code, out = run("diff", "--name-only", "-z", "--no-renames", *relative, merge_base, head)
         elif require_history:
             raise ComparisonError("no-common-ancestor", f"共通祖先を特定できませんでした（base: {base}）")
         else:
@@ -509,7 +516,7 @@ def changed_paths(root: Path, base: str, *, runner: GitRunner | None = None, req
         paths.update(p.replace("\\", "/") for p in out.split("\0") if p)
     elif require_history:
         raise ComparisonError("no-head", "外部ソースにコミットがありません")
-    else:
+    elif facts is None:
         print("[okf affected] コミットがまだないため、作業ツリーの変更のみを対象にします。",
               file=sys.stderr)
 

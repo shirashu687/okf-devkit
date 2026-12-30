@@ -3407,3 +3407,133 @@ test("resource impact uses sparse checkout index for unpopulated regular files",
   assert.ok(inspect("HEAD").every(e => e.current === "file" && e.status === "unchanged"));
   assert.equal(fs.existsSync(path.join(app, "lib")), false);
 });
+
+function affectedV1(root, args, status = 0) {
+  const pair = ["node", "python"].map(runtime => {
+    const r = run(root, ["affected", "--format", "json", ...args], {runtime});
+    assert.equal(r.status, status, r.stderr + r.stdout);
+    assert.equal(r.stderr, "");
+    assert.doesNotMatch(r.stdout, /PRIVATE|https?:|git@|fatal:|diff --git/);
+    const data = JSON.parse(r.stdout);
+    assert.equal(data.schema_version, 1);
+    for (const diagnostic of data.diagnostics) {
+      assert.ok(diagnostic.message);
+      delete diagnostic.message;
+    }
+    return data;
+  });
+  assert.deepEqual(...pair);
+  return pair[0];
+}
+
+test("affected v1 paths, every pattern, exclusions and private inputs without Git", t => {
+  const root = temp(t);
+  put(root, "okf.yml", 'bundle_root: docs\nlayer_map:\n  - {glob: "dist/**", layer: skip}\n  - {glob: "**", layer: api}\n');
+  for (const name of ["b", "a"])
+    put(root, "docs/"+name+".md", document('verified: []\n', "PRIVATE")
+      .replace("[src/**]", '["src/**", "src/*.js", "src/**"]'));
+  const before = snapshot(root, ".");
+  const file = "src/第 1,2.js";
+  const args = ["--paths", file, "dist/x", "lib/q", file, "lib/q", "dist/x"];
+  const data = affectedV1(root, args);
+  assert.deepEqual(data.documents, ["docs/a.md", "docs/b.md"].map(path =>
+    ({path, matches:[{path:file, patterns:["src/**","src/*.js"]}]})));
+  assert.deepEqual(data.uncovered_paths, ["lib/q"]);
+  assert.deepEqual(data.excluded_paths, ["dist/x"]);
+  assert.equal(data.comparison.head_sha, null);
+  assert.equal(data.comparison.status, "resolved");
+  const hidden = affectedV1(root, ["--paths", "/PRIVATE", "C:\\PRIVATE", "git@host:PRIVATE", "host:PRIVATE", "https://host/PRIVATE"]);
+  assert.equal(hidden.comparison.status, "partial");
+  assert.deepEqual(hidden.uncovered_paths, []);
+  for (const runtime of ["node","python"]) {
+    const text = ok(run(root, ["affected", ...args], {runtime}));
+    assert.equal(ok(run(root, ["affected", ...args, "--format", "text"], {runtime})), text);
+    assert.equal(run(root, ["check", "--format", "json"], {runtime}).status, 2);
+  }
+  assert.deepEqual(snapshot(root, "."), before);
+});
+
+test("affected v1 pins local comparisons and retains source-only and combined evidence", t => {
+  const root = temp(t);
+  git(root, "init", "-qb", "main");
+  put(root, "okf.yml", "bundle_root: docs\n");
+  put(root, "docs/index.md", '---\nokf_version: "0.3"\n---\n# Docs\n');
+  resources(root, ["ref.csv", "https://host/PRIVATE"]);
+  put(root, "docs/both.md", document("sources: [{resource: ref.csv}, {resource: ref.csv}]\n"));
+  put(root, "docs/ref.csv", "a");
+  put(root, "src/old", "PRIVATE");
+  assert.equal(affectedV1(root, []).comparison.status, "partial");
+  git(root, "add", "."); git(root, "commit", "-qm", "base");
+  const base = git(root,"rev-parse","HEAD");
+  const zero = affectedV1(root, []);
+  assert.deepEqual(zero.comparison, {mode:"base",base_ref:"main",base_sha:base,head_sha:base,
+    merge_base_sha:base,include_working_tree:true,status:"resolved"});
+  assert.deepEqual(zero.documents, []);
+  git(root, "mv", "src/old", "src/new");
+  put(root, "docs/ref.csv", "PRIVATE");
+  git(root, "commit", "-qam", "move");
+  const next = git(root,"rev-parse","HEAD");
+  put(root, "src/staged", "staged"); git(root, "add", "src");
+  put(root, "src/new", "unstaged"); put(root, "src/untracked", "untracked");
+  const args = ["--base", base];
+  const before = git(root,"status","--porcelain");
+  const result = affectedV1(root, args);
+  const legacy = impactJson(root, args);
+  assert.deepEqual(result.documents.map(d => d.path), ["docs/both.md","docs/ref.md"]);
+  assert.deepEqual(result.documents[0].matches.map(m => m.path), ["src/new","src/old","src/staged","src/untracked"]);
+  assert.deepEqual(result.documents[1].matches, []);
+  for (const [i, doc] of result.documents.entries())
+    assert.deepEqual(doc.sources, legacy.documents[i].evidence.filter(e => e.kind === "source"));
+  assert.equal(git(root,"status","--porcelain"), before);
+  git(root, "checkout", "-qb", "other", base, "-f");
+  const ahead = affectedV1(root, ["--base","main"]);
+  assert.equal(ahead.comparison.status,"partial");
+  assert.deepEqual(ahead.diagnostics, [{code:"BASE_AHEAD_OF_HEAD",severity:"warning"}]);
+  git(root,"commit","--allow-empty","-qm","branch");
+  const head = git(root,"rev-parse","HEAD");
+  assert.deepEqual(affectedV1(root, []).comparison, {mode:"base",base_ref:"main",base_sha:next,
+    merge_base_sha:base,head_sha:head,include_working_tree:true,status:"resolved"});
+  const unrelated = git(root,"commit-tree","HEAD^{tree}","-m","disjoint");
+  assert.equal(affectedV1(root, ["--base",unrelated]).comparison.status,"partial");
+  assert.equal(affectedV1(root, ["--base","https://host/PRIVATE"],1).comparison.status,"unresolved");
+});
+
+test("affected v1 external saved SHA compares directly and explicit failures still exit zero", t => {
+  const root = temp(t), app = temp(t);
+  put(root,"okf.yml",YAML.stringify({bundle_root:"docs",code_sources:[
+    {name:"app",path:app},{name:"missing",path:"PRIVATE"}]}));
+  put(root,"docs/app.md",document().replace("[src/**]", '["app:docs/**"]'));
+  git(app,"init","-qb","main");
+  put(app,"docs/code","a"); git(app,"add","."); git(app,"commit","-qm","base");
+  const first = git(app,"rev-parse","HEAD");
+  put(app,"docs/code","PRIVATE"); git(app,"commit","-qam","second");
+  const saved = git(app,"rev-parse","HEAD");
+  git(app,"checkout","-q",first);
+  const args = ["--source","app"];
+  assert.equal(affectedV1(root,args,1).comparison.status,"unresolved");
+  const state = sha => put(root,".okf/source-sync.json",JSON.stringify({version:1,sources:{app:sha}}));
+  state("1".repeat(40));
+  assert.equal(affectedV1(root,args,1).diagnostics[0].code,"BASELINE_UNAVAILABLE");
+  state(saved); put(app,"docs/untracked","PRIVATE");
+  const before = snapshot(root,".");
+  const direct = affectedV1(root,args);
+  assert.deepEqual(direct.comparison,{mode:"synced",base_ref:null,base_sha:saved,head_sha:first,
+    merge_base_sha:null,include_working_tree:false,status:"resolved"});
+  assert.equal(direct.source,"app");
+  assert.deepEqual(direct.documents[0].matches,[{path:"docs/code",patterns:["app:docs/**"]}]);
+  const working = affectedV1(root,[...args,"--include-working-tree"]);
+  assert.equal(working.comparison.include_working_tree,true);
+  assert.equal(working.documents[0].matches.length,2);
+  const explicit = affectedV1(root,[...args,"--base","main"]);
+  assert.equal(explicit.comparison.status,"partial");
+  assert.equal(explicit.comparison.merge_base_sha,first);
+  assert.deepEqual(explicit.documents[0].matches,[{path:"docs/untracked",patterns:["app:docs/**"]}]);
+  const unrelated = git(app,"commit-tree","HEAD^{tree}","-m","disjoint");
+  for (const [name,ref,code] of [["unknown","main","SOURCE_NOT_REGISTERED"],["missing","main","SOURCE_UNAVAILABLE"],
+    ["app","bad","BASE_NOT_FOUND"],["app",unrelated,"MERGE_BASE_UNAVAILABLE"]]) {
+    const failed = affectedV1(root,["--source",name,"--base",ref]);
+    assert.equal(failed.comparison.status,"unresolved");
+    assert.deepEqual(failed.diagnostics,[{code,severity:"warning"}]);
+  }
+  assert.deepEqual(snapshot(root,"."),before);
+});

@@ -105,7 +105,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_affected.add_argument("--base", help="比較対象のコミット SHA またはブランチ（ローカルの既定: main）")
     p_affected.add_argument("--source", help="比較する外部ソース名（--base 省略時は保存済み SHA を使う）")
     p_affected.add_argument("--paths", nargs="+", help="変更パスを直接指定する")
-    p_affected.add_argument("--json", action="store_true", help="比較範囲・根拠・未カバーを JSON で出力")
+    output = p_affected.add_mutually_exclusive_group()
+    output.add_argument("--format", choices=("text", "json"), help="出力形式: text / json (v1)")
+    output.add_argument("--json", action="store_true", help="比較範囲・根拠・未カバーを JSON で出力")
     p_affected.add_argument("--include-working-tree", action="store_true", help="保存済み SHA との比較に未コミット変更を含める")
 
     p_mark_synced = sub.add_parser("mark-synced", help="外部ソースの反映済み SHA を記録する")

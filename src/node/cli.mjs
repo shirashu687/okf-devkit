@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { asV1 } from "./affected-v1.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -32,7 +33,7 @@ const commands = {
   log: "write! source range layer dry-run!",
   lint: "strict! project! baseline write-baseline",
   stale: "format baseline write-baseline",
-  affected: "base source paths+ include-working-tree! json!",
+  affected: "base source paths+ include-working-tree! json! format",
   "mark-synced": "",
   new: "title layer type dir slug priority effort code-globs+ index!",
   doctor: "",
@@ -127,6 +128,7 @@ const helpPages = {
       ["--base BASE", "比較対象のコミット SHA またはブランチ（ローカルの既定: main）", false],
       ["--source SOURCE", "比較する外部ソース名（--base 省略時は保存済み SHA を使う）", false],
       ["--paths PATHS ...", "変更パスを直接指定する", false],
+      ["--format {text,json}", "出力形式: text / json (v1)", false],
       ["--json", "比較範囲・根拠・未カバーを JSON で出力", false],
       ["--include-working-tree", "保存済み SHA との比較に未コミット変更を含める", false],
     ],
@@ -387,6 +389,8 @@ function parse(argv) {
           ? values
           : values[0];
   }
+  if (args.command === "affected" && args.json && args.format !== undefined)
+    throw new OkfError("--format と --json は併用できません");
   args.format ??= "text";
   if (args.baseline !== undefined && args.writeBaseline !== undefined)
     throw new OkfError("--baseline と --write-baseline は同時に指定できません");
@@ -611,6 +615,10 @@ export async function main(argv = process.argv.slice(2)) {
       sync: cmdSync,
     }[args.command](b, args);
   } catch (e) {
+    if (args.command === "affected" && args.format === "json") {
+      console.log(JSON.stringify(asV1(args, {}, {failure:"configuration"})));
+      return 1;
+    }
     console.error(`エラー: ${e.message}`);
     if (args.command === "affected" && args.json)
       console.log(JSON.stringify({comparison:{comparable:false, reason:"configuration"}, documents:[], uncovered:[]}));
