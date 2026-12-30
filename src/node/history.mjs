@@ -135,13 +135,13 @@ export function changedPaths(root, base, { requireHistory = false, facts = null 
   if (rc) throw new OkfError("git status に失敗しました");
   return [...new Set([...paths, ...statusPaths(out, prefix)])].sort(compare);
 }
-export function cmdAffected(b, args, { failUncovered = false } = {}) {
+export function cmdAffected(b, args, { failUncovered = false, collect = null } = {}) {
   const facts = args.format === "json" ? {} : null;
   try {
-    return affected(b, args, failUncovered, facts);
+    return affected(b, args, failUncovered, facts, collect);
   } catch (error) {
     if (facts && error instanceof OkfError) {
-      failure(b, args, error, facts);
+      failure(b, args, error, facts, false, collect);
       return 1;
     }
     if (!args.json || !(error instanceof OkfError)) throw error;
@@ -151,13 +151,15 @@ export function cmdAffected(b, args, { failUncovered = false } = {}) {
   }
 }
 
-function failure(b, args, error, facts = null, warning = false) {
+function failure(b, args, error, facts = null, warning = false, collect = null) {
   const reason = error.reason ?? "comparison-failed";
   const result = report(b, args, new Map(), [], null, null, null, reason);
-  console.log(JSON.stringify(facts ? asV1(args, facts, {result, failure:reason, warning}) : result));
+  const output = facts ? asV1(args, facts, {result, failure:reason, warning}) : result;
+  if (collect) collect(output);
+  else console.log(JSON.stringify(output));
 }
 
-function affected(b, args, failUncovered, facts) {
+function affected(b, args, failUncovered, facts, collect) {
   const source = args.source ?? null;
   if (args.includeWorkingTree && (source === null || args.base !== undefined))
     throw new OkfError("--include-working-tree は保存済み SHA を使う --source と併用してください");
@@ -229,7 +231,12 @@ function affected(b, args, failUncovered, facts) {
   const uncovered = paths.filter((p) => !covered.has(p)).sort(compare);
   const result = report(b, args, mapping, uncovered, root, saved?.base ?? facts?.merge_base_sha, saved?.head ?? facts?.head_sha);
   if (args.json || facts) {
-    console.log(JSON.stringify(facts ? asV1(args, facts, {result, patterns, excluded}) : result));
+    const output = facts ? asV1(args, facts, {result, patterns, excluded}) : result;
+    if (collect) {
+      collect(output);
+      return failUncovered && uncovered.length ? 1 : 0;
+    }
+    console.log(JSON.stringify(output));
     return 0;
   }
   display(result, paths);

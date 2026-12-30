@@ -41,13 +41,13 @@ def compute_affected(bundle: Bundle, paths: list[str], *, source: str | None = N
     return mapping, uncovered
 
 
-def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_uncovered=False) -> int:
+def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_uncovered=False, collect=None) -> int:
     facts = {} if getattr(args, "format", None) == "json" else None
     try:
-        return _affected(bundle, args, runner, path_provider, fail_uncovered, facts)
+        return _affected(bundle, args, runner, path_provider, fail_uncovered, facts, collect)
     except (OkfError, OSError, ValueError, re.error) as exc:
         if facts is not None:
-            _failure(bundle, args, exc, facts)
+            _failure(bundle, args, exc, facts, collect=collect)
             return 1
         if not isinstance(exc, (OkfError, OSError)) or not getattr(args, "json", False):
             raise
@@ -56,15 +56,18 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_
         return 1
 
 
-def _failure(bundle, args, exc, facts=None, warning=False):
+def _failure(bundle, args, exc, facts=None, warning=False, collect=None):
     reason = exc.reason if isinstance(exc, ComparisonError) else "comparison-failed"
     result = report(bundle, args, {}, [], None, error=reason)
     if facts is not None:
         result = as_v1(args, facts, result, failure=reason, warning=warning)
-    print(json.dumps(result, ensure_ascii=False))
+    if collect is None:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        collect(result)
 
 
-def _affected(bundle, args, runner, path_provider, fail_uncovered, facts):
+def _affected(bundle, args, runner, path_provider, fail_uncovered, facts, collect):
     as_json = getattr(args, "json", False)
     source = getattr(args, "source", None)
     include_working_tree = getattr(args, "include_working_tree", False)
@@ -122,6 +125,9 @@ def _affected(bundle, args, runner, path_provider, fail_uncovered, facts):
     if facts is not None:
         result = as_v1(args, facts, result, patterns, excluded)
     if as_json or facts is not None:
+        if collect is not None:
+            collect(result)
+            return int(fail_uncovered and bool(uncovered))
         print(json.dumps(result, ensure_ascii=False))
         return 0
     display(result, paths)

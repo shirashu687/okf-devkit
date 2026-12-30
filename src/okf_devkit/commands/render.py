@@ -7,7 +7,7 @@ from ..config import Bundle
 from ..doc import Doc
 from ..errors import OkfError
 
-def cmd_render(bundle: Bundle, args, *, repo_root: Path | None = None, doc_factory=None, fail_warnings=False) -> int:
+def cmd_render(bundle: Bundle, args, *, repo_root: Path | None = None, doc_factory=None, fail_warnings=False, collect=None) -> int:
     """Bundle 対象の Markdown を、AI を使わず閲覧用 HTML に変換する。"""
     repo_root = bundle.repo_root if repo_root is None else repo_root
 
@@ -61,6 +61,10 @@ def cmd_render(bundle: Bundle, args, *, repo_root: Path | None = None, doc_facto
         # 追加コンテキストや block 指示は返さず、モデル継続を発生させない。
         print("{}")
         return 0
+
+    if collect is not None:
+        collect(dict(warnings=len(report.warnings)))
+        return int(fail_warnings and bool(report.warnings))
 
     for warning in report.warnings:
         print(f"warn: {warning}", file=sys.stderr)

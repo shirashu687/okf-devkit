@@ -3448,7 +3448,6 @@ test("affected v1 paths, every pattern, exclusions and private inputs without Gi
   for (const runtime of ["node","python"]) {
     const text = ok(run(root, ["affected", ...args], {runtime}));
     assert.equal(ok(run(root, ["affected", ...args, "--format", "text"], {runtime})), text);
-    assert.equal(run(root, ["check", "--format", "json"], {runtime}).status, 2);
   }
   assert.deepEqual(snapshot(root, "."), before);
 });
@@ -3703,3 +3702,93 @@ test("lint JSON omits a literal backslash filename without attributing it to a n
       assert.deepEqual(errors.map(d => [d.path, d.line]), [[null, 1]]);
     }
   });
+
+function checkV1(root, args, exit) {
+  const before = snapshot(root);
+  const state = git(root, "status", "--porcelain");
+  const reports = ["node", "python"].map(runtime => {
+    const result = run(root, ["check", "--format", "json", ...args], {runtime});
+    assert.equal(result.status, exit, result.stdout + result.stderr);
+    assert.equal(result.stderr, "");
+    assert.doesNotMatch(result.stdout, /SECRET|https?:|fatal:/);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.schema_version, 1);
+    assert.deepEqual(Object.keys(report.checks), ["affected", "lint", "render", "stale"]);
+    for (const item of [...report.diagnostics, ...(report.checks.affected.result?.diagnostics ?? [])])
+      delete item.message;
+    const text = run(root, ["check", ...args], {runtime});
+    assert.equal(text.status, exit);
+    const explicit = run(root, ["check", "--format", "text", ...args], {runtime});
+    assert.deepEqual([explicit.status, explicit.stdout, explicit.stderr], [text.status, text.stdout, text.stderr]);
+    return report;
+  });
+  assert.deepEqual(reports[0], reports[1]);
+  assert.deepEqual(snapshot(root), before);
+  assert.equal(git(root, "status", "--porcelain"), state);
+  return reports[0];
+}
+
+test("check JSON v1 distinguishes skipped, empty, candidate, uncovered, partial and unresolved comparisons", t => {
+  const root = temp(t);
+  git(root, "init", "-qb", "main");
+  put(root, "okf.yml", 'bundle_root: docs\nlayer_map:\n  - {glob: "docs/**", layer: skip}\n  - {glob: "okf.yml", layer: skip}\n');
+  put(root, "docs/index.md", "# Docs\n");
+  put(root, "docs/guide.md", document().replace("layer: api", "layer: shared"));
+  put(root, "src/a.js", "test");
+  ok(run(root, ["index", "--write"]));
+  const noBase = checkV1(root, [], 0);
+  assert.equal(noBase.status, "passed");
+  assert.deepEqual(noBase.checks.affected, {status:"skipped", reason:"NO_COMPARISON_REQUESTED", result:null});
+  assert.ok(noBase.checks.stale.result.notices > 0);
+  assert.equal(checkV1(root, ["--base", "main"], 0).checks.affected.reason, "PARTIAL_COMPARISON");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "initial");
+  const empty = checkV1(root, ["--base","HEAD"], 1);
+  assert.equal(empty.checks.affected.status, "passed");
+  assert.deepEqual(empty.checks.affected.result.documents, []);
+  assert.ok(empty.checks.stale.result.pending > 0);
+  const paths = ["--paths", "src/a.js", "lib/missing"];
+  const affected = affectedV1(root, paths);
+  const uncovered = checkV1(root, paths, 1).checks.affected;
+  assert.equal(uncovered.reason, "UNCOVERED_PATHS");
+  assert.deepEqual(uncovered.result, affected);
+  assert.equal(checkV1(root, ["--paths", "src/a.js"], 1).checks.affected.status, "passed");
+  const missing = checkV1(root, ["--base","https://example.invalid/SECRET"], 1);
+  assert.equal(missing.status, "unavailable");
+  assert.equal(missing.checks.affected.reason, "AFFECTED_UNAVAILABLE");
+  for (const name of ["lint","render","stale"])
+    assert.deepEqual(missing.checks[name], {status:"skipped", reason:"PREVIOUS_STAGE_UNAVAILABLE", result:null});
+  assert.equal(fs.existsSync(path.join(root, "_site")), false);
+});
+
+test("check JSON v1 reuses lint and reports rendering warnings without exposing their URLs", t => {
+  const root = temp(t);
+  git(root, "init", "-qb", "main");
+  put(root, "okf.yml", "bundle_root: docs\n");
+  put(root, "docs/index.md", "# Docs\n");
+  put(root, "docs/guide.md", document("", "# Example\n\n[broken](missing.md?SECRET=test)\n"));
+  put(root, "src/a.js", "test");
+  ok(run(root, ["index", "--write"]));
+  const report = checkV1(root, [], 1);
+  assert.equal(report.checks.lint.status, "needs_review");
+  const lint = JSON.parse(run(root, ["lint", "--strict", "--project", "--format", "json"]).stdout);
+  assert.deepEqual(report.checks.lint.result, lint);
+  assert.equal(report.checks.render.reason, "RENDER_WARNINGS");
+  assert.ok(report.checks.render.result.warnings > 0);
+  assert.equal(report.checks.stale.status, "passed");
+  assert.equal(fs.existsSync(path.join(root, "_site")), false);
+});
+
+test("check JSON v1 skips freshness after rendering cannot start", {skip:process.platform === "win32"}, t => {
+  const root = temp(t), outside = temp(t);
+  git(root, "init", "-qb", "main");
+  put(root, "okf.yml", "bundle_root: docs\n");
+  put(root, "docs/index.md", "# Docs\n");
+  ok(run(root, ["index", "--write"]));
+  fs.symlinkSync(outside, path.join(root, "_site"), "dir");
+  const report = checkV1(root, [], 1);
+  assert.equal(report.checks.lint.status, "passed");
+  assert.equal(report.checks.render.reason, "RENDER_UNAVAILABLE");
+  assert.equal(report.checks.stale.reason, "PREVIOUS_STAGE_UNAVAILABLE");
+  assert.deepEqual(fs.readdirSync(outside), []);
+});

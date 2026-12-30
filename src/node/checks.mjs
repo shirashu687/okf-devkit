@@ -570,7 +570,7 @@ function lintDiagnostic(finding, root) {
   return {code, severity, path: location, line: line ?? null, message: `規約 ${code} を確認してください。`};
 }
 
-export function cmdLint(b, args = {}) {
+export function cmdLint(b, args = {}, collect = null) {
   const scope = b.okf03 ? (args.project ? "lint-0.3-project" : "lint-0.3") : "lint-0.2";
   const allFindings = runLint(b, args);
   let findings;
@@ -594,8 +594,10 @@ export function cmdLint(b, args = {}) {
       Buffer.compare(Buffer.from(a.path ?? ""), Buffer.from(b.path ?? "")) ||
       (a.line ?? 0) - (b.line ?? 0) || (a.code < b.code ? -1 : Number(a.code > b.code)) ||
       (a.severity < b.severity ? -1 : Number(a.severity > b.severity)));
-    console.log(JSON.stringify({schema_version: 1, status: findings.length ? "needs_review" : "passed",
-      scope, counts: {error: errors, warning: warns}, diagnostics}));
+    const result = {schema_version: 1, status: findings.length ? "needs_review" : "passed",
+      scope, counts: {error: errors, warning: warns}, diagnostics};
+    if (collect) collect(result);
+    else console.log(JSON.stringify(result));
   } else {
     findings.forEach((f) => console.log(findingText(f)));
     console.log(`\nlint: error ${errors} 件 / warn ${warns} 件`);

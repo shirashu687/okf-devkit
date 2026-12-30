@@ -63,6 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     check = sub.add_parser("check", help="規約・目次・HTML・鮮度を読み取り点検する")
+    check.add_argument("--format", choices=("text", "json"), default="text", help="出力形式: text / json (v1)")
     check.add_argument("--base", help="変更前のコミット。--paths と併用不可")
     check.add_argument("--paths", nargs="+", help="確認する変更パス。--base と併用不可")
 

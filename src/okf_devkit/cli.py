@@ -109,6 +109,10 @@ def main(argv: list[str] | None = None) -> int:
         }
         return handlers[args.command](bundle, args)
     except (OkfError, OSError, ValueError) as exc:
+        if args.command == "check" and args.format == "json":
+            from .commands.check import print_check_json, check_unavailable
+            print_check_json(check_unavailable())
+            return 1
         if args.command == "lint" and args.format == "json":
             from .commands.lint import print_lint_json, lint_unavailable
             print_lint_json(lint_unavailable())
