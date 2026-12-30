@@ -548,6 +548,23 @@ export function runLint(b, { project = false } = {}) {
       compare(a.rule, c.rule),
   );
 }
+export function lintUnavailable(scope = null, code = "LINT_UNAVAILABLE") {
+  const message = code === "BASELINE_UNAVAILABLE"
+    ? "警告ベースラインを適用できませんでした。"
+    : "規約検査を完了できませんでした。";
+  return {schema_version: 1, status: "unavailable", scope, counts: null,
+    diagnostics: [{code, severity: "error", path: null, line: null, message}]};
+}
+
+function lintDiagnostic(finding) {
+  const {rule: code, level, line} = finding;
+  const severity = level === "warn" ? "warning" : level;
+  const file = finding.path.replaceAll("\\", "/");
+  // Findings can contain source values in both paths and messages.
+  const path = /[\x00-\x1f\x7f:]|^\/|(?:^|\/)\.\.(?:\/|$)/.test(file) ? null : file;
+  return {code, severity, path, line: line ?? null, message: `規約 ${code} を確認してください。`};
+}
+
 export function cmdLint(b, args = {}) {
   const scope = b.okf03 ? (args.project ? "lint-0.3-project" : "lint-0.3") : "lint-0.2";
   const allFindings = runLint(b, args);
@@ -556,15 +573,29 @@ export function cmdLint(b, args = {}) {
     findings = applyBaseline(b.repo, args, scope, allFindings,
       (finding) => [finding.path, finding.rule, finding[baselineTarget] ?? finding.message]);
   } catch (error) {
+    if (args.format === "json") {
+      console.log(JSON.stringify(lintUnavailable(scope, "BASELINE_UNAVAILABLE")));
+      return 1;
+    }
     for (const finding of allFindings)
       if (finding.level === "error") console.log(findingText(finding));
     throw error;
   }
-  findings.forEach((f) => console.log(findingText(f)));
   const errors = findings.filter((f) => f.level === "error").length,
     warns = findings.length - errors;
-  console.log(`\nlint: error ${errors} 件 / warn ${warns} 件`);
-  return errors || (warns && (args.baseline !== undefined || (args.strict && args.writeBaseline === undefined))) ? 1 : 0;
+  const exit = errors || (warns && (args.baseline !== undefined || (args.strict && args.writeBaseline === undefined))) ? 1 : 0;
+  if (args.format === "json") {
+    const diagnostics = findings.map(lintDiagnostic).sort((a, b) =>
+      Buffer.compare(Buffer.from(a.path ?? ""), Buffer.from(b.path ?? "")) ||
+      (a.line ?? 0) - (b.line ?? 0) || (a.code < b.code ? -1 : Number(a.code > b.code)) ||
+      (a.severity < b.severity ? -1 : Number(a.severity > b.severity)));
+    console.log(JSON.stringify({schema_version: 1, status: findings.length ? "needs_review" : "passed",
+      scope, counts: {error: errors, warning: warns}, diagnostics}));
+  } else {
+    findings.forEach((f) => console.log(findingText(f)));
+    console.log(`\nlint: error ${errors} 件 / warn ${warns} 件`);
+  }
+  return exit;
 }
 
 function sourceHeadHistory(bundle, source) {

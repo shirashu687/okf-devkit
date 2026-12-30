@@ -151,6 +151,10 @@ resolved 以外なら、診断コードと理由を示して保留してくだ�
 候補ゼロでも uncovered_paths、excluded_paths、source_observations を確認し、未確認の範囲を残してください。
 ```
 
+### lint の診断を機械処理する
+
+共有可能な環境で `okf lint --format json` を実行し、終了値と [v1 の状態](/cli/commands.md#lint---format-json-v1) を読む。`needs_review` なら終了0でも `diagnostics` からルール・文書・行を選び、必要な箇所だけ照合する。`unavailable` や解析不能なら保留し、設定やベースラインをローカルで確認する。`passed` は今回のモードで有効な指摘がゼロだったことを表す。CLI が未対応の場合は `lint --help` で利用できる形式を確認する。
+
 ## 新規文書と既存ファイル
 
 通常文書では、標準の雛形を探して手動でコピーする必要はない。独自の `templates` 設定を使う場合は対象ファイルを先に確認する。ローカル Backlog の雛形は編集した内容が使われるため、更新時も保持する。

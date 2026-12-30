@@ -149,6 +149,22 @@ okf stale --baseline stale-baseline.json --format json
 
 既存プロジェクトでは、初期化直後の内容を確認できる文書だけを `stale.scaffold_hashes` に登録できる。キーはファイル名、値は元の UTF-8 文書から BOM を除き改行を LF に揃えた SHA-256（小文字の16進数、引用符付き）を指定する。ハッシュ未登録の文書は通常どおり通知する。
 
+### lint --format json v1
+
+Node.js と Python の既定は `--format text`。`--format json` は検査開始後の想定内失敗を含め、標準出力に JSON を1個返す。引数解析と起動失敗は保証外。`--write-baseline` との併用は終了2で拒否し、書き込みは行わない。
+
+| 項目 | 意味 |
+| --- | --- |
+| `schema_version` | 数値 1。未知の追加項目や診断コードを許容する |
+| `status` | `passed` は有効な指摘ゼロ、`needs_review` は警告またはエラーあり、`unavailable` は検査を完了できない状態 |
+| `scope` | `lint-0.2`、`lint-0.3`、`lint-0.3-project` のいずれか。取得不能なら null |
+| `counts` | ベースライン適用後の `error` と `warning` の件数。検査不能なら null |
+| `diagnostics[]` | `code`（L1 等のルール ID、実行失敗は `LINT_UNAVAILABLE` または `BASELINE_UNAVAILABLE`）、`severity`（error / warning）、プロジェクト相対の `path`、1 始まりの `line`、固定の `message` |
+
+位置を特定できない行や、安全に表示できないパスは null。診断はパス、行、コード、重要度の順で並ぶ。パスは Unicode コードポイント順、null は先頭。同じ診断が複数あれば発生件数を保持する。診断文には本文、リンク先、例外の詳細を含めない。相対ファイル名にも機密が入り得るため、共有前に確認する。
+
+通常の警告だけなら終了0でも `needs_review`。エラー、`--strict` での警告、`--baseline` 適用後に残る警告、実行失敗は終了1。状態と終了値の両方を読む。
+
 ## 外部リポジトリのコードを参照する
 
 文書プロジェクトの `okf.yml` に外部コードソースを登録する。`path` は作業ツリーのルートを指定する。相対パスは文書プロジェクトルートが起点。`path_env` を指定した場合は、その環境変数の空でない値を優先する。英字で始まるソース名に英数字、`_`、`-` を使える。
