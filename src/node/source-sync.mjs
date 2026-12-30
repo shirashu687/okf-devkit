@@ -53,10 +53,12 @@ function requireBaseline(root, source, sha) {
     throw new OkfError(`ソース \`${source}\` の反映済み SHA をコミットに解決できません: ${sha}`);
 }
 
-export function compareSource(bundle, source, includeWorkingTree) {
+export function compareSource(bundle, source, includeWorkingTree, facts = null) {
   const root = bundle.codeSourceRoot(source);
   const head = resolveCommit(root, "HEAD", sourceSnapshotGit);
+  if (facts) facts.head_sha = head;
   const base = readState(stateFile(bundle.repo)).get(source);
+  if (facts) facts.base_sha = base ?? null;
   if (!base)
     throw new ComparisonError("no-baseline",
       `ソース \`${source}\` の反映済み SHA は未登録です。` +
@@ -64,7 +66,12 @@ export function compareSource(bundle, source, includeWorkingTree) {
       `\`okf affected --source ${source} --base <ref>\` で調査してください`,
     );
   if (!head) throw new ComparisonError("no-head", `ソース \`${source}\` の HEAD をコミットに解決できません`);
-  requireBaseline(root, source, base);
+  try {
+    requireBaseline(root, source, base);
+  } catch (error) {
+    if (facts) throw new ComparisonError("invalid-baseline", error.message);
+    throw error;
+  }
 
   const diff = ["diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z"];
   const [rc, out] = sourceSnapshotGit(root, ...diff, base, head, "--");

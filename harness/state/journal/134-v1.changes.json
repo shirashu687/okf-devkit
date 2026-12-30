@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "9f71f851e22af79c93b5dfe22b1cbbb494b2dd77",
+  "worklog": "harness/state/journal/134-v1.md",
+  "changes": [
+    {"path": "tests/node/native.test.mjs", "reason": "affected v1 必須項目、一致根拠と従来形式の互換性を固定する。"},
+    {"path": "tests/node/compatibility.test.mjs", "reason": "両 CLI の比較範囲、診断、情報保護と読み取り専用動作を実 Git で検査する。"}
+  ]
+}

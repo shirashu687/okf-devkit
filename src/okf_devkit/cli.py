@@ -105,7 +105,14 @@ def main(argv: list[str] | None = None) -> int:
             "sync": cmd_sync,
         }
         return handlers[args.command](bundle, args)
-    except OkfError as exc:
+    except (OkfError, OSError, ValueError) as exc:
+        if args.command == "affected" and args.format == "json":
+            import json
+            from .affected_v1 import as_v1
+            print(json.dumps(as_v1(args, {}, failure="configuration"), ensure_ascii=False))
+            return 1
+        if not isinstance(exc, OkfError):
+            raise
         print(f"エラー: {exc}", file=sys.stderr)
         if args.command == "affected" and args.json:
             print('{"comparison":{"comparable":false,"reason":"configuration"},"documents":[],"uncovered":[]}')

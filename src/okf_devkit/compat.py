@@ -263,7 +263,8 @@ def install_legacy_exports(ns: dict) -> None:
         return ns['gitutil'].changed_paths(ns['REPO_ROOT'], base, runner=ns['git'])
 
     def cmd_affected(bundle: Bundle, args) -> int:
-        return ns['_affected'].cmd_affected(bundle, args, path_provider=ns['changed_paths'])
+        provider = None if getattr(args, "format", None) == "json" else ns['changed_paths']
+        return ns['_affected'].cmd_affected(bundle, args, path_provider=provider)
 
     def ensure_inside_bundle(bundle: Bundle, path: Path) -> Path:
         return ns['_new'].ensure_inside_bundle(bundle, path, repo_root=ns['REPO_ROOT'])

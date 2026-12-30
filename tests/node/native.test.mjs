@@ -730,3 +730,26 @@ test("new help describes kinds without initializing a repository", (t) => {
   }
   assert.notEqual(run(root, ["new", "unknown", "--help"]).status, 0);
 });
+
+test("affected v1 groups every matching pattern and keeps text and legacy JSON", t => {
+  const root = temp(t);
+  put(root, "okf.yml", 'bundle_root: docs\nlayer_map:\n  - {glob: "dist/**", layer: skip}\n  - {glob: "**", layer: app}\n');
+  put(root, "docs/orders.md", document().replace("[src/**]", '["src/orders.py", "src/*.py", "src/*.py"]'));
+  const args = ["affected", "--paths", "lib/tax.py", "src/orders.py", "dist/bundle.js", "src/orders.py", "lib/tax.py"];
+  const text = ok(run(root,args));
+  assert.equal(ok(run(root,[...args,"--format","text"])),text);
+  assert.match(text,/orders.md  <- src\/orders.py/);
+  const result = JSON.parse(ok(run(root,[...args,"--format","json"])));
+  assert.deepEqual(result, {
+    schema_version:1, source:null,
+    comparison:{mode:"paths",base_ref:null,base_sha:null,merge_base_sha:null,head_sha:null,
+      include_working_tree:false,status:"resolved"},
+    documents:[{path:"docs/orders.md",matches:[{path:"src/orders.py",patterns:["src/*.py","src/orders.py"]}]}],
+    uncovered_paths:["lib/tax.py"], excluded_paths:["dist/bundle.js"], diagnostics:[]
+  });
+  const legacy = JSON.parse(ok(run(root,[...args,"--json"])));
+  assert.equal(legacy.comparison.kind,"paths");
+  assert.deepEqual(legacy.documents[0].evidence,[{kind:"code",path:"src/orders.py"}]);
+  assert.equal(run(root,["check","--format","json"]).status,2);
+  assert.equal(run(root,[...args,"--json","--format","json"]).status,2);
+});

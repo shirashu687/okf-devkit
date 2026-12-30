@@ -223,8 +223,10 @@ export function inside(root, file) {
   return resolved;
 }
 const globCache = new Map();
-export function matches(file, pattern) {
-  if (!globCache.has(pattern)) {
+const unicodeGlobCache = new Map();
+export function matches(file, pattern, { unicode = false } = {}) {
+  const cache = unicode ? unicodeGlobCache : globCache;
+  if (!cache.has(pattern)) {
     let rx = "";
     for (let i = 0; i < pattern.length; ) {
       const c = pattern[i];
@@ -249,9 +251,9 @@ export function matches(file, pattern) {
         i++;
       }
     }
-    globCache.set(pattern, new RegExp(`^${rx}$`));
+    cache.set(pattern, new RegExp(`^${rx}$`, unicode ? "u" : ""));
   }
-  return globCache.get(pattern).test(file);
+  return cache.get(pattern).test(file);
 }
 const skippedCodeDirs = new Set(["node_modules", "dist", ".git"]);
 export function matchesCodePath(file, pattern) {

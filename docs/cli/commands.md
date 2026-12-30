@@ -7,7 +7,7 @@ status: stable
 layer: cli
 generated:
   by: process:codex
-  at: "2026-12-27T06:48:34Z"
+  at: "2026-12-30T01:55:28Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - src/okf_devkit/scaffold/AGENTS.md.tmpl
@@ -26,6 +26,7 @@ code_globs:
   - src/okf_devkit/resource_impact.py
   - src/node/resource-history.mjs
   - src/node/resource-impact.mjs
+  - src/okf_devkit/affected_v1.py
   - src/okf_devkit/commands/affected.py
   - src/okf_devkit/commands/new.py
   - src/okf_devkit/commands/status.py
@@ -101,6 +102,8 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 ## 結果と書き込みの境界
 
 `affected` は対応文書に加えて未カバーパスも読む。`code_globs` がない文書とバンドル外のREADME等は自動逆引きの保証外なので、変更内容から別途確認する。
+
+`affected` と `check` の差分照合では、パターンとパスが文字列として同じ場合も一致する。glob の `?` はスラッシュ以外の Unicode 1 コードポイントに一致する（例: `src/?.js` と `src/😀.js`）。
 ローカルの変更はプロジェクトルート（通常は `okf.yml` の親）を起点にする。たとえば Git の `app/okf.yml` を使う場合、`app/src/main.js` は `src/main.js` として `layer_map` と `code_globs` に照合する。`affected --base` と `check --base` はコミット済みの差分にステージ済み・未ステージ・未追跡の変更を加える。全角空白だけのファイル名も変更として扱う。内外をまたぐ移動では内側のパスだけを調べる。`log` と `stale` の履歴もこの範囲に限定する。隣のディレクトリだけが変更されていれば `sync --gate` は書き込み前に終了する。名前付きの外部ソースは引き続きその Git ルートを基準にする。
 
 初回コミット前は作業ツリーを調べ、`log` は追記をスキップする。`main` がない場合は実在する基準の SHA を `affected --base` へ指定するか、`affected --paths src/main.js` のように変更を渡す。
@@ -314,6 +317,37 @@ sources:
 | `documents[]` | `document`、再確認候補かを示す `candidate`、根拠 `evidence[]`。`kind` は code / source。出典には文書内の1始まりの `position`、任意の `id`、照合可能なら `path` と外部の `source`、`before`、`current`、`stages`（committed / staged / unstaged / untracked）を持つ |
 | 出典の `status` | added / modified / deleted / untracked が候補。unchanged は変更なし。明示パス不在は unresolved、曖昧な記述や非対応 URL は excluded、取得不能は unavailable、未選択や比較不能は unverified。`reason` で内訳を読む |
 | `uncovered` | コード調査で対応文書のなかったパス。比較できなかった場合の空配列はカバーを保証しない |
+
+### affected --format json v1
+
+既定の表示は `--format text`。Node.js・Python とも `affected --format json` は調査開始後の失敗時も標準出力に JSON を1個だけ返す。不正な引数や起動失敗は保証外。旧版は `affected --help` で対応を確認する。`--json` は上記の従来形式で、併用できない。`check --format json` は未対応。
+
+| キー | 意味 |
+| --- | --- |
+| `schema_version`、`source` | 数値 1 と、外部ソース名（ローカルは null）。追加の任意項目や未知の診断コードを許容する。項目の削除・改名・型や意味の変更時は版を上げる |
+| `comparison` | `mode`、`status`、比較元の `base_ref`、解決した比較元または反映済みの `base_sha`、実際に使った共通祖先 `merge_base_sha`、比較先 `head_sha`、作業ツリーを含める指定 `include_working_tree`（真偽値）。SHA は完全長。該当なし・取得不能な ref や SHA は null |
+| `documents[]` | 候補ごとの文書プロジェクト相対 `path` と `matches[]`。各一致は変更 `path` と一致した全 `patterns[]`（外部の名前も含む元の code_globs）。出典だけなら matches は空。出典の根拠は任意の `sources[]` に従来形式と同じ位置・状態・段階・理由を保持。候補外の出典はトップの `source_observations[]`（文書 path と sources）を確認する |
+| `uncovered_paths`、`excluded_paths` | コードの照合対象で文書がないパスと、layer_map 等で照合しなかったパス。変更パスはローカルではプロジェクト、外部では対象 Git ルートからの相対で、外部に文書側の除外は適用しない。区切りは `/`。各一覧内のパス・パターンは重複を除いて昇順。該当なしは空配列 |
+| `diagnostics[]` | 固定の `code`、`severity`（warning / error）、人向けの `message`。文言で分岐しない |
+
+- `mode=base` はローカルの既定 main または明示した `--base`（外部も可）。共通祖先から HEAD とステージ済み・未ステージ・未追跡を調べる。SHA だけでは作業ツリーを固定できない。出典比較は前節どおり明示時のみ。
+- `mode=paths` は `--paths` の指定だけ。Git 比較なしで各 SHA は null。`mode=synced` は `--source app` の反映済み SHA から HEAD への直接比較。`--include-working-tree` のときだけ作業ツリーを加える。
+- `resolved` は指定方式で調査できた状態。同一コミット・通常の分岐・変更ゼロを含む。`partial` は初回コミット前、ローカルの共通祖先不明による直接比較、共通祖先方式で比較元が HEAD より先（`BASE_AHEAD_OF_HEAD`）、安全上の値の省略など。`unresolved` は未登録（`SOURCE_NOT_REGISTERED`）、未配置、外部の共通祖先不明、比較元の解決失敗など。外部の明示比較で差分未確認は終了0、反映済み SHA の比較失敗は非0のまま。
+
+共有可否を確認した端末で候補を1件取り出す例。ファイル名やブランチ名にも機密が入り得る。自動マスキングに頼らず、生の出力を共有しない。
+
+```python
+import json, subprocess
+p = subprocess.run(["okf", "affected", "--format", "json", "--base", "main"], capture_output=True)
+data = json.loads(p.stdout)  # 解析不能なら処理を止める
+if data["schema_version"] != 1:
+    raise SystemExit("未対応の版")
+if p.returncode or data["comparison"]["status"] != "resolved":
+    raise SystemExit("保留 " + str([d["code"] for d in data["diagnostics"]]))
+candidate = next(iter(data["documents"]), None)
+```
+
+候補があれば一致した実装・出典と本文を照合する。例えば「再試行が実装3回、本文2回。どちらが仕様ですか」と担当者に確認する。候補がなくても未カバー・除外・未検証の出典を点検する。
 
 ## 自リポジトリの CI
 
