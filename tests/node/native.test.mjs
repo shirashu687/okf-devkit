@@ -750,6 +750,5 @@ test("affected v1 groups every matching pattern and keeps text and legacy JSON",
   const legacy = JSON.parse(ok(run(root,[...args,"--json"])));
   assert.equal(legacy.comparison.kind,"paths");
   assert.deepEqual(legacy.documents[0].evidence,[{kind:"code",path:"src/orders.py"}]);
-  assert.equal(run(root,["check","--format","json"]).status,2);
   assert.equal(run(root,[...args,"--json","--format","json"]).status,2);
 });

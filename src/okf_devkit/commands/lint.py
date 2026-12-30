@@ -409,7 +409,7 @@ def _lint_diagnostic(finding):
                 message=f"規約 {finding.rule} を確認してください。")
 
 
-def cmd_lint(bundle: Bundle, args, *, linter=None) -> int:
+def cmd_lint(bundle: Bundle, args, *, linter=None, collect=None) -> int:
     lint = run_lint if linter is None else linter
     project = bundle.okf03 and getattr(args, "project", False)
     findings = lint(bundle, project=True) if project else lint(bundle)
@@ -432,8 +432,9 @@ def cmd_lint(bundle: Bundle, args, *, linter=None) -> int:
     if getattr(args, "format", None) == "json":
         diagnostics = sorted(map(_lint_diagnostic, findings),
                              key=lambda d: (d["path"] or "", d["line"] or 0, d["code"], d["severity"]))
-        print_lint_json(dict(schema_version=1, status="needs_review" if findings else "passed",
-                             scope=scope, counts=dict(error=errors, warning=warns), diagnostics=diagnostics))
+        result = dict(schema_version=1, status="needs_review" if findings else "passed",
+                      scope=scope, counts=dict(error=errors, warning=warns), diagnostics=diagnostics)
+        (print_lint_json if collect is None else collect)(result)
     else:
         for finding in findings:
             print(finding)

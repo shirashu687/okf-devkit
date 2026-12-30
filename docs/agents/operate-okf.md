@@ -138,7 +138,7 @@ log失敗は警告で継続し得る。Git未導入・未コミット変更・�
 
 - 対象リポジトリで実行前後に `git rev-parse HEAD` を確認する。比較元が HEAD より先だと、共通祖先が HEAD 自身になり、未コミットの変更がなければ終了0で「変更パスがありません。」と出ることがある。作業ツリーの内容は SHA だけでは固定できない。調査中に対象が変われば再確認する。
 - 外部なら「ローカル」を登録済みのソース名と外部 Git ルートに替え、コマンドも `okf --root app affected --source api --base <外部の完全SHA>` に替える。比較先と未コミット変更も外部側で確認する。未登録のソースや解決不能な比較元では、この形式は標準エラーに「差分未確認」と出ても終了0になる。変更なしと判断せず、理由を残して保留する。
-- 機械処理は両 CLI の `affected --help` で [v1 の対応と読み方](/cli/commands.md#affected---format-json-v1) を確認する。旧版では `--format json` が使えない。従来の `affected --json` が使える場合は `comparison.comparable` と各出典の状態を読む。`check --format json` は引き続き非対応で終了2。
+- 機械処理は両 CLI の `affected --help` で [v1 の対応と読み方](/cli/commands.md#affected---format-json-v1) を確認する。旧版では `--format json` が使えない。従来の `affected --json` が使える場合は `comparison.comparable` と各出典の状態を読む。
 
 v1 対応時の依頼例（上の共有条件と起点確認を適用）
 
@@ -150,6 +150,10 @@ resolved 以外なら、診断コードと理由を示して保留してくだ�
 実装と本文が異なる場合は「実装3回、本文2回。どちらが仕様ですか」のように人に確認してください。
 候補ゼロでも uncovered_paths、excluded_paths、source_observations を確認し、未確認の範囲を残してください。
 ```
+
+### AI・CI で点検結果を読む
+
+対応版では `okf check --base <変更前の完全SHA> --format json` を共有可能な環境で実行する。終了値と [各工程の状態と理由](/cli/commands.md#check---format-json-v1) を確認し、`affected.result.documents` から本文を照合する候補を選ぶ。部分比較・未調査なら終了0でも対象の確認を保留する。実行不能なら該当工程を直して再実行し、後続の skipped も確認する。lint はルールと行を、描画と鮮度は件数を読む。詳細が必要なら共有条件を確認して対象コマンドをローカルで実行する。
 
 ### lint の診断を機械処理する
 

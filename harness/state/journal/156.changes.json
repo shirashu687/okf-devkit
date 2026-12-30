@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "0c93d440389b360e38e4a64083d76943fa503117",
+  "worklog": "harness/state/journal/156.md",
+  "changes": [
+    {"path": "tests/node/native.test.mjs", "reason": "check JSON 未対応だった旧アサーションを更新する。"},
+    {"path": "tests/node/compatibility.test.mjs", "reason": "check v1 の両 CLI の工程状態、互換性と副作用を検証する。"}
+  ]
+}

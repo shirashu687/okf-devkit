@@ -33,8 +33,9 @@ class Doc(_Doc):
 
 class Bundle(_config.Bundle):
     """Legacy Bundle constructor using the current injected project root."""
-    def __init__(self, config_path: Path | None = None):
-        super().__init__(config_path, repo_root=REPO_ROOT, doc_factory=Doc, defaults_path=DEFAULTS_PATH)
+    def __init__(self, config_path: Path | None = None, *, validate_check_config: bool = False):
+        super().__init__(config_path, repo_root=REPO_ROOT, doc_factory=Doc, defaults_path=DEFAULTS_PATH,
+                         validate_check_config=validate_check_config)
 
 
 compat.install_legacy_exports(globals())
@@ -89,7 +90,9 @@ def main(argv: list[str] | None = None) -> int:
             # Canonical owners take the workspace from Bundle. Legacy adapters
             # intentionally still use the code project's REPO_ROOT.
             return {"status": status.cmd_status, "new": new.cmd_new, "backlog": cmd_backlog}[args.command](private, args)
-        bundle = Bundle(Path(args.config) if args.config else None)
+        config = Path(args.config) if args.config else None
+        bundle = (Bundle(config, validate_check_config=True)
+                  if args.command == "check" and args.format == "json" else Bundle(config))
         if not bundle.root.exists():
             raise OkfError(f"バンドルルートがありません: {bundle.root}")
         handlers = {
@@ -108,7 +111,17 @@ def main(argv: list[str] | None = None) -> int:
             "sync": cmd_sync,
         }
         return handlers[args.command](bundle, args)
+    except (TypeError, AttributeError):
+        if args.command != "check" or args.format != "json":
+            raise
+        from .commands.check import print_check_json, check_unavailable
+        print_check_json(check_unavailable())
+        return 1
     except (OkfError, OSError, ValueError) as exc:
+        if args.command == "check" and args.format == "json":
+            from .commands.check import print_check_json, check_unavailable
+            print_check_json(check_unavailable())
+            return 1
         if args.command == "lint" and args.format == "json":
             from .commands.lint import print_lint_json, lint_unavailable
             print_lint_json(lint_unavailable())

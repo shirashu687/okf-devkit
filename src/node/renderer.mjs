@@ -595,7 +595,7 @@ export function renderBundle(b, output = b.root, doWrite = true, removeStale = t
     artifacts: Object.fromEntries(plan.map(([file, content]) => [rel(file, output), content])),
   };
 }
-export async function cmdRender(b, args, open = openBrowser) {
+export async function cmdRender(b, args, open = openBrowser, collect = null) {
   if (args.cleanupFrom && args.hook) throw new OkfError("render cleanup: --cleanup-from cannot be combined with --hook");
   if (args.cleanupFrom && [args.cleanupFrom, args.output || "_site"].some(p => p.split(/[\\/]/).includes('..'))) throw new OkfError("render cleanup: parent traversal in path");
   const output = path.resolve(b.repo, args.output || "_site");
@@ -615,6 +615,10 @@ export async function cmdRender(b, args, open = openBrowser) {
   if (args.hook) {
     console.log("{}");
     return 0;
+  }
+  if (collect) {
+    collect({warnings: report.warnings.length});
+    return args.failWarnings && report.warnings.length ? 1 : 0;
   }
   report.warnings.forEach((w) => console.error(`warn: ${w}`));
   console.log(

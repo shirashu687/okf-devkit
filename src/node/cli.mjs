@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { Bundle, OkfError, git, now, projectRoot, write } from "./core.mjs";
 import { cmdDoctor, cmdUpgrade, packageVersion } from "./setup-checks.mjs";
 import { hasSupportedNode, reportUnsupportedNode } from "./runtime.mjs";
-import { cmdCheck } from "./check.mjs";
+import { cmdCheck, checkUnavailable } from "./check.mjs";
 import { cmdIndex } from "./index.mjs";
 import { cmdAffected, cmdLog } from "./history.mjs";
 import { cmdMarkSynced } from "./source-sync.mjs";
@@ -28,7 +28,7 @@ import { cmdRender } from "./renderer.mjs";
 
 const commands = {
   init: "bundle-root site-name layer* force! templates! agent runner",
-  check: "base paths+",
+  check: "base paths+ format",
   index: "write! check! quiet!",
   log: "write! source range layer dry-run!",
   lint: "strict! project! baseline write-baseline format",
@@ -70,6 +70,7 @@ const helpPages = {
       ["-h, --help", "show this help message and exit", false],
       ["--base BASE", "変更前のコミット。--paths と併用不可", false],
       ["--paths PATHS ...", "確認する変更パス。--base と併用不可", false],
+      ["--format {text,json}", "出力形式: text / json (v1)", false],
     ],
     epilog: "例: okf check --paths src/main.js\n要確認なら終了値1。変更対象は任意指定。",
     kinds: [],
@@ -602,7 +603,8 @@ export async function main(argv = process.argv.slice(2)) {
     const workspace = localBacklog(args.root ? root : process.cwd(), args);
     if (workspace) console.error("外部 Backlog を使用中 (okf.backlogWorkspace)");
     const b = workspace ?? new Bundle(root, config, {
-      strictUtf8: args.command === "lint" && args.format === "json",
+      strictUtf8: ["lint", "check"].includes(args.command) && args.format === "json",
+      validateCheckConfig: args.command === "check" && args.format === "json",
     });
     return await {
       check: cmdCheck,
@@ -620,6 +622,10 @@ export async function main(argv = process.argv.slice(2)) {
       sync: cmdSync,
     }[args.command](b, args);
   } catch (e) {
+    if (args.command === "check" && args.format === "json") {
+      console.log(JSON.stringify(checkUnavailable()));
+      return 1;
+    }
     if (args.command === "lint" && args.format === "json") {
       console.log(JSON.stringify(lintUnavailable()));
       return 1;
