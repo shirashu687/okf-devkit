@@ -92,6 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_lint = sub.add_parser("lint", help="OKF 適合 + 語彙の検証")
     p_lint.add_argument("--project", action="store_true", help="OKF 0.3 でもプロジェクト独自の規約を検証する")
+    p_lint.add_argument("--format", choices=("text", "json"), default="text", help="出力形式: text / json (v1)")
     p_lint.add_argument("--strict", action="store_true", help="warn も exit 1 の対象にする")
 
     p_stale = sub.add_parser("stale", help="陳腐化レポート")

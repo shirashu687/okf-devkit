@@ -3602,3 +3602,104 @@ test("affected v1 applies layer skip to a non-BMP character", t => {
     ]);
   }
 });
+
+test("lint JSON v1 preserves exit and baseline semantics without exposing raw diagnostics", t => {
+  const root = temp(t);
+  put(root, "okf.yml", "bundle_root: docs\n");
+  put(root, "docs/index.md", "# Index\n");
+  ok(run(root, ["index", "--write"]));
+  function json(args, exit) {
+    const before = snapshot(root, ".");
+    const results = ["node", "python"].map(runtime => {
+      const result = run(root, ["lint", "--format", "json", ...args], {runtime});
+      assert.equal(result.status, exit, result.stdout + result.stderr);
+      assert.equal(result.stderr, "");
+      assert.doesNotMatch(result.stdout, /SECRET|https?:|fatal:/);
+      return JSON.parse(result.stdout);
+    });
+    assert.deepEqual(results[0], results[1]);
+    assert.deepEqual(snapshot(root, "."), before);
+    return results[0];
+  }
+  const clean = {schema_version:1, status:"passed", scope:"lint-0.2",
+    counts:{error:0, warning:0}, diagnostics:[]};
+  assert.deepEqual(json([], 0), clean);
+  put(root, "docs/log.md", "# Log\n\n## SECRET\n\n## SECRET\n");
+  const warnings = json([], 0);
+  assert.equal(warnings.status, "needs_review");
+  assert.deepEqual(warnings.counts, {error:0, warning:2});
+  assert.deepEqual(warnings.diagnostics.map(({code,severity,path,line}) => ({code,severity,path,line})),
+    [3,5].map(line => ({code:"L8", severity:"warning", path:"docs/log.md", line})));
+  assert.deepEqual(json(["--strict"], 1), warnings);
+  ok(run(root, ["lint", "--write-baseline", "warnings.json"]));
+  assert.deepEqual(json(["--baseline", "warnings.json"], 0), clean);
+  put(root, "docs/log.md", "# Log\n\n## SECRET\n\n## SECRET\n\n## SECRET\n");
+  assert.deepEqual(json(["--baseline", "warnings.json"], 1).counts, {error:0, warning:1});
+  put(root, "docs/fault.md", "# SECRET\n");
+  assert.ok(json(["--baseline", "warnings.json"], 1).diagnostics.some(d => d.code === "L1"));
+  for (const baseline of ["SECRET.json", "okf.yml"]) {
+    const failed = json(["--baseline", baseline], 1);
+    assert.equal(failed.status, "unavailable");
+    assert.equal(failed.counts, null);
+    assert.equal(failed.diagnostics[0].code, "BASELINE_UNAVAILABLE");
+  }
+  for (const runtime of ["node", "python"]) {
+    const args = ["lint", "--baseline", "warnings.json"];
+    const original = run(root, args, {runtime});
+    const explicit = run(root, [...args, "--format", "text"], {runtime});
+    assert.deepEqual([explicit.status, explicit.stdout, explicit.stderr],
+      [original.status, original.stdout, original.stderr]);
+    assert.match(original.stdout, /SECRET/);
+    const before = snapshot(root, ".");
+    const rejected = run(root, ["lint", "--format", "json", "--write-baseline", "new.json"], {runtime});
+    assert.equal(rejected.status, 2);
+    assert.match(rejected.stderr, /--write-baseline/);
+    assert.deepEqual(snapshot(root, "."), before);
+  }
+
+  put(root, "docs/index.md", '---\nokf_version: "0.3"\n---\n# Index\n');
+  const project = json(["--project"], 1);
+  assert.equal(project.scope, "lint-0.3-project");
+  assert.ok(project.diagnostics.some(d => d.code === "L13" && d.line === null));
+  put(root, "okf.yml", "bundle_root: [https://host/SECRET\n");
+  const failed = json([], 1);
+  assert.equal(failed.status, "unavailable");
+  assert.equal(failed.scope, null);
+  assert.equal(failed.diagnostics[0].code, "LINT_UNAVAILABLE");
+});
+
+test("lint JSON rejects malformed UTF-8 without changing text decoding", t => {
+  const root = temp(t);
+  put(root, "okf.yml", "bundle_root: docs\n");
+  put(root, "docs/index.md", "# Index\n");
+  ok(run(root, ["index", "--write"]));
+  put(root, "docs/log.md", Buffer.concat([Buffer.from("# Log\n\n"), Buffer.from([0xff, 10])]));
+  for (const runtime of ["node", "python"]) {
+    const result = run(root, ["lint", "--format", "json"], {runtime});
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.equal(result.stderr, "");
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.status, "unavailable");
+    assert.equal(report.counts, null);
+    assert.equal(report.diagnostics[0].code, "LINT_UNAVAILABLE");
+  }
+  assert.equal(run(root, ["lint"], {runtime:"node"}).status, 0);
+});
+
+test("lint JSON omits a literal backslash filename without attributing it to a nested file",
+  {skip:process.platform === "win32"}, t => {
+    const root = temp(t);
+    put(root, "okf.yml", "bundle_root: docs\n");
+    put(root, "docs/index.md", "# Index\n");
+    put(root, "docs/foo/bar.md", document());
+    put(root, "src/covered.js", "");
+    put(root, "docs/foo\\bar.md", "# Missing frontmatter\n");
+    ok(run(root, ["index", "--write"]));
+    for (const runtime of ["node", "python"]) {
+      const result = run(root, ["lint", "--format", "json"], {runtime});
+      assert.equal(result.status, 1);
+      assert.equal(result.stderr, "");
+      const errors = JSON.parse(result.stdout).diagnostics.filter(d => d.code === "L1");
+      assert.deepEqual(errors.map(d => [d.path, d.line]), [[null, 1]]);
+    }
+  });

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "6bbe5ba7980c1576f374c362e41531494f29efee",
+  "worklog": "harness/state/journal/155.md",
+  "changes": [
+    {"path": "tests/node/compatibility.test.mjs", "reason": "lint v1 の両CLI契約、終了値、機密境界と副作用を検査する。"}
+  ]
+}

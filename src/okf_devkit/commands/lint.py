@@ -388,6 +388,27 @@ def run_lint(bundle: Bundle, *, repo_root: Path | None = None, resource_resolver
     return findings
 
 
+def lint_unavailable(scope=None, code="LINT_UNAVAILABLE"):
+    message = ("警告ベースラインを適用できませんでした。" if code == "BASELINE_UNAVAILABLE"
+               else "規約検査を完了できませんでした。")
+    return dict(schema_version=1, status="unavailable", scope=scope, counts=None,
+                diagnostics=[dict(code=code, severity="error", path=None, line=None, message=message)])
+
+
+def print_lint_json(result):
+    import json
+    print(json.dumps(result, ensure_ascii=False))
+
+
+def _lint_diagnostic(finding):
+    path = finding.path
+    if not path or re.search(r"[\x00-\x1f\x7f:\\\ufffd\ud800-\udfff]|^/|(?:^|/)\.\.(?:/|$)", path):
+        path = None
+    return dict(code=finding.rule, severity="warning" if finding.level == "warn" else finding.level,
+                path=path, line=finding.line,
+                message=f"規約 {finding.rule} を確認してください。")
+
+
 def cmd_lint(bundle: Bundle, args, *, linter=None) -> int:
     lint = run_lint if linter is None else linter
     project = bundle.okf03 and getattr(args, "project", False)
@@ -399,15 +420,24 @@ def cmd_lint(bundle: Bundle, args, *, linter=None) -> int:
             lambda finding: (finding.path, finding.rule, finding.baseline_target or finding.message),
         )
     except OkfError:
+        if getattr(args, "format", None) == "json":
+            print_lint_json(lint_unavailable(scope, "BASELINE_UNAVAILABLE"))
+            return 1
         for finding in findings:
             if finding.level == "error":
                 print(finding)
         raise
-    for finding in findings:
-        print(finding)
     errors = sum(1 for f in findings if f.level == "error")
     warns = sum(1 for f in findings if f.level == "warn")
-    print(f"\nlint: error {errors} 件 / warn {warns} 件")
+    if getattr(args, "format", None) == "json":
+        diagnostics = sorted(map(_lint_diagnostic, findings),
+                             key=lambda d: (d["path"] or "", d["line"] or 0, d["code"], d["severity"]))
+        print_lint_json(dict(schema_version=1, status="needs_review" if findings else "passed",
+                             scope=scope, counts=dict(error=errors, warning=warns), diagnostics=diagnostics))
+    else:
+        for finding in findings:
+            print(finding)
+        print(f"\nlint: error {errors} 件 / warn {warns} 件")
     if errors:
         return 1
     if warns and (getattr(args, "baseline", None) is not None

@@ -13,7 +13,7 @@ import { cmdIndex } from "./index.mjs";
 import { cmdAffected, cmdLog } from "./history.mjs";
 import { cmdMarkSynced } from "./source-sync.mjs";
 import {
-  cmdLint,
+  cmdLint, lintUnavailable,
   cmdStale,
   findingText,
   missingLocalGlob,
@@ -31,7 +31,7 @@ const commands = {
   check: "base paths+",
   index: "write! check! quiet!",
   log: "write! source range layer dry-run!",
-  lint: "strict! project! baseline write-baseline",
+  lint: "strict! project! baseline write-baseline format",
   stale: "format baseline write-baseline",
   affected: "base source paths+ include-working-tree! json! format",
   "mark-synced": "",
@@ -103,6 +103,7 @@ const helpPages = {
     options: [
       ["-h, --help", "show this help message and exit", false],
       ["--strict", "warn も exit 1 の対象にする", false],
+      ["--format {text,json}", "出力形式: text / json (v1)", false],
       ["--project", "OKF 0.3 でもプロジェクト独自の規約を検証する", false],
       ["--baseline FILE", "既知の警告を除外し、新規警告で exit 1", false],
       ["--write-baseline FILE", "現在の警告をベースラインに保存する", false],
@@ -392,6 +393,8 @@ function parse(argv) {
   if (args.command === "affected" && args.json && args.format !== undefined)
     throw new OkfError("--format と --json は併用できません");
   args.format ??= "text";
+  if (args.command === "lint" && args.format === "json" && args.writeBaseline !== undefined)
+    throw new OkfError("--format json と --write-baseline は併用できません");
   if (args.baseline !== undefined && args.writeBaseline !== undefined)
     throw new OkfError("--baseline と --write-baseline は同時に指定できません");
   if (!["text", "json"].includes(args.format))
@@ -598,7 +601,9 @@ export async function main(argv = process.argv.slice(2)) {
     if (args.command === "doctor") return cmdDoctor(root, config);
     const workspace = localBacklog(args.root ? root : process.cwd(), args);
     if (workspace) console.error("外部 Backlog を使用中 (okf.backlogWorkspace)");
-    const b = workspace ?? new Bundle(root, config);
+    const b = workspace ?? new Bundle(root, config, {
+      strictUtf8: args.command === "lint" && args.format === "json",
+    });
     return await {
       check: cmdCheck,
       index: cmdIndex,
@@ -615,6 +620,10 @@ export async function main(argv = process.argv.slice(2)) {
       sync: cmdSync,
     }[args.command](b, args);
   } catch (e) {
+    if (args.command === "lint" && args.format === "json") {
+      console.log(JSON.stringify(lintUnavailable()));
+      return 1;
+    }
     if (args.command === "affected" && args.format === "json") {
       console.log(JSON.stringify(asV1(args, {}, {failure:"configuration"})));
       return 1;

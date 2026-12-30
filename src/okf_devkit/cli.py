@@ -70,7 +70,10 @@ def main(argv: list[str] | None = None) -> int:
     global REPO_ROOT, _PATH_TIME_MAP
     if argv is None:
         argv = sys.argv[1:]
-    args = build_parser().parse_args(parser.forwarded_args(argv))
+    arg_parser = build_parser()
+    args = arg_parser.parse_args(parser.forwarded_args(argv))
+    if args.command == "lint" and args.format == "json" and args.write_baseline is not None:
+        arg_parser.error("--format json と --write-baseline は併用できません")
     gate = args.command == "sync" and getattr(args, "gate", False)
     try:
         REPO_ROOT = resolve_root(args)
@@ -106,6 +109,10 @@ def main(argv: list[str] | None = None) -> int:
         }
         return handlers[args.command](bundle, args)
     except (OkfError, OSError, ValueError) as exc:
+        if args.command == "lint" and args.format == "json":
+            from .commands.lint import print_lint_json, lint_unavailable
+            print_lint_json(lint_unavailable())
+            return 1
         if args.command == "affected" and args.format == "json":
             import json
             from .affected_v1 import as_v1

@@ -26,6 +26,15 @@ export const read = (file) =>
     .readFileSync(file, "utf8")
     .replace(/^\uFEFF/, "")
     .replace(/\r\n?/g, "\n");
+// Keep the existing lenient reader for text commands.
+function readStrictUtf8(file) {
+  const bytes = fs.readFileSync(file);
+  try {
+    return new TextDecoder("utf-8", {fatal: true}).decode(bytes).replace(/\r\n?/g, "\n");
+  } catch {
+    throw new OkfError("UTF-8 のテキストを読み取れません。");
+  }
+}
 export const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 export const today = () => {
   const d = new Date();
@@ -386,7 +395,7 @@ export class Doc {
     this.repoRel = rel(file, bundle.repo);
     this.bundleRel = "/" + rel(file, bundle.root);
     this.name = path.basename(file);
-    this.text = read(file);
+    this.text = bundle.readText(file);
     this.body = this.text;
     this.fm = {};
     this.fmLines = [];
@@ -572,14 +581,15 @@ export function localReference(bundle, source, value, pathField = false) {
 }
 
 export class Bundle {
-  constructor(repo, config = path.join(repo, "okf.yml")) {
+  constructor(repo, config = path.join(repo, "okf.yml"), {strictUtf8 = false} = {}) {
+    this.readText = strictUtf8 ? readStrictUtf8 : read;
     this.repo = repo;
     this.configPath = config;
     if (!fs.existsSync(config))
       throw new OkfError(
         `設定ファイルが見つかりません: ${config}（okf init で生成してください）`,
       );
-    const project = parseYaml(read(config), config) ?? {};
+    const project = parseYaml(this.readText(config), config) ?? {};
     if (!isMap(project))
       throw new OkfError("設定ファイルはマップで指定してください");
     const defaults = parseYaml(read(path.join(dataDir, "defaults.yml")));

@@ -23,7 +23,7 @@ import {
   timestamp,
   today,
 } from "./core.mjs";
-import { BacklogMetadata } from "./backlog-metadata.mjs";
+import { BacklogMetadata, problemFile } from "./backlog-metadata.mjs";
 import { readIndex, renderIndex } from "./index.mjs";
 import { isShallow, pathTimes, requireFullSourceHistory, sourceHeadFiles } from "./history.mjs";
 import { applyBaseline, scaffoldHash, scaffoldHashes } from "./diagnostics.mjs";
@@ -32,6 +32,7 @@ export const findingText = (f) =>
   `${f.path}${f.line ? ":" + f.line : ""} ${f.level} ${f.rule} ${f.message}`;
 export const missingLocalGlob = Symbol("missingLocalGlob");
 export const syncFindingLine = Symbol("syncFindingLine");
+const findingFile = Symbol("findingFile");
 const baselineTarget = Symbol("baselineTarget");
 const repr = (value) =>
   value === null || value === undefined
@@ -154,6 +155,7 @@ export function runLint(b, { project = false } = {}) {
     const line = typeof key === "number" ? key : key ? doc.line(key) : null;
     findings.push({
       path: doc.repoRel,
+      [findingFile]: doc.path,
       line,
       level,
       rule,
@@ -520,6 +522,7 @@ export function runLint(b, { project = false } = {}) {
       if (!fs.existsSync(index) || readIndex(b, index) !== content)
         findings.push({
           path: rel(index, b.repo),
+          [findingFile]: index,
           line: null,
           level: "error",
           rule: "L13",
@@ -530,6 +533,7 @@ export function runLint(b, { project = false } = {}) {
       if (!(e instanceof MarkerError)) throw e;
       findings.push({
         path: rel(index, b.repo),
+        [findingFile]: index,
         line: null,
         level: "error",
         rule: "L13",
@@ -538,8 +542,8 @@ export function runLint(b, { project = false } = {}) {
     }
   }
   if (project) {
-    for (const { path, line, message } of new BacklogMetadata(b).problems)
-      findings.push({ path, line, message, level: "error", rule: "L16" });
+    for (const { path, line, message, [problemFile]: file } of new BacklogMetadata(b).problems)
+      findings.push({ path, [findingFile]: file, line, message, level: "error", rule: "L16" });
   }
   return findings.sort(
     (a, c) =>
@@ -548,6 +552,24 @@ export function runLint(b, { project = false } = {}) {
       compare(a.rule, c.rule),
   );
 }
+export function lintUnavailable(scope = null, code = "LINT_UNAVAILABLE") {
+  const message = code === "BASELINE_UNAVAILABLE"
+    ? "警告ベースラインを適用できませんでした。"
+    : "規約検査を完了できませんでした。";
+  return {schema_version: 1, status: "unavailable", scope, counts: null,
+    diagnostics: [{code, severity: "error", path: null, line: null, message}]};
+}
+
+function lintDiagnostic(finding, root) {
+  const {rule: code, level, line} = finding;
+  const severity = level === "warn" ? "warning" : level;
+  const original = finding[findingFile];
+  const file = original ? path.relative(root, original).split(path.sep).join("/") : "";
+  // Findings can contain source values in both paths and messages.
+  const location = !file || /[\x00-\x1f\x7f:\\\ufffd]|^\/|(?:^|\/)\.\.(?:\/|$)/.test(file) ? null : file;
+  return {code, severity, path: location, line: line ?? null, message: `規約 ${code} を確認してください。`};
+}
+
 export function cmdLint(b, args = {}) {
   const scope = b.okf03 ? (args.project ? "lint-0.3-project" : "lint-0.3") : "lint-0.2";
   const allFindings = runLint(b, args);
@@ -556,15 +578,29 @@ export function cmdLint(b, args = {}) {
     findings = applyBaseline(b.repo, args, scope, allFindings,
       (finding) => [finding.path, finding.rule, finding[baselineTarget] ?? finding.message]);
   } catch (error) {
+    if (args.format === "json") {
+      console.log(JSON.stringify(lintUnavailable(scope, "BASELINE_UNAVAILABLE")));
+      return 1;
+    }
     for (const finding of allFindings)
       if (finding.level === "error") console.log(findingText(finding));
     throw error;
   }
-  findings.forEach((f) => console.log(findingText(f)));
   const errors = findings.filter((f) => f.level === "error").length,
     warns = findings.length - errors;
-  console.log(`\nlint: error ${errors} 件 / warn ${warns} 件`);
-  return errors || (warns && (args.baseline !== undefined || (args.strict && args.writeBaseline === undefined))) ? 1 : 0;
+  const exit = errors || (warns && (args.baseline !== undefined || (args.strict && args.writeBaseline === undefined))) ? 1 : 0;
+  if (args.format === "json") {
+    const diagnostics = findings.map(finding => lintDiagnostic(finding, b.repo)).sort((a, b) =>
+      Buffer.compare(Buffer.from(a.path ?? ""), Buffer.from(b.path ?? "")) ||
+      (a.line ?? 0) - (b.line ?? 0) || (a.code < b.code ? -1 : Number(a.code > b.code)) ||
+      (a.severity < b.severity ? -1 : Number(a.severity > b.severity)));
+    console.log(JSON.stringify({schema_version: 1, status: findings.length ? "needs_review" : "passed",
+      scope, counts: {error: errors, warning: warns}, diagnostics}));
+  } else {
+    findings.forEach((f) => console.log(findingText(f)));
+    console.log(`\nlint: error ${errors} 件 / warn ${warns} 件`);
+  }
+  return exit;
 }
 
 function sourceHeadHistory(bundle, source) {

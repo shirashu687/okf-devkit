@@ -81,8 +81,10 @@ function cycleMembers(edges) {
   return [...cyclic].sort(compare);
 }
 
+export const problemFile = Symbol("problemFile");
+
 function problem(doc, field, message) {
-  return { path: doc.repoRel, line: doc.line(field), field, message };
+  return { [problemFile]: doc.path, path: doc.repoRel, line: doc.line(field), field, message };
 }
 
 export class BacklogMetadata {
@@ -96,7 +98,7 @@ export class BacklogMetadata {
     try {
       this.vocabulary = labelVocabulary(bundle);
     } catch (error) {
-      this.problems.push({ path: path.relative(bundle.repo, bundle.configPath).split(path.sep).join("/"),
+      this.problems.push({ [problemFile]: bundle.configPath, path: path.relative(bundle.repo, bundle.configPath).split(path.sep).join("/"),
         line: null, field: "labels", message: error.message });
       this.vocabulary = null;
     }
