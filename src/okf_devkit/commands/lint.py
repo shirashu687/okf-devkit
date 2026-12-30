@@ -401,8 +401,8 @@ def print_lint_json(result):
 
 
 def _lint_diagnostic(finding):
-    path = finding.path.replace("\\", "/")
-    if re.search(r"[\x00-\x1f\x7f:]|^/|(?:^|/)\.\.(?:/|$)", path):
+    path = finding.path
+    if not path or re.search(r"[\x00-\x1f\x7f:\\\ufffd\ud800-\udfff]|^/|(?:^|/)\.\.(?:/|$)", path):
         path = None
     return dict(code=finding.rule, severity="warning" if finding.level == "warn" else finding.level,
                 path=path, line=finding.line,

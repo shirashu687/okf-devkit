@@ -3667,3 +3667,39 @@ test("lint JSON v1 preserves exit and baseline semantics without exposing raw di
   assert.equal(failed.scope, null);
   assert.equal(failed.diagnostics[0].code, "LINT_UNAVAILABLE");
 });
+
+test("lint JSON rejects malformed UTF-8 without changing text decoding", t => {
+  const root = temp(t);
+  put(root, "okf.yml", "bundle_root: docs\n");
+  put(root, "docs/index.md", "# Index\n");
+  ok(run(root, ["index", "--write"]));
+  put(root, "docs/log.md", Buffer.concat([Buffer.from("# Log\n\n"), Buffer.from([0xff, 10])]));
+  for (const runtime of ["node", "python"]) {
+    const result = run(root, ["lint", "--format", "json"], {runtime});
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.equal(result.stderr, "");
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.status, "unavailable");
+    assert.equal(report.counts, null);
+    assert.equal(report.diagnostics[0].code, "LINT_UNAVAILABLE");
+  }
+  assert.equal(run(root, ["lint"], {runtime:"node"}).status, 0);
+});
+
+test("lint JSON omits a literal backslash filename without attributing it to a nested file",
+  {skip:process.platform === "win32"}, t => {
+    const root = temp(t);
+    put(root, "okf.yml", "bundle_root: docs\n");
+    put(root, "docs/index.md", "# Index\n");
+    put(root, "docs/foo/bar.md", document());
+    put(root, "src/covered.js", "");
+    put(root, "docs/foo\\bar.md", "# Missing frontmatter\n");
+    ok(run(root, ["index", "--write"]));
+    for (const runtime of ["node", "python"]) {
+      const result = run(root, ["lint", "--format", "json"], {runtime});
+      assert.equal(result.status, 1);
+      assert.equal(result.stderr, "");
+      const errors = JSON.parse(result.stdout).diagnostics.filter(d => d.code === "L1");
+      assert.deepEqual(errors.map(d => [d.path, d.line]), [[null, 1]]);
+    }
+  });
