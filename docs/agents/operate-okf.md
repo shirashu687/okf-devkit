@@ -7,12 +7,13 @@ status: stable
 layer: shared
 generated:
   by: process:codex
-  at: "2026-12-27T01:57:35Z"
+  at: "2026-12-30T01:55:28Z"
 code_globs:
   - src/okf_devkit/backlog_workspace.py
   - tests/test_ai_operations.py
   - src/okf_devkit/cli.py
   - src/okf_devkit/commands/check.py
+  - src/okf_devkit/affected_v1.py
   - src/okf_devkit/commands/affected.py
   - src/okf_devkit/commands/sync.py
   - src/okf_devkit/commands/backlog*.py
@@ -137,7 +138,18 @@ log失敗は警告で継続し得る。Git未導入・未コミット変更・�
 
 - 対象リポジトリで実行前後に `git rev-parse HEAD` を確認する。比較元が HEAD より先だと、共通祖先が HEAD 自身になり、未コミットの変更がなければ終了0で「変更パスがありません。」と出ることがある。作業ツリーの内容は SHA だけでは固定できない。調査中に対象が変われば再確認する。
 - 外部なら「ローカル」を登録済みのソース名と外部 Git ルートに替え、コマンドも `okf --root app affected --source api --base <外部の完全SHA>` に替える。比較先と未コミット変更も外部側で確認する。未登録のソースや解決不能な比較元では、この形式は標準エラーに「差分未確認」と出ても終了0になる。変更なしと判断せず、理由を残して保留する。
-- Node・Python とも `check --format json` と `affected --format json` は非対応で終了2。機械処理は `affected --json --base <SHA>` で `comparison.comparable` と各出典の状態を確認する。通常の出力と標準エラーを読み、CLI が挙げた候補と、本文を照合した結果を分ける。
+- 機械処理は両 CLI の `affected --help` で [v1 の対応と読み方](/cli/commands.md#affected---format-json-v1) を確認する。旧版では `--format json` が使えない。従来の `affected --json` が使える場合は `comparison.comparable` と各出典の状態を読む。`check --format json` は引き続き非対応で終了2。
+
+v1 対応時の依頼例（上の共有条件と起点確認を適用）
+
+```text
+okf --root app affected --base <変更前の完全SHA> --format json を実行してください。
+解析不能、schema_version が 1 以外、非0終了、comparison.status が partial / unresolved など
+resolved 以外なら、診断コードと理由を示して保留してください。
+成功時は documents の先頭1件を選び、matches のパス・一致パターンや sources と本文を照合してください。
+実装と本文が異なる場合は「実装3回、本文2回。どちらが仕様ですか」のように人に確認してください。
+候補ゼロでも uncovered_paths、excluded_paths、source_observations を確認し、未確認の範囲を残してください。
+```
 
 ## 新規文書と既存ファイル
 

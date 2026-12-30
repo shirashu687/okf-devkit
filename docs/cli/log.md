@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-12-30
+- **Creation** affected --format json v1 に実効 SHA・全一致根拠・比較診断を追加。 ([#134](https://github.com/shirashu687/okf-devkit/issues/134), `97851ad`)
+
 ## 2026-12-29
 - **Update** gitlink 配下の属性照会と sparse checkout での誤判定を防止。 ([#131](https://github.com/shirashu687/okf-devkit/issues/131), `4c08163`)
 - **Update** affected --json で比較範囲、候補、未検証理由を出力。 ([#131](https://github.com/shirashu687/okf-devkit/issues/131), `28cee67`)
