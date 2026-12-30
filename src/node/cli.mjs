@@ -603,7 +603,7 @@ export async function main(argv = process.argv.slice(2)) {
     const workspace = localBacklog(args.root ? root : process.cwd(), args);
     if (workspace) console.error("外部 Backlog を使用中 (okf.backlogWorkspace)");
     const b = workspace ?? new Bundle(root, config, {
-      strictUtf8: args.command === "lint" && args.format === "json",
+      strictUtf8: ["lint", "check"].includes(args.command) && args.format === "json",
     });
     return await {
       check: cmdCheck,

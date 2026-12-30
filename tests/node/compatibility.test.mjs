@@ -3731,7 +3731,7 @@ function checkV1(root, args, exit) {
 test("check JSON v1 distinguishes skipped, empty, candidate, uncovered, partial and unresolved comparisons", t => {
   const root = temp(t);
   git(root, "init", "-qb", "main");
-  put(root, "okf.yml", 'bundle_root: docs\nlayer_map:\n  - {glob: "docs/**", layer: skip}\n  - {glob: "okf.yml", layer: skip}\n');
+  put(root, "okf.yml", 'bundle_root: docs\nlayer_map:\n  - {glob: "docs/**", layer: skip}\n  - {glob: "okf.yml", layer: skip}\n  - {glob: "**", layer: shared}\n');
   put(root, "docs/index.md", "# Docs\n");
   put(root, "docs/guide.md", document().replace("layer: api", "layer: shared"));
   put(root, "src/a.js", "test");
@@ -3791,4 +3791,22 @@ test("check JSON v1 skips freshness after rendering cannot start", {skip:process
   assert.equal(report.checks.render.reason, "RENDER_UNAVAILABLE");
   assert.equal(report.checks.stale.reason, "PREVIOUS_STAGE_UNAVAILABLE");
   assert.deepEqual(fs.readdirSync(outside), []);
+});
+
+test("check JSON v1 stops at lint when a document is malformed UTF-8", t => {
+  const root = temp(t);
+  put(root, "okf.yml", "bundle_root: docs\n");
+  put(root, "docs/index.md", "# Docs\n");
+  ok(run(root, ["index", "--write"]));
+  put(root, "docs/log.md", Buffer.from([0xff, 10]));
+  for (const runtime of ["node", "python"]) {
+    const result = run(root, ["check", "--format", "json"], {runtime});
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr, "");
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.status, "unavailable");
+    assert.equal(report.checks.lint.reason, "LINT_UNAVAILABLE");
+    assert.equal(report.checks.render.reason, "PREVIOUS_STAGE_UNAVAILABLE");
+    assert.equal(report.checks.stale.reason, "PREVIOUS_STAGE_UNAVAILABLE");
+  }
 });

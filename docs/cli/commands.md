@@ -128,7 +128,7 @@ Python 版の引数解析、コマンドへの振り分け、Git や文書モデ
 
 ### check --format json v1
 
-Node.js と Python の `check --format json` は読み取り専用で、実行開始後の想定内失敗を含め stdout に単一 JSON を返す。起動・引数解析エラーは保証外。既定と `--format text` は同じ表示。
+Node.js と Python の `check --format json` は読み取り専用で、実行開始後の想定内失敗を含め stdout に単一 JSON を返す。不正 UTF-8 を読み取った場合も検査を停止する。起動・引数解析エラーは保証外。既定と `--format text` は同じ表示。
 
 `schema_version` は数値 1。`checks` は affected、lint、render、stale の順で、それぞれ `status`、`reason`（固定コードまたは null）、`result`（結果または null）を持つ。`diagnostics` は実行不能の固定コード・重要度・メッセージを返す。
 
@@ -141,7 +141,7 @@ Node.js と Python の `check --format json` は読み取り専用で、実行�
 
 実行エラーが起きた工程は unavailable / `<工程名>_UNAVAILABLE`。その後の工程は skipped / PREVIOUS_STAGE_UNAVAILABLE。設定読込等で開始できなければ全工程を skipped とし、全体の診断は CHECK_UNAVAILABLE。全体の `status` は unavailable を優先し、次に needs_review、その他は passed。
 
-終了値は従来の判定を維持する。未カバー、lint の指摘、描画警告、鮮度の要確認、実行不能は終了1。部分比較だけで終了1にはならない。自動化では終了値と全体・工程状態の両方を読み、比較が未指定、部分、不能であれば必要な調査を保留する。描画と鮮度は件数だけを返し、本文・URL・生エラーを含む詳細は返さない。共有前に結果の相対パスや ref の公開可否を確認する。
+有効な入力での終了値は従来の判定を維持する。未カバー、lint の指摘、描画警告、鮮度の要確認、実行不能は終了1。部分比較だけで終了1にはならない。自動化では終了値と全体・工程状態の両方を読み、比較が未指定、部分、不能であれば必要な調査を保留する。描画と鮮度は件数だけを返し、本文・URL・生エラーを含む詳細は返さない。共有前に結果の相対パスや ref の公開可否を確認する。
 
 ## 既知の警告を除いて検査する
 
