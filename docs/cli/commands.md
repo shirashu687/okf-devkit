@@ -22,6 +22,10 @@ code_globs:
   - src/okf_devkit/commands/check.py
   - src/okf_devkit/diagnostics.py
   - src/node/diagnostics.mjs
+  - src/okf_devkit/resource_history.py
+  - src/okf_devkit/resource_impact.py
+  - src/node/resource-history.mjs
+  - src/node/resource-impact.mjs
   - src/okf_devkit/commands/affected.py
   - src/okf_devkit/commands/new.py
   - src/okf_devkit/commands/status.py
@@ -281,6 +285,35 @@ okf backlog migrate B-0003 --write
 ## 出力先と旧生成物の整理
 
 旧生成物の整理は `render --output _site --cleanup-from docs --check` で計画を確認し、`--check` を外した明示実行だけで行う。通常の render / hook は旧出力を整理しない。hash・manifest で識別できる未編集生成物だけを新出力成功後に退避し、未知・編集済み出力は保持する。receipt と非上書き復元、旧新出力先の安全境界は [生成済みHTMLの整理](/render/output-cleanup.md) を参照する。
+
+## 出典の再確認候補
+
+ルート index に `okf_version: "0.3"` を宣言したバンドルで、現在の概念文書にある `sources`（単一マップまたは配列）を照合する。例は料金表を引用する手順と FAQ の両方に記す。
+
+```yaml
+sources:
+  - id: fees
+    resource: /資料/料金%20一覧.csv#国内
+  - resource: okf-git://app/rules/fees.pdf
+```
+
+- `affected --base <ref>` と `check --base <ref>` はプロジェクトの共通祖先から HEAD、ステージ済み・未ステージ・未追跡（Git の無視対象を除く）を調べる。層別 skip の前の変更も出典に照合する。ローカルで比較指定がない場合や `--paths` では出典比較を行わない。
+- 先頭の / はバンドルルート、それ以外は記載文書の親から解決する。クエリ・断片を除き一度だけ復号し、大小文字を区別して通常ファイルのパスに完全一致させる。glob 展開・本文解析はしない。移動は旧側の削除と新側の追加。現在の文書が参照する側だけを表示する。
+- `okf-git://app/rules/fees.pdf` は devkit 独自の URL。汎用ツールの移動は保証しない。登録済みの小文字英字始まりの英小文字・数字・ハイフン（末尾ハイフン不可）の一意な名前と Git ルート相対パスを使う。大小文字衝突、認証情報、ポート、クエリ、断片、空・ドット区間、符号化した区切り、逆斜線、NUL は使えない。URL を開かず、設定から選んだ Git の記録とだけ照合する。リンク・サブモジュールやバンドル境界外は対象外。
+- `check` は外部の出典差分を自動調査しない。`affected --source app --base <外部のref>` は選択した Git でローカルと同じ比較をする。`affected --source app` は分岐しても反映済み SHA と HEAD を直接比較し、作業中の差分を含めるには `--include-working-tree` を付ける。配置先は `path_env` でも切替可能。比較状態は更新しない。
+- Git の基準・HEAD・index でリンクまたはサブモジュールだったパスは、配下の属性を調べず対象外にする。sparse checkout で作業ツリーにない `skip-worktree` ファイルは index の記録を現在の状態として扱う。
+- 出典の変更だけでは終了値、コードの未カバー、`stale` の判定は変えない。出典の日時・生成日・検証日は比較基準に使わない。比較不能は変更なしと区別し、本文を更新した箇所または更新不要の根拠、未確認範囲を記録する。
+
+### affected の JSON
+
+`okf affected --json --base HEAD` または `okf affected --json --source app` の標準出力は単一オブジェクト。診断は標準エラー。終了値だけで比較成功を判断しない。
+
+| キー | 読み方 |
+| --- | --- |
+| `comparison` | `source`（null はローカル）、`kind`（merge-base / saved、出典比較なしは default / paths）、指定 `ref`、実効 `base` と `head` の SHA、`working_tree`、`comparable` と `reason`。初回・浅い履歴・共通祖先不明・取得失敗は未検証。コード側の直接比較が成功しても出典の比較可否を確認する |
+| `documents[]` | `document`、再確認候補かを示す `candidate`、根拠 `evidence[]`。`kind` は code / source。出典には文書内の1始まりの `position`、任意の `id`、照合可能なら `path` と外部の `source`、`before`、`current`、`stages`（committed / staged / unstaged / untracked）を持つ |
+| 出典の `status` | added / modified / deleted / untracked が候補。unchanged は変更なし。明示パス不在は unresolved、曖昧な記述や非対応 URL は excluded、取得不能は unavailable、未選択や比較不能は unverified。`reason` で内訳を読む |
+| `uncovered` | コード調査で対応文書のなかったパス。比較できなかった場合の空配列はカバーを保証しない |
 
 ## 自リポジトリの CI
 

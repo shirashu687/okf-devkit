@@ -107,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
         return handlers[args.command](bundle, args)
     except OkfError as exc:
         print(f"エラー: {exc}", file=sys.stderr)
+        if args.command == "affected" and args.json:
+            print('{"comparison":{"comparable":false,"reason":"configuration"},"documents":[],"uncovered":[]}')
         if gate:
             # gate 中の運用エラーは fail-open にせず、安全側（差し戻し）に倒す
             print("[okf gate] 上記エラーのため検証を完了できませんでした。", file=sys.stderr)

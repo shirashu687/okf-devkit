@@ -6,6 +6,7 @@ from collections import Counter
 
 from ..config import Bundle
 from ..errors import OkfError
+from ..resource_impact import external_guidance
 from .affected import cmd_affected
 from .lint import cmd_lint
 from .render import cmd_render
@@ -25,6 +26,7 @@ def cmd_check(bundle: Bundle, args: Namespace) -> int:
         print("変更パスは未指定です。差分の確認には --base または --paths を指定してください。")
         uncovered = 0
 
+    external_guidance(bundle)
     print("== 規約・目次 ==")
     lint = cmd_lint(bundle, Namespace(project=True, strict=True))
     render = cmd_render(bundle, Namespace(check=True, output=None, hook=False), fail_warnings=True)

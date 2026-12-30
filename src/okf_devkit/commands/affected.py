@@ -1,13 +1,15 @@
 """Changed-path mapping using the bundle project root and pure glob matching."""
 from __future__ import annotations
+import json
 import sys
 from ..code_sources import split_code_glob
 from ..config import Bundle
 from .. import gitutil
-from ..errors import OkfError
+from ..errors import ComparisonError, OkfError
 from ..fsutil import path_matches
 from ..source_sync import compare_source
 from .log import layer_of
+from ..resource_impact import display, report
 
 
 def compute_affected(bundle: Bundle, paths: list[str], *, source: str | None = None) -> tuple[dict[str, list[str]], list[str]]:
@@ -33,10 +35,28 @@ def compute_affected(bundle: Bundle, paths: list[str], *, source: str | None = N
 
 
 def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_uncovered=False) -> int:
+    try:
+        return _affected(bundle, args, runner, path_provider, fail_uncovered)
+    except (OkfError, OSError) as exc:
+        if not getattr(args, "json", False):
+            raise
+        print(f"エラー: {exc}", file=sys.stderr)
+        _failure(bundle, args, exc)
+        return 1
+
+
+def _failure(bundle, args, exc):
+    reason = exc.reason if isinstance(exc, ComparisonError) else "comparison-failed"
+    print(json.dumps(report(bundle, args, {}, [], None, error=reason), ensure_ascii=False))
+
+
+def _affected(bundle, args, runner, path_provider, fail_uncovered):
+    as_json = getattr(args, "json", False)
     source = getattr(args, "source", None)
     include_working_tree = getattr(args, "include_working_tree", False)
     if include_working_tree and (source is None or args.base is not None):
         raise OkfError("--include-working-tree は保存済み SHA を使う --source と併用してください")
+    root, base_sha, head_sha = bundle.repo_root, None, None
     if source is not None:
         if args.paths:
             raise OkfError("--source と --paths は併用できません")
@@ -44,8 +64,11 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_
             try:
                 base_sha, head_sha, paths = compare_source(bundle, source, include_working_tree=include_working_tree)
             except OkfError as exc:
-                raise OkfError(f"[okf affected] 差分未確認。{exc}") from exc
-            print(f"ソース `{source}`: {base_sha} -> {head_sha}")
+                raise ComparisonError(getattr(exc, "reason", "comparison-failed"),
+                                      f"[okf affected] 差分未確認。{exc}") from exc
+            root = bundle.code_sources.root(source)
+            if not as_json:
+                print(f"ソース `{source}`: {base_sha} -> {head_sha}")
         else:
             if not args.base:
                 raise OkfError("--base に比較対象を指定してください")
@@ -55,6 +78,8 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_
             except (OkfError, OSError) as exc:
                 reason = str(exc) if isinstance(exc, OkfError) else "外部 Git を実行できませんでした"
                 print(f"[okf affected] 警告: ソース `{source}` の差分未確認。{reason}", file=sys.stderr)
+                if as_json:
+                    _failure(bundle, args, exc)
                 return 0
     else:
         base = "main" if args.base is None else args.base
@@ -70,14 +95,12 @@ def cmd_affected(bundle: Bundle, args, *, runner=None, path_provider=None, fail_
         paths = [p.replace("\\", "/") for p in paths if not p.endswith("/")]
     if source is None:
         paths = [p for p in paths if layer_of(bundle, p) is not None]
-    if not paths:
-        print("変更パスがありません。")
+    mapping, uncovered = compute_affected(bundle, paths, source=source) if paths else ({}, [])
+    result = report(bundle, args, mapping, uncovered, root, base_sha, head_sha)
+    if as_json:
+        print(json.dumps(result, ensure_ascii=False))
         return 0
-    mapping, uncovered = compute_affected(bundle, paths, source=source)
-    for doc_path in sorted(mapping):
-        print(f"{doc_path}  <- {', '.join(mapping[doc_path])}")
-    if not mapping:
-        print("更新すべきドキュメントは見つかりませんでした。")
+    display(result, paths)
     if uncovered:
         print("\n未カバー:")
         for path in uncovered:

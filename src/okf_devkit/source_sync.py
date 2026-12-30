@@ -9,7 +9,7 @@ from pathlib import Path
 from . import gitutil
 from .code_sources import is_code_source_name
 from .config import Bundle
-from .errors import OkfError
+from .errors import ComparisonError, OkfError
 from .fsutil import atomic_write_bytes
 
 _STATE_PATH = ".okf/source-sync.json"
@@ -57,6 +57,10 @@ def _read_state(file: Path) -> dict[str, str]:
     return {name: sha.lower() for name, sha in sources.items()}
 
 
+def saved_names(bundle: Bundle) -> set[str]:
+    return set(_read_state(_state_file(bundle.repo_root)))
+
+
 def _exact_commit(root: Path, sha: str, run: gitutil.GitRunner) -> bool:
     return bool(_SHA.fullmatch(sha) and gitutil.resolve_commit(root, sha, runner=run) == sha)
 
@@ -73,13 +77,13 @@ def compare_source(bundle: Bundle, source: str, *, include_working_tree: bool) -
         head = gitutil.resolve_commit(root, "HEAD", runner=run)
         base = _read_state(_state_file(bundle.repo_root)).get(source)
         if base is None:
-            raise OkfError(
+            raise ComparisonError("no-baseline",
                 f"ソース `{source}` の反映済み SHA は未登録です。"
                 f"`okf mark-synced {source} <SHA>` で登録するか、"
                 f"`okf affected --source {source} --base <ref>` で調査してください"
             )
         if head is None:
-            raise OkfError(f"ソース `{source}` の HEAD をコミットに解決できません")
+            raise ComparisonError("no-head", f"ソース `{source}` の HEAD をコミットに解決できません")
         _require_baseline(root, source, base, run)
 
         diff = ("diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z")

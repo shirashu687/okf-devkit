@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "scope": "task-and-pull-request",
+  "base": "870f5522f82f4c4d1be1fcbfec17b9e940e95200",
+  "worklog": "harness/state/journal/131.md",
+  "changes": [
+    {"path": "tests/test_ai_operations.py", "reason": "生成した日常操作ガイドで出典の未調査と次の操作、報告方法を確認する。"},
+    {"path": "tests/node/compatibility.test.mjs", "reason": "両 CLI の出典比較・既存コード判定・実 Git 境界（gitlink・sparse checkout を含む）を回帰検査する。"}
+  ]
+}

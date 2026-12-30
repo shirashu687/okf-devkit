@@ -2,6 +2,9 @@
 
 <!-- `okf log --write` が git 履歴からここに追記する。書式は /CONVENTIONS.md §7 を参照。 -->
 
+## 2026-12-29
+- **Update** 生成する操作ガイドに出典の調査・未確認範囲の報告を追加。 ([#131](https://github.com/shirashu687/okf-devkit/issues/131), `28cee67`)
+
 ## 2026-12-22
 - **Update** sh のファイル名起動でシンボリックリンクを拒否する理由を標準エラーに表示する。 ([#127](https://github.com/shirashu687/okf-devkit/issues/127), `a8d7542`)
 - **Update** Git Bash の標準パスから変換ツールを呼び出し、対象の .okf/hooks 内ではファイル名だけの手動起動にも対応した。 ([#127](https://github.com/shirashu687/okf-devkit/issues/127), `a41b7d8`)

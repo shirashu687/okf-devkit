@@ -9,6 +9,12 @@ export const dataDir = fileURLToPath(
   new URL("../okf_devkit/", import.meta.url),
 );
 export class OkfError extends Error {}
+export class ComparisonError extends OkfError {
+  constructor(reason, message) {
+    super(message);
+    this.reason = reason;
+  }
+}
 export class MarkerError extends OkfError {}
 export const slash = (value) => value.replaceAll("\\", "/");
 export const rel = (file, root) => slash(path.relative(root, file));
@@ -626,7 +632,7 @@ export class Bundle {
     const declarations = Object.hasOwn(this.cfg, "code_sources") ? this.cfg.code_sources : [];
     if (!Array.isArray(declarations)) throw new OkfError("`code_sources` はリストで指定してください");
     const entries = declarations.filter((entry) => isMap(entry) && entry.name === name);
-    if (!entries.length) throw new OkfError(`ソース \`${name}\` が code_sources に登録されていません`);
+    if (!entries.length) throw new ComparisonError("unknown-source", `ソース \`${name}\` が code_sources に登録されていません`);
     if (entries.length > 1) throw new OkfError(`ソース \`${name}\` の宣言が重複しています`);
     const entry = entries[0];
     let location = entry.path;

@@ -1,3 +1,4 @@
+import { externalGuidance } from "./resource-impact.mjs";
 import { OkfError } from "./core.mjs";
 import { cmdAffected } from "./history.mjs";
 import { cmdLint, runStale } from "./checks.mjs";
@@ -16,6 +17,7 @@ export async function cmdCheck(b, args) {
   } else {
     console.log("変更パスは未指定です。差分の確認には --base または --paths を指定してください。");
   }
+  externalGuidance(b);
   // Project lint already checks index freshness (L13).
   console.log("== 規約・目次 ==");
   const lint = cmdLint(b, { project: true, strict: true });
