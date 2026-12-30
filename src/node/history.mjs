@@ -212,7 +212,8 @@ function affected(b, args, failUncovered, facts) {
     const hits = [], byPath = new Map();
     for (const p of paths) {
       for (const [raw, , pattern] of globs) {
-        if (!matches(p, pattern.replace(/^\//, ""))) continue;
+        const normalized = pattern.replace(/^\//, "");
+        if (p !== normalized && !matches(p, normalized, { unicode: true })) continue;
         hits.push(p);
         if (!facts) break;
         if (!byPath.has(p)) byPath.set(p, new Set());

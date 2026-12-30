@@ -3537,3 +3537,47 @@ test("affected v1 external saved SHA compares directly and explicit failures sti
   }
   assert.deepEqual(snapshot(root,"."),before);
 });
+
+test("affected glob parity for literal brackets and a non-BMP character", t => {
+  const root = temp(t);
+  git(root, "init", "-qb", "main");
+  put(root, "okf.yml", "bundle_root: docs\n");
+  put(root, "docs/index.md", '---\nokf_version: "0.3"\n---\n# Docs\n');
+  resources(root, ["ref.csv"]);
+  put(root, "docs/ref.csv", "original");
+  const literal = "src/[id].js", emoji = "src/😀.js", uncovered = "lib/other.js";
+  function setPatterns(patterns) {
+    put(root, "docs/globs.md", document().replace("[src/**]", JSON.stringify(patterns)));
+  }
+  setPatterns([literal, "src/?.js"]);
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "baseline");
+  put(root, literal, "literal");
+  put(root, emoji, "non-BMP");
+  put(root, uncovered, "uncovered");
+  put(root, "docs/ref.csv", "changed");
+  for (const extra of [[], ["src/**"]]) {
+    setPatterns([literal, "src/?.js", ...extra]);
+    for (const args of [["--paths", literal, emoji, uncovered], ["--base", "HEAD"]]) {
+      const data = affectedV1(root, args);
+      assert.deepEqual(data.documents[0], {path:"docs/globs.md", matches:[
+        {path:literal, patterns:[...extra, literal]},
+        {path:emoji, patterns:[...extra, "src/?.js"]},
+      ]});
+      assert.ok(data.uncovered_paths.includes(uncovered));
+      const legacy = impactJson(root, args);
+      assert.deepEqual(legacy.documents[0].evidence, [literal, emoji].map(path => ({kind:"code", path})));
+      if (args[0] === "--base") {
+        assert.equal(data.documents[1].path, "docs/ref.md");
+        assert.deepEqual(data.documents[1].sources, legacy.documents[1].evidence);
+      }
+      for (const runtime of ["node","python"]) {
+        const result = ok(run(root, ["affected", ...args], {runtime}));
+        assert.ok(result.includes(literal) && result.includes(emoji) && result.includes(uncovered));
+        const check = run(root, ["check", ...args], {runtime});
+        assert.equal(check.status, 1);
+        assert.ok(check.stdout.includes(literal) && check.stdout.includes(emoji));
+      }
+    }
+  }
+});
