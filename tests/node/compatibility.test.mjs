@@ -3581,3 +3581,24 @@ test("affected glob parity for literal brackets and a non-BMP character", t => {
     }
   }
 });
+
+test("affected v1 applies layer skip to a non-BMP character", t => {
+  const root = temp(t);
+  git(root, "init", "-qb", "main");
+  put(root, "okf.yml", 'bundle_root: docs\nlayer_map:\n  - {glob: "src/?.js", layer: skip}\n  - {glob: "**", layer: api}\n');
+  put(root, "docs/api.md", document());
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "baseline");
+  const skipped = "src/😀.js", covered = "src/ab.js";
+  put(root, skipped, "skipped");
+  put(root, covered, "covered");
+  for (const args of [["--paths", skipped, covered], ["--base", "HEAD"]]) {
+    const result = affectedV1(root, args);
+    assert.equal(result.comparison.status, "resolved");
+    assert.deepEqual(result.excluded_paths, [skipped]);
+    assert.deepEqual(result.uncovered_paths, []);
+    assert.deepEqual(result.documents, [
+      {path:"docs/api.md", matches:[{path:covered, patterns:["src/**"]}]},
+    ]);
+  }
+});

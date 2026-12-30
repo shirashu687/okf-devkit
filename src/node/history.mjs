@@ -32,7 +32,7 @@ export function layerOf(b, file, source = null) {
   for (const rule of b.cfg.layer_map || []) {
     if (!rule || typeof rule !== "object") continue;
     const [ruleSource, pattern] = splitCodeGlob(String(rule.glob || ""));
-    if (ruleSource === source && pattern !== null && matches(file, pattern))
+    if (ruleSource === source && pattern !== null && matches(file, pattern, { unicode: true }))
       return rule.layer === "skip" ? null : rule.layer;
   }
   return null;
