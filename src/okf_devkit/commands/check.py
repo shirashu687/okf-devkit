@@ -123,6 +123,15 @@ def _check_json(bundle, args):
                             else _stage("passed", result=render))
 
         current = "stale"
+        config = bundle.cfg.get("stale")
+        if config is None:
+            config = {}
+        if not isinstance(config, dict):
+            raise OkfError("鮮度設定はマップで指定してください。")
+        days = config.get("draft_days", 30)
+        if (type(days) not in (int, float) or not -9007199254740991 <= days <= 9007199254740991
+                or int(days) != days):
+            raise OkfError("draft_days は整数で指定してください。")
         findings = run_stale(bundle)
         pending = sum(_needs_freshness_review(item) for item in findings)
         stale = dict(pending=pending, notices=len(findings) - pending)

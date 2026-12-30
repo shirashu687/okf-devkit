@@ -581,7 +581,7 @@ export function localReference(bundle, source, value, pathField = false) {
 }
 
 export class Bundle {
-  constructor(repo, config = path.join(repo, "okf.yml"), {strictUtf8 = false} = {}) {
+  constructor(repo, config = path.join(repo, "okf.yml"), {strictUtf8 = false, validateCheckConfig = false} = {}) {
     this.readText = strictUtf8 ? readStrictUtf8 : read;
     this.repo = repo;
     this.configPath = config;
@@ -594,6 +594,17 @@ export class Bundle {
       throw new OkfError("設定ファイルはマップで指定してください");
     const defaults = parseYaml(read(path.join(dataDir, "defaults.yml")));
     this.cfg = merge(defaults, project);
+    if (validateCheckConfig) {
+      for (const key of ["exclude", "reserved", "types", "statuses", "layers"]) {
+        const value = this.cfg[key];
+        if (value != null && (!Array.isArray(value) || value.some(item => typeof item !== "string")))
+          throw new OkfError("点検設定は文字列のリストで指定してください。");
+      }
+      for (const key of ["backlog", "log", "templates"]) {
+        if (this.cfg[key] != null && !isMap(this.cfg[key]))
+          throw new OkfError("点検設定はマップで指定してください。");
+      }
+    }
     this.builtinTemplates = new Map(Object.entries(defaults.templates)
       .filter(([type]) => type !== "Backlog Item" && !Object.hasOwn(project.templates ?? {}, type))
       .map(([type, file]) => [type, path.basename(file)]));

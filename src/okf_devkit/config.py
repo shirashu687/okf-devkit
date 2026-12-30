@@ -106,7 +106,8 @@ def load_merged_config(cfg_path: Path, *, defaults_path: Path = DEFAULTS_PATH) -
 class Bundle:
     """docs/ バンドル全体と設定を保持する。"""
 
-    def __init__(self, config_path: Path | None = None, *, repo_root: Path, doc_factory=Doc, defaults_path: Path = DEFAULTS_PATH):
+    def __init__(self, config_path: Path | None = None, *, repo_root: Path, doc_factory=Doc, defaults_path: Path = DEFAULTS_PATH,
+                 validate_check_config: bool = False):
         self.repo_root = Path(repo_root).resolve()
         self._doc_factory = doc_factory
         cfg_path = config_path or (self.repo_root / CONFIG_FILENAME)
@@ -117,6 +118,16 @@ class Bundle:
             )
         defaults, project = _read_configs(cfg_path, defaults_path)
         cfg = merge_config(defaults, project)
+        if validate_check_config:
+            for key in ("exclude", "reserved", "types", "statuses", "layers"):
+                value = cfg.get(key)
+                if value is not None and (not isinstance(value, list) or
+                                          any(not isinstance(item, str) for item in value)):
+                    raise OkfError("点検設定は文字列のリストで指定してください。")
+            for key in ("backlog", "log", "templates"):
+                value = cfg.get(key)
+                if value is not None and not isinstance(value, dict):
+                    raise OkfError("点検設定はマップで指定してください。")
         self.builtin_templates = {
             name: Path(rel).name for name, rel in defaults.get("templates", {}).items()
             if name not in (project.get("templates") or {}) and name != "Backlog Item"

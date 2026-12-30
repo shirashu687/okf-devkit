@@ -1,5 +1,5 @@
 import { externalGuidance } from "./resource-impact.mjs";
-import { OkfError } from "./core.mjs";
+import { isMap, OkfError } from "./core.mjs";
 import { cmdAffected } from "./history.mjs";
 import { cmdLint, runStale } from "./checks.mjs";
 import { cmdRender } from "./renderer.mjs";
@@ -89,6 +89,10 @@ async function checkJson(b, args) {
       : stage("passed", null, render);
 
     current = "stale";
+    const config = b.cfg.stale ?? {};
+    const days = Object.hasOwn(config, "draft_days") ? config.draft_days : 30;
+    if (!isMap(config) || !Number.isSafeInteger(days))
+      throw new OkfError("鮮度設定はマップ、draft_days は整数で指定してください。");
     const findings = runStale(b);
     const pending = findings.filter(needsFreshnessReview).length;
     const stale = {pending, notices: findings.length - pending};

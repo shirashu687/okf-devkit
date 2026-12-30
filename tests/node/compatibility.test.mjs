@@ -3810,3 +3810,47 @@ test("check JSON v1 stops at lint when a document is malformed UTF-8", t => {
     assert.equal(report.checks.stale.reason, "PREVIOUS_STAGE_UNAVAILABLE");
   }
 });
+
+test("check JSON v1 reports malformed setting types at the owning stage", t => {
+  const root = temp(t);
+  put(root, "okf.yml", "bundle_root: docs\n");
+  put(root, "docs/index.md", "# Docs\n");
+  ok(run(root, ["index", "--write"]));
+  for (const [setting, code] of [
+    ["stale: 1", "STALE_UNAVAILABLE"],
+    ['stale: ["SECRET"]', "STALE_UNAVAILABLE"],
+    ['stale: {draft_days: "SECRET"}', "STALE_UNAVAILABLE"],
+    ["stale: {draft_days: false}", "STALE_UNAVAILABLE"],
+    ["stale: {scaffold_hashes: []}", "STALE_UNAVAILABLE"],
+    ["exclude: 1", "CHECK_UNAVAILABLE"],
+    ['exclude: ["docs/**", 1]', "CHECK_UNAVAILABLE"],
+    ["reserved: 1", "CHECK_UNAVAILABLE"],
+    ["backlog: 1", "CHECK_UNAVAILABLE"],
+  ]) {
+    put(root, "okf.yml", "bundle_root: docs\n" + setting + "\n");
+    const before = snapshot(root, ".");
+    const results = ["node", "python"].map(runtime => {
+      const result = run(root, ["check", "--format", "json"], {runtime});
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.equal(result.stderr, "");
+      assert.doesNotMatch(result.stdout, /SECRET|AttributeError|TypeError/);
+      return JSON.parse(result.stdout);
+    });
+    assert.deepEqual(results[0], results[1]);
+    const report = results[0];
+    assert.equal(report.status, "unavailable");
+    assert.equal(report.diagnostics[0].code, code);
+    if (code === "STALE_UNAVAILABLE") {
+      assert.equal(report.checks.lint.status, "passed");
+      assert.equal(report.checks.render.status, "passed");
+      assert.deepEqual(report.checks.stale, {status:"unavailable", reason:code, result:null});
+    } else {
+      assert.ok(Object.values(report.checks).every(stage =>
+        stage.status === "skipped" && stage.reason === "PREVIOUS_STAGE_UNAVAILABLE"));
+    }
+    assert.deepEqual(snapshot(root, "."), before);
+  }
+  put(root, "okf.yml", "bundle_root: docs\nstale: 1\n");
+  assert.equal(run(root, ["check"], {runtime:"node"}).status, 0);
+  assert.equal(run(root, ["check"], {runtime:"python"}).status, 1);
+});
